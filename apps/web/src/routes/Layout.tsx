@@ -1,0 +1,73 @@
+import { useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { NavLink, Outlet, useParams } from 'react-router';
+import { CreateIssueDialog } from '../components/CreateIssueDialog';
+import { useTRPC } from '../lib/trpc';
+import { useHotkey } from '../lib/useHotkey';
+
+const navCls = ({ isActive }: { isActive: boolean }) =>
+  `flex items-center justify-between rounded-md px-2 py-1.5 text-sm ${
+    isActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised hover:text-fg'
+  }`;
+
+export function Layout() {
+  const trpc = useTRPC();
+  const { data: teams } = useQuery(trpc.team.list.queryOptions());
+  const { teamKey } = useParams();
+  const [creating, setCreating] = useState(false);
+
+  useHotkey(
+    'c',
+    useCallback(() => setCreating(true), []),
+  );
+
+  return (
+    <div className="flex h-full">
+      <aside className="flex w-56 shrink-0 flex-col gap-4 border-r border-border bg-panel p-3">
+        <div className="flex items-center justify-between px-1">
+          <span className="font-semibold tracking-tight">Tasks</span>
+          <button
+            onClick={() => setCreating(true)}
+            className="flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-xs font-medium text-white hover:brightness-110"
+            title="New issue (C)"
+          >
+            <Plus size={13} /> New
+          </button>
+        </div>
+
+        <nav className="flex flex-col gap-0.5">
+          <NavLink to="/" end className={navCls}>
+            All issues
+          </NavLink>
+        </nav>
+
+        <div>
+          <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted">
+            Teams
+          </div>
+          <nav className="flex flex-col gap-0.5">
+            {teams?.map((team) => (
+              <NavLink key={team.id} to={`/team/${team.key}`} className={navCls}>
+                <span>{team.name}</span>
+                <span className="font-mono text-xs text-muted">{team.key}</span>
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+
+        <div className="mt-auto px-2 text-xs text-muted">
+          Press <kbd className="rounded border border-border px-1 font-mono">C</kbd> to create
+        </div>
+      </aside>
+
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <Outlet />
+      </main>
+
+      {creating && (
+        <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+// Shared by tRPC and MCP so both accept exactly the same shapes.
+
+export const priority = z.number().int().min(0).max(4);
+const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+/** An issue uuid or its identifier, e.g. "TSK-12". */
+export const issueRef = z.string().min(1);
+const labelNames = z.array(z.string().trim().min(1));
+
+export const createIssueInput = z.object({
+  // Team: by id or key. Defaults to the first team.
+  teamId: z.uuid().optional(),
+  teamKey: z.string().optional(),
+  title: z.string().trim().min(1),
+  description: z.string().optional(),
+  // Status: by id or by name (e.g. "In Progress"). Defaults to the team's first "unstarted" state.
+  stateId: z.uuid().optional(),
+  state: z.string().optional(),
+  priority: priority.optional(),
+  projectId: z.uuid().optional(),
+  parentRef: issueRef.optional(),
+  dueDate: dateString.optional(),
+  estimate: z.number().int().optional(),
+  labels: labelNames.optional(),
+});
+export type CreateIssueInput = z.infer<typeof createIssueInput>;
+
+// `null` clears a nullable field; leaving a field out leaves it unchanged.
+export const updateIssueInput = z.object({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().nullable().optional(),
+  stateId: z.uuid().optional(),
+  state: z.string().optional(),
+  priority: priority.optional(),
+  projectId: z.uuid().nullable().optional(),
+  dueDate: dateString.nullable().optional(),
+  estimate: z.number().int().nullable().optional(),
+  // Replaces the issue's labels.
+  labels: labelNames.optional(),
+});
+export type UpdateIssueInput = z.infer<typeof updateIssueInput>;
+
+export const listIssuesInput = z.object({
+  teamId: z.uuid().optional(),
+  teamKey: z.string().optional(),
+  // State name, case-insensitive.
+  status: z.string().optional(),
+  stateType: z.enum(['backlog', 'unstarted', 'started', 'completed', 'canceled']).optional(),
+  projectId: z.uuid().optional(),
+  // Substring match on title.
+  query: z.string().optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+export type ListIssuesInput = z.infer<typeof listIssuesInput>;

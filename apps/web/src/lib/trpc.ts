@@ -1,0 +1,10 @@
+import type { AppRouter } from '@task-app/server/trpc';
+import type { inferRouterOutputs } from '@trpc/server';
+import { createTRPCContext } from '@trpc/tanstack-react-query';
+
+// Types flow from the server's router — no codegen, no hand-written API types.
+export const { TRPCProvider, useTRPC, useTRPCClient } = createTRPCContext<AppRouter>();
+
+export type RouterOutputs = inferRouterOutputs<AppRouter>;
+export type IssueListItem = RouterOutputs['issue']['list'][number];
+export type IssueDetail = RouterOutputs['issue']['get'];

@@ -1,0 +1,22 @@
+services:
+  db:
+    container_name: taskapp-db
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: taskapp
+    ports:
+      # 5434 so it doesn't collide with Mail (5433) or a local Postgres (5432)
+      - '5434:5432'
+    volumes:
+      - taskapp-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d taskapp']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  taskapp-pgdata:

@@ -1,0 +1,21 @@
+import { z } from 'zod';
+import { parseQuickAdd } from '../llm';
+import { issueRouter } from './routers/issue';
+import { labelRouter, projectRouter, stateRouter, teamRouter } from './routers/team';
+import { publicProcedure, router } from './trpc';
+
+export const appRouter = router({
+  team: teamRouter,
+  state: stateRouter,
+  label: labelRouter,
+  project: projectRouter,
+  issue: issueRouter,
+  ai: router({
+    parseQuickAdd: publicProcedure
+      .input(z.object({ text: z.string().trim().min(1) }))
+      .mutation(({ input }) => parseQuickAdd(input.text)),
+  }),
+});
+
+// The web app imports only this type, so the API stays end-to-end typed with no codegen.
+export type AppRouter = typeof appRouter;

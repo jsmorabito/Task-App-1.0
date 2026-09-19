@@ -1,0 +1,243 @@
+import { relations } from 'drizzle-orm';
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
+
+const id = () => uuid('id').primaryKey().defaultRandom();
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+// Same category model as Linear: every workflow state belongs to one of these types,
+// so "done"/"active" logic never depends on what a team names its states.
+export const stateType = pgEnum('state_type', [
+  'backlog',
+  'unstarted',
+  'started',
+  'completed',
+  'canceled',
+]);
+export const projectStatus = pgEnum('project_status', [
+  'planned',
+  'started',
+  'paused',
+  'completed',
+  'canceled',
+]);
+export const relationType = pgEnum('relation_type', ['blocks', 'duplicate', 'related']);
+
+export const teams = pgTable('teams', {
+  id: id(),
+  // Short prefix for issue identifiers, e.g. "TSK" -> TSK-12.
+  key: text('key').notNull().unique(),
+  name: text('name').notNull(),
+  // Incremented inside the create-issue transaction to hand out issue numbers.
+  issueCounter: integer('issue_counter').notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const workflowStates = pgTable(
+  'workflow_states',
+  {
+    id: id(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: stateType('type').notNull(),
+    position: integer('position').notNull(),
+    color: text('color').notNull().default('#8a919e'),
+  },
+  (t) => [unique().on(t.teamId, t.name)],
+);
+
+export const projects = pgTable('projects', {
+  id: id(),
+  name: text('name').notNull(),
+  description: text('description'),
+  status: projectStatus('status').notNull().default('planned'),
+  targetDate: date('target_date'),
+  createdAt: createdAt(),
+});
+
+export const cycles = pgTable(
+  'cycles',
+  {
+    id: id(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    name: text('name'),
+    startsAt: date('starts_at').notNull(),
+    endsAt: date('ends_at').notNull(),
+  },
+  (t) => [unique().on(t.teamId, t.number)],
+);
+
+export const labels = pgTable(
+  'labels',
+  {
+    id: id(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color').notNull().default('#7c86ff'),
+  },
+  (t) => [unique().on(t.teamId, t.name)],
+);
+
+export const issues = pgTable(
+  'issues',
+  {
+    id: id(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    // Markdown. This is also what syncs to/from Obsidian.
+    description: text('description'),
+    stateId: uuid('state_id')
+      .notNull()
+      .references(() => workflowStates.id),
+    // Linear's convention: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
+    priority: integer('priority').notNull().default(0),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    cycleId: uuid('cycle_id').references(() => cycles.id, { onDelete: 'set null' }),
+    parentId: uuid('parent_id').references((): AnyPgColumn => issues.id, { onDelete: 'set null' }),
+    estimate: integer('estimate'),
+    dueDate: date('due_date'),
+    sortOrder: real('sort_order').notNull().default(0),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    canceledAt: timestamp('canceled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.teamId, t.number),
+    index('issues_state_idx').on(t.stateId),
+    index('issues_project_idx').on(t.projectId),
+    index('issues_parent_idx').on(t.parentId),
+  ],
+);
+
+export const issueLabels = pgTable(
+  'issue_labels',
+  {
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    labelId: uuid('label_id')
+      .notNull()
+      .references(() => labels.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.issueId, t.labelId] })],
+);
+
+export const issueRelations = pgTable(
+  'issue_relations',
+  {
+    id: id(),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    relatedIssueId: uuid('related_issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    type: relationType('type').notNull(),
+  },
+  (t) => [unique().on(t.issueId, t.relatedIssueId, t.type)],
+);
+
+export const comments = pgTable(
+  'comments',
+  {
+    id: id(),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    // 'user', or a connector id / 'mcp' when written by an integration.
+    source: text('source').notNull().default('user'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('comments_issue_idx').on(t.issueId)],
+);
+
+// Ties an issue to the thing it came from (an email thread, a news item, a workout).
+// (source, external_id) is the dedupe key, so re-running a connector never duplicates.
+export const externalLinks = pgTable(
+  'external_links',
+  {
+    id: id(),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    externalId: text('external_id').notNull(),
+    url: text('url'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.source, t.externalId), index('external_links_issue_idx').on(t.issueId)],
+);
+
+// Per-connector config + sync cursor.
+export const connectorState = pgTable('connector_state', {
+  connectorId: text('connector_id').primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
+  cursor: text('cursor'),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+});
+
+export const teamsRelations = relations(teams, ({ many }) => ({
+  states: many(workflowStates),
+  issues: many(issues),
+}));
+
+export const workflowStatesRelations = relations(workflowStates, ({ one }) => ({
+  team: one(teams, { fields: [workflowStates.teamId], references: [teams.id] }),
+}));
+
+export const issuesRelations = relations(issues, ({ one, many }) => ({
+  team: one(teams, { fields: [issues.teamId], references: [teams.id] }),
+  state: one(workflowStates, { fields: [issues.stateId], references: [workflowStates.id] }),
+  project: one(projects, { fields: [issues.projectId], references: [projects.id] }),
+  cycle: one(cycles, { fields: [issues.cycleId], references: [cycles.id] }),
+  parent: one(issues, {
+    fields: [issues.parentId],
+    references: [issues.id],
+    relationName: 'parent',
+  }),
+  children: many(issues, { relationName: 'parent' }),
+  labels: many(issueLabels),
+  comments: many(comments),
+  links: many(externalLinks),
+}));
+
+export const issueLabelsRelations = relations(issueLabels, ({ one }) => ({
+  issue: one(issues, { fields: [issueLabels.issueId], references: [issues.id] }),
+  label: one(labels, { fields: [issueLabels.labelId], references: [labels.id] }),
+}));
+
+export const commentsRelations = relations(comments, ({ one }) => ({
+  issue: one(issues, { fields: [comments.issueId], references: [issues.id] }),
+}));
+
+export const externalLinksRelations = relations(externalLinks, ({ one }) => ({
+  issue: one(issues, { fields: [externalLinks.issueId], references: [issues.id] }),
+}));

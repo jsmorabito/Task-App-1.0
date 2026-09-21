@@ -3,13 +3,20 @@ import { Hono } from 'hono';
 import { bearerAuth } from 'hono/bearer-auth';
 import { z, ZodError } from 'zod';
 import { env } from '../env';
-import { createConnectorContext } from '../services/connector-context';
+import { createConnectorContext, getConnectorStatus } from '../services/connector-context';
 import { BadRequestError } from '../services/errors';
 
 export const connectorRoutes = new Hono();
 
-// Open on localhost by default; set API_TOKEN before exposing the server beyond your machine.
-if (env.API_TOKEN) connectorRoutes.use('*', bearerAuth({ token: env.API_TOKEN }));
+// Open on localhost by default; required in production (see env.ts).
+// Scoped to these paths on purpose: a blanket '*' would also gate anything mounted after this
+// router — including the web app itself.
+if (env.API_TOKEN) {
+  const requireToken = bearerAuth({ token: env.API_TOKEN });
+  connectorRoutes.use('/connectors', requireToken);
+  connectorRoutes.use('/connectors/*', requireToken);
+  connectorRoutes.use('/webhooks/*', requireToken);
+}
 
 connectorRoutes.get('/connectors', (c) =>
   c.json(
@@ -19,6 +26,7 @@ connectorRoutes.get('/connectors', (c) =>
       description,
       pull: !!pull,
       webhook: !!webhook,
+      status: getConnectorStatus(id),
     })),
   ),
 );

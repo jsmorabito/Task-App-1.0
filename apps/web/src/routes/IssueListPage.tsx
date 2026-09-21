@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
+import { ViewSwitch } from '../components/ViewSwitch';
 import { STATE_TYPE_ORDER } from '../lib/meta';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 
@@ -34,11 +35,12 @@ export function IssueListPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <header className="sticky top-0 z-10 border-b border-border bg-bg/90 px-6 py-3 backdrop-blur">
+      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-bg/90 px-6 py-3 backdrop-blur">
         <h1 className="text-sm font-medium">{teamKey ? `${teamKey} issues` : 'All issues'}</h1>
+        <ViewSwitch teamKey={teamKey} />
       </header>
 
-      {error && <p className="p-6 text-sm text-red-400">Couldn't load issues: {error.message}</p>}
+      {error && <p className="p-6 text-sm text-danger">Couldn't load issues: {error.message}</p>}
       {isPending && <p className="p-6 text-sm text-muted">Loading…</p>}
       {issues?.length === 0 && (
         <p className="p-6 text-sm text-muted">
@@ -50,7 +52,7 @@ export function IssueListPage() {
       {groups.map((group) => (
         <section key={`${group.type}:${group.name}`}>
           <div className="flex items-center gap-2 bg-panel px-6 py-1.5 text-xs font-medium">
-            <StatusIcon type={group.type} color={group.color} />
+            <StatusIcon type={group.type} />
             {group.name}
             <span className="text-muted">{group.items.length}</span>
           </div>
@@ -62,7 +64,7 @@ export function IssueListPage() {
             >
               <PriorityIcon priority={issue.priority} />
               <span className="w-16 shrink-0 font-mono text-xs text-muted">{issue.identifier}</span>
-              <StatusIcon type={issue.state.type} color={issue.state.color} />
+              <StatusIcon type={issue.state.type} />
               <span className="min-w-0 flex-1 truncate">{issue.title}</span>
               {issue.labels.map((label) => (
                 <span

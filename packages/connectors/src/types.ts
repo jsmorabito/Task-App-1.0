@@ -1,4 +1,55 @@
-/** An issue as a connector sees it — no database ids, just what the outside world knows. */
+/** An issue as a connector sees it — no database internals, just what the outside world needs. */
+export type ConnectorIssue = {
+  /** Stable uuid. */
+  id: string;
+  /** Human identifier, e.g. "TSK-12". */
+  identifier: string;
+  teamKey: string;
+  title: string;
+  /** Markdown; '' when empty. */
+  description: string;
+  /** Workflow state name, e.g. "In Progress". */
+  status: string;
+  statusType: 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled';
+  /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
+  priority: number;
+  /** YYYY-MM-DD */
+  dueDate: string | null;
+  labels: string[];
+  updatedAt: Date;
+};
+
+export type NewIssue = {
+  title: string;
+  description?: string;
+  /** State name (case-insensitive). Defaults to the team's Todo. */
+  status?: string;
+  priority?: number;
+  dueDate?: string;
+  labels?: string[];
+  /** Defaults to the first team. */
+  teamKey?: string;
+};
+
+/** Omitted fields are unchanged; `null` clears description/dueDate. `labels` replaces all labels. */
+export type IssuePatch = {
+  title?: string;
+  description?: string | null;
+  status?: string;
+  priority?: number;
+  dueDate?: string | null;
+  labels?: string[];
+};
+
+export type IssueChange = { type: 'upsert' | 'deleted'; id: string };
+
+/** Shown on the Settings page. */
+export type ConnectorStatus = {
+  state: 'active' | 'disabled' | 'error';
+  detail?: string;
+};
+
+/** An issue as an external system knows it — no database ids, just what the outside world knows. */
 export type ExternalIssueInput = {
   /** Stable id in the source system (message id, article url, ...). Dedupe key with the connector id. */
   externalId: string;
@@ -24,6 +75,25 @@ export interface ConnectorContext {
   getState(): Promise<{ config: Record<string, unknown>; cursor: string | null }>;
   setState(patch: { config?: Record<string, unknown>; cursor?: string | null }): Promise<void>;
   log(message: string, meta?: unknown): void;
+
+  /** Server environment (already loaded from .env). Connectors read their own settings from here. */
+  env: Record<string, string | undefined>;
+  setStatus(status: ConnectorStatus): void;
+
+  /** Direct access to issues, for connectors that mirror the whole task list (two-way sync). */
+  issues: {
+    list(): Promise<ConnectorIssue[]>;
+    /** By uuid or identifier. Null when it doesn't exist. */
+    get(ref: string): Promise<ConnectorIssue | null>;
+    create(input: NewIssue): Promise<ConnectorIssue>;
+    update(ref: string, patch: IssuePatch): Promise<ConnectorIssue>;
+    /**
+     * Fires for every create/update/delete, including ones made by other processes (the MCP
+     * server, other connectors). Changes a connector makes itself come back through here too, so
+     * handlers must be idempotent.
+     */
+    onChange(handler: (change: IssueChange) => void): () => void;
+  };
 }
 
 export type WebhookRequest = {
@@ -40,7 +110,14 @@ export interface Connector {
   id: string;
   name: string;
   description?: string;
-  /** Poll the external system. Triggered by POST /connectors/:id/pull (a scheduler comes later). */
+  /**
+   * Long-running connectors start here, once, at server boot. Return a function that stops them.
+   * Return nothing when it isn't running (disabled, misconfigured): the server only keeps a database
+   * connection open for connectors that returned a stop function.
+   * A throw marks the connector as errored; it never takes the server down.
+   */
+  start?(ctx: ConnectorContext): Promise<void | (() => void | Promise<void>)>;
+  /** Poll / re-sync on demand. Triggered from Settings, POST /connectors/:id/pull, or after the DB listener reconnects. */
   pull?(ctx: ConnectorContext): Promise<void>;
   /** Handle POST /webhooks/:id. */
   webhook?(req: WebhookRequest, ctx: ConnectorContext): Promise<WebhookResponse | void>;

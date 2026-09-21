@@ -1,10 +1,19 @@
+import { existsSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { trpcServer } from '@hono/trpc-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
+import { isAuthenticated } from './auth';
 import { runMigrations } from './db/migrate';
-import { env } from './env';
+import { env, isProduction } from './env';
+import { authRoutes } from './routes/auth';
 import { connectorRoutes } from './routes/connectors';
+import { mcpRoutes } from './routes/mcp';
+import { startConnectors, stopConnectors } from './services/connector-runtime';
 import { ensureDefaultTeam } from './services/teams';
 import { appRouter } from './trpc';
 
@@ -13,11 +22,51 @@ await ensureDefaultTeam();
 
 const app = new Hono();
 
+if (isProduction) app.use('*', secureHeaders());
 app.use('*', cors({ origin: env.WEB_ORIGIN }));
-app.get('/health', (c) => c.json({ ok: true }));
-app.use('/trpc/*', trpcServer({ router: appRouter, endpoint: '/trpc' }));
-app.route('/', connectorRoutes);
 
-serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
+// ── API ─────────────────────────────────────────────────────────────────────────
+app.get('/health', (c) => c.json({ ok: true }));
+app.route('/', authRoutes);
+app.use(
+  '/trpc/*',
+  trpcServer({
+    router: appRouter,
+    endpoint: '/trpc',
+    createContext: (_opts, c) => ({ authed: isAuthenticated(c) }),
+  }),
+);
+app.route('/', connectorRoutes); // /webhooks/:id, /connectors — bearer API_TOKEN
+app.route('/', mcpRoutes); // /mcp — bearer API_TOKEN
+
+// ── Web app ─────────────────────────────────────────────────────────────────────
+// In production the API also serves the built SPA, so the whole app is one process on one port.
+// (In development Vite serves it and proxies /trpc here.) The files are public by design —
+// they contain no data; the app shows a login screen until /auth/session says you're in.
+const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
+if (existsSync(join(webDist, 'index.html'))) {
+  const root = relative(process.cwd(), webDist) || '.';
+  const cacheControl = (path: string, c: { header: (k: string, v: string) => void }) =>
+    c.header(
+      'Cache-Control',
+      // Vite fingerprints everything in /assets, so it can be cached forever; index.html never.
+      path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    );
+  app.use('/*', serveStatic({ root, onFound: cacheControl }));
+  // Client-side routes (/settings, /issue/TSK-1, …) all resolve to the SPA shell.
+  app.get('*', serveStatic({ root, path: 'index.html', onFound: cacheControl }));
+}
+
+const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`API listening on http://localhost:${port}`);
 });
+
+await startConnectors();
+
+// Let connectors flush their state (tsx watch restarts and hosts' deploys send SIGTERM).
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    server.close();
+    void stopConnectors().finally(() => process.exit(0));
+  });
+}

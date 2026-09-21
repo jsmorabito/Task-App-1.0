@@ -3,10 +3,12 @@ import { and, desc, eq, ilike, inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
+import { notifyIssue } from './events';
 import {
   createIssueInput,
   type CreateIssueInput,
   type ListIssuesInput,
+  type PlaceIssuesInput,
   type UpdateIssueInput,
 } from './schemas';
 import { resolveState, resolveTeam } from './teams';
@@ -112,6 +114,9 @@ export async function listIssues(filter: ListIssuesInput = {}) {
   return rows.map(present);
 }
 
+/** Every issue, unpaginated — for connectors that mirror the whole list. */
+export const listAllIssues = () => listIssues({ limit: 1_000_000 });
+
 export async function getIssue(ref: string) {
   const id = await resolveIssueId(db, ref);
   const row = await db.query.issues.findFirst({ where: eq(issues.id, id), with: detailWith });
@@ -172,6 +177,7 @@ async function createIssueTx(ex: Executor, input: CreateIssueInput) {
     .returning();
 
   if (input.labels?.length) await setIssueLabels(ex, issue!.id, team.id, input.labels);
+  await notifyIssue(ex, { type: 'upsert', id: issue!.id });
   return issue!;
 }
 
@@ -190,7 +196,12 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput) {
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.priority !== undefined) set.priority = patch.priority;
     if (patch.projectId !== undefined) set.projectId = patch.projectId;
-    if (patch.dueDate !== undefined) set.dueDate = patch.dueDate;
+    if (patch.dueDate !== undefined) {
+      set.dueDate = patch.dueDate;
+      // Rescheduled outside the week board: drop to the bottom of the new day rather than
+      // carrying a position that only meant something in the old column.
+      if (patch.dueDate !== current!.dueDate) set.sortOrder = 0;
+    }
     if (patch.estimate !== undefined) set.estimate = patch.estimate;
 
     if (patch.stateId || patch.state) {
@@ -205,14 +216,42 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput) {
 
     await tx.update(issues).set(set).where(eq(issues.id, issueId));
     if (patch.labels) await setIssueLabels(tx, issueId, current!.teamId, patch.labels);
+    await notifyIssue(tx, { type: 'upsert', id: issueId });
     return issueId;
   });
   return getIssue(id);
 }
 
+/**
+ * Week-board drop: makes `ids` the day column for `dueDate`, in that order. Writes only the rows
+ * that actually change (so a no-op drop is silent), all in one transaction.
+ */
+export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: issues.id, dueDate: issues.dueDate, sortOrder: issues.sortOrder })
+      .from(issues)
+      .where(inArray(issues.id, ids));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+
+    for (const [i, id] of ids.entries()) {
+      const row = byId.get(id);
+      if (!row) throw new NotFoundError(`Issue ${id} not found`);
+      const sortOrder = i + 1;
+      if (row.sortOrder === sortOrder && row.dueDate === dueDate) continue;
+      await tx
+        .update(issues)
+        .set({ dueDate, sortOrder, updatedAt: new Date() })
+        .where(eq(issues.id, id));
+      await notifyIssue(tx, { type: 'upsert', id });
+    }
+  });
+}
+
 export async function deleteIssue(ref: string) {
   const id = await resolveIssueId(db, ref);
   await db.delete(issues).where(eq(issues.id, id));
+  await notifyIssue(db, { type: 'deleted', id });
 }
 
 export async function addComment(ref: string, body: string, source = 'user') {
@@ -257,6 +296,7 @@ export async function upsertFromExternal(source: string, input: ExternalIssueInp
           .set({ url: input.url ?? link.url, metadata: input.metadata ?? link.metadata })
           .where(eq(externalLinks.id, link.id));
       }
+      await notifyIssue(tx, { type: 'upsert', id: link.issueId });
       return { identifier: await identifierFor(tx, link.issueId), created: false };
     }
 

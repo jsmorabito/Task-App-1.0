@@ -3,7 +3,16 @@ import superjson from 'superjson';
 import { z, ZodError } from 'zod';
 import { BadRequestError, NotFoundError } from '../services/errors';
 
-const t = initTRPC.create({ transformer: superjson });
+export type Context = { authed: boolean };
+
+const t = initTRPC.context<Context>().create({ transformer: superjson });
+
+// Nothing is reachable without a session. Because this is the only kind of procedure we export,
+// a route added later can't be left open by accident.
+const requireAuth = t.middleware(({ ctx, next }) => {
+  if (!ctx.authed) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
+  return next();
+});
 
 // Services throw plain domain errors; translate them to the right HTTP status here.
 const mapDomainErrors = t.middleware(async ({ next }) => {
@@ -24,4 +33,4 @@ const mapDomainErrors = t.middleware(async ({ next }) => {
 });
 
 export const router = t.router;
-export const publicProcedure = t.procedure.use(mapDomainErrors);
+export const procedure = t.procedure.use(requireAuth).use(mapDomainErrors);

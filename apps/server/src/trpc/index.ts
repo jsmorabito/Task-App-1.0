@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { parseQuickAdd } from '../llm';
+import { connectorRouter } from './routers/connector';
 import { issueRouter } from './routers/issue';
 import { labelRouter, projectRouter, stateRouter, teamRouter } from './routers/team';
-import { publicProcedure, router } from './trpc';
+import { procedure, router } from './trpc';
 
 export const appRouter = router({
   team: teamRouter,
@@ -10,8 +11,9 @@ export const appRouter = router({
   label: labelRouter,
   project: projectRouter,
   issue: issueRouter,
+  connector: connectorRouter,
   ai: router({
-    parseQuickAdd: publicProcedure
+    parseQuickAdd: procedure
       .input(z.object({ text: z.string().trim().min(1) }))
       .mutation(({ input }) => parseQuickAdd(input.text)),
   }),

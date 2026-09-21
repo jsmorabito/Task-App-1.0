@@ -1,0 +1,156 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import {
+  setThemePreference,
+  useResolvedTheme,
+  useThemePreference,
+  type ThemePreference,
+} from '../lib/theme';
+import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
+import { useTRPC } from '../lib/trpc';
+import { buttonCls } from '../lib/ui';
+
+const THEMES: { value: ThemePreference; label: string; hint: string; Icon: LucideIcon }[] = [
+  { value: 'light', label: 'Light', hint: 'Always light', Icon: Sun },
+  { value: 'dark', label: 'Dark', hint: 'Always dark', Icon: Moon },
+  { value: 'system', label: 'System', hint: 'Match your device', Icon: Monitor },
+];
+
+export function SettingsPage() {
+  return (
+    <div className="mx-auto max-w-2xl px-6 py-8">
+      <h1 className="mb-8 text-xl font-semibold tracking-tight">Settings</h1>
+      <AppearanceSection />
+      <IntegrationsSection />
+      <AccountSection />
+    </div>
+  );
+}
+
+function AppearanceSection() {
+  const preference = useThemePreference();
+  const resolved = useResolvedTheme();
+
+  return (
+    <section className="mb-10">
+      <h2 className="text-sm font-medium">Appearance</h2>
+      <p className="mb-3 mt-1 text-sm text-muted">
+        {preference === 'system'
+          ? `Following your device — currently ${resolved}.`
+          : `Always ${preference}, regardless of your device.`}
+      </p>
+
+      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
+        {THEMES.map(({ value, label, hint, Icon }) => (
+          // A real radio input underneath gives arrow-key navigation and screen-reader semantics for free.
+          <label key={value} className="cursor-pointer">
+            <input
+              type="radio"
+              name="theme"
+              value={value}
+              checked={preference === value}
+              onChange={() => setThemePreference(value)}
+              className="peer sr-only"
+            />
+            <div className="flex flex-col items-center gap-1.5 rounded-lg border border-border bg-panel px-3 py-4 text-center transition-colors hover:border-muted peer-checked:border-accent peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+              <Icon size={20} className={preference === value ? 'text-accent' : 'text-muted'} />
+              <span className="text-sm font-medium">{label}</span>
+              <span className="text-xs text-muted">{hint}</span>
+            </div>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AccountSection() {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({ queryKey: SESSION_KEY, queryFn: fetchSession, staleTime: Infinity });
+  const signOut = useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      // Drop the cached tasks so none linger for the next sign-in — but not the session query
+      // itself (clear() would): AuthGate is watching it, and would never hear it change.
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] });
+      queryClient.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: false });
+    },
+  });
+
+  // No sign-in configured (local development): nothing to show.
+  if (!data?.authEnabled) return null;
+
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Account</h2>
+      <p className="mb-3 mt-1 text-sm text-muted">You're signed in on this device.</p>
+      <button onClick={() => signOut.mutate()} disabled={signOut.isPending} className={buttonCls}>
+        {signOut.isPending ? 'Signing out…' : 'Sign out'}
+      </button>
+    </section>
+  );
+}
+
+const DOT = {
+  active: 'bg-completed',
+  disabled: 'bg-muted',
+  error: 'bg-danger',
+} as const;
+
+const STATE_LABEL = { active: 'Active', disabled: 'Not configured', error: 'Error' } as const;
+
+function IntegrationsSection() {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const { data: connectors, error } = useQuery(trpc.connector.list.queryOptions());
+  const sync = useMutation(
+    trpc.connector.sync.mutationOptions({
+      onSettled: () => queryClient.invalidateQueries(trpc.connector.pathFilter()),
+    }),
+  );
+
+  return (
+    <section>
+      <h2 className="text-sm font-medium">Integrations</h2>
+      <p className="mb-3 mt-1 text-sm text-muted">
+        Configured with environment variables (a <code className="font-mono text-xs">.env</code>{' '}
+        file locally, your host's settings when deployed); restart the API after changing them.
+      </p>
+
+      {error && <p className="text-sm text-danger">Couldn't load integrations: {error.message}</p>}
+
+      <ul className="divide-y divide-border rounded-lg border border-border bg-panel">
+        {connectors?.map((c) => (
+          <li key={c.id} className="flex items-start gap-3 p-4">
+            <span
+              className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[c.status.state]}`}
+              aria-hidden
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span className="text-sm font-medium">{c.name}</span>
+                <span className="text-xs text-muted">{STATE_LABEL[c.status.state]}</span>
+              </div>
+              {c.description && <p className="mt-0.5 text-sm text-muted">{c.description}</p>}
+              {c.status.detail && (
+                <p className="mt-1 break-words font-mono text-xs text-muted">{c.status.detail}</p>
+              )}
+              {sync.error && sync.variables?.id === c.id && (
+                <p className="mt-1 text-xs text-danger">{sync.error.message}</p>
+              )}
+            </div>
+            {c.canSync && c.status.state === 'active' && (
+              <button
+                onClick={() => sync.mutate({ id: c.id })}
+                disabled={sync.isPending && sync.variables?.id === c.id}
+                className={buttonCls}
+              >
+                {sync.isPending && sync.variables?.id === c.id ? 'Syncing…' : 'Sync now'}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

@@ -16,7 +16,7 @@ export function IssueDetailPage() {
   if (error) {
     return (
       <div className="p-6 text-sm">
-        <p className="text-red-400">{error.message}</p>
+        <p className="text-danger">{error.message}</p>
         <Link to="/" className="text-accent hover:underline">
           Back to all issues
         </Link>
@@ -102,7 +102,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                 to={`/issue/${c.identifier}`}
                 className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-raised"
               >
-                <StatusIcon type={c.state.type} color={c.state.color} />
+                <StatusIcon type={c.state.type} />
                 <span className="font-mono text-xs text-muted">{c.identifier}</span>
                 {c.title}
               </Link>
@@ -140,7 +140,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
       <aside className="flex flex-col gap-4 text-sm">
         <Field label="Status">
           <div className="flex items-center gap-2">
-            <StatusIcon type={issue.state.type} color={issue.state.color} />
+            <StatusIcon type={issue.state.type} />
             <select
               value={issue.stateId}
               onChange={(e) => patch({ stateId: e.target.value })}
@@ -252,7 +252,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
 
         <button
           onClick={() => confirm(`Delete ${issue.identifier}?`) && remove.mutate({ ref: issue.id })}
-          className={`${buttonCls} mt-4 justify-center text-red-400`}
+          className={`${buttonCls} mt-4 justify-center text-danger`}
         >
           <Trash2 size={14} /> Delete issue
         </button>

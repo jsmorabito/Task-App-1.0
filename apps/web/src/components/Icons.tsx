@@ -1,34 +1,44 @@
 import type { StateType } from '../lib/meta';
 
-export function StatusIcon({ type, color }: { type: StateType; color: string }) {
+// Colors come from theme tokens (see index.css) so the icons read on light and dark alike.
+// They follow the state's *type*, not workflow_states.color.
+
+export function StatusIcon({ type }: { type: StateType }) {
   const common = { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true };
   switch (type) {
     case 'backlog':
       return (
         <svg {...common}>
-          <circle cx="7" cy="7" r="5.5" stroke={color} strokeWidth="1.5" strokeDasharray="2 2" />
+          <circle
+            cx="7"
+            cy="7"
+            r="5.5"
+            className="stroke-muted"
+            strokeWidth="1.5"
+            strokeDasharray="2 2"
+          />
         </svg>
       );
     case 'unstarted':
       return (
         <svg {...common}>
-          <circle cx="7" cy="7" r="5.5" stroke={color} strokeWidth="1.5" />
+          <circle cx="7" cy="7" r="5.5" className="stroke-muted" strokeWidth="1.5" />
         </svg>
       );
     case 'started':
       return (
         <svg {...common}>
-          <circle cx="7" cy="7" r="5.5" stroke={color} strokeWidth="1.5" />
-          <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill={color} />
+          <circle cx="7" cy="7" r="5.5" className="stroke-started" strokeWidth="1.5" />
+          <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" className="fill-started" />
         </svg>
       );
     case 'completed':
       return (
         <svg {...common}>
-          <circle cx="7" cy="7" r="6.25" fill={color} />
+          <circle cx="7" cy="7" r="6.25" className="fill-completed" />
           <path
             d="M4.3 7.2l1.8 1.8 3.6-3.8"
-            stroke="#0e0f12"
+            className="stroke-bg"
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -38,8 +48,13 @@ export function StatusIcon({ type, color }: { type: StateType; color: string }) 
     case 'canceled':
       return (
         <svg {...common}>
-          <circle cx="7" cy="7" r="6.25" fill={color} />
-          <path d="M5 5l4 4M9 5l-4 4" stroke="#0e0f12" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="7" cy="7" r="6.25" className="fill-muted" />
+          <path
+            d="M5 5l4 4M9 5l-4 4"
+            className="stroke-bg"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </svg>
       );
   }
@@ -50,27 +65,23 @@ export function PriorityIcon({ priority }: { priority: number }) {
   if (priority === 1) {
     return (
       <svg width="14" height="14" viewBox="0 0 14 14" aria-label="Urgent">
-        <rect x="1" y="1" width="12" height="12" rx="3" fill="#f2994a" />
-        <path d="M7 4v4" stroke="#0e0f12" strokeWidth="1.6" strokeLinecap="round" />
-        <circle cx="7" cy="10" r="0.9" fill="#0e0f12" />
+        <rect x="1" y="1" width="12" height="12" rx="3" className="fill-urgent" />
+        <path d="M7 4v4" className="stroke-bg" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="7" cy="10" r="0.9" className="fill-bg" />
       </svg>
     );
   }
   if (priority === 0) {
     return (
       <svg width="14" height="14" viewBox="0 0 14 14" aria-label="No priority">
-        <path d="M2 7h10" stroke="#8a919e" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M2 7h10" className="stroke-muted" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
     );
   }
   const filled = priority === 2 ? 3 : priority === 3 ? 2 : 1;
+  const label = priority === 2 ? 'High' : priority === 3 ? 'Medium' : 'Low';
   return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      aria-label={priority === 2 ? 'High' : priority === 3 ? 'Medium' : 'Low'}
-    >
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-label={label}>
       {[0, 1, 2].map((i) => (
         <rect
           key={i}
@@ -79,7 +90,7 @@ export function PriorityIcon({ priority }: { priority: number }) {
           width="3"
           height={3 + i * 3}
           rx="0.8"
-          fill={i < filled ? '#e6e8eb' : '#3a3f48'}
+          className={i < filled ? 'fill-fg' : 'fill-border'}
         />
       ))}
     </svg>

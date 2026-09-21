@@ -2,19 +2,19 @@ import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema } from '../../db';
 import { createTeam, listTeams } from '../../services/teams';
-import { publicProcedure, router } from '../trpc';
+import { procedure, router } from '../trpc';
 
 const { workflowStates, labels, projects } = schema;
 
 export const teamRouter = router({
-  list: publicProcedure.query(() => listTeams()),
-  create: publicProcedure
+  list: procedure.query(() => listTeams()),
+  create: procedure
     .input(z.object({ key: z.string(), name: z.string().trim().min(1) }))
     .mutation(({ input }) => createTeam(input)),
 });
 
 export const stateRouter = router({
-  list: publicProcedure
+  list: procedure
     .input(z.object({ teamId: z.uuid() }))
     .query(({ input }) =>
       db
@@ -26,7 +26,7 @@ export const stateRouter = router({
 });
 
 export const labelRouter = router({
-  list: publicProcedure
+  list: procedure
     .input(z.object({ teamId: z.uuid() }))
     .query(({ input }) =>
       db.select().from(labels).where(eq(labels.teamId, input.teamId)).orderBy(asc(labels.name)),
@@ -34,8 +34,8 @@ export const labelRouter = router({
 });
 
 export const projectRouter = router({
-  list: publicProcedure.query(() => db.select().from(projects).orderBy(asc(projects.name))),
-  create: publicProcedure
+  list: procedure.query(() => db.select().from(projects).orderBy(asc(projects.name))),
+  create: procedure
     .input(z.object({ name: z.string().trim().min(1), description: z.string().optional() }))
     .mutation(async ({ input }) => {
       const [project] = await db.insert(projects).values(input).returning();

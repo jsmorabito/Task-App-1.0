@@ -5,27 +5,30 @@ import {
   deleteIssue,
   getIssue,
   listIssues,
+  placeIssues,
   updateIssue,
 } from '../../services/issues';
 import {
   createIssueInput,
   issueRef,
   listIssuesInput,
+  placeIssuesInput,
   updateIssueInput,
 } from '../../services/schemas';
-import { publicProcedure, router } from '../trpc';
+import { procedure, router } from '../trpc';
 
 export const issueRouter = router({
-  list: publicProcedure.input(listIssuesInput).query(({ input }) => listIssues(input)),
-  get: publicProcedure.input(z.object({ ref: issueRef })).query(({ input }) => getIssue(input.ref)),
-  create: publicProcedure.input(createIssueInput).mutation(({ input }) => createIssue(input)),
-  update: publicProcedure
+  list: procedure.input(listIssuesInput).query(({ input }) => listIssues(input)),
+  get: procedure.input(z.object({ ref: issueRef })).query(({ input }) => getIssue(input.ref)),
+  create: procedure.input(createIssueInput).mutation(({ input }) => createIssue(input)),
+  update: procedure
     .input(z.object({ ref: issueRef, patch: updateIssueInput }))
     .mutation(({ input }) => updateIssue(input.ref, input.patch)),
-  delete: publicProcedure
+  place: procedure.input(placeIssuesInput).mutation(({ input }) => placeIssues(input)),
+  delete: procedure
     .input(z.object({ ref: issueRef }))
     .mutation(({ input }) => deleteIssue(input.ref)),
-  addComment: publicProcedure
+  addComment: procedure
     .input(z.object({ ref: issueRef, body: z.string().trim().min(1) }))
     .mutation(({ input }) => addComment(input.ref, input.body)),
 });

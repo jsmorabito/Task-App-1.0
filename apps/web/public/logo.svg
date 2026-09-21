@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tasks logo">
+  <!-- Pajama Sam palette: night-sky indigo, Sam's pajama blue, cape red, moon/star yellow, ink navy -->
+  <defs>
+    <clipPath id="tile"><rect x="16" y="16" width="480" height="480" rx="108" /></clipPath>
+    <clipPath id="outer"><rect x="116" y="132" width="280" height="280" rx="58" /></clipPath>
+    <clipPath id="inner"><rect x="148" y="164" width="216" height="216" rx="34" /></clipPath>
+    <path id="star" d="M0-16 Q2-2 16 0 Q2 2 0 16 Q-2 2 -16 0 Q-2-2 0-16Z" />
+    <path id="check" d="M152 292 L186 254 L240 300 L368 112 L412 138 L262 366 L228 366 Z" />
+  </defs>
+
+  <!-- Night-sky tile -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#2E2A7A" />
+  <g clip-path="url(#tile)">
+    <ellipse cx="256" cy="560" rx="380" ry="170" fill="#3A2F8F" />
+    <ellipse cx="256" cy="600" rx="360" ry="150" fill="#4A3AA6" />
+    <!-- Stars -->
+    <g fill="#FFD23F">
+      <use href="#star" transform="translate(410 82) scale(1.2)" />
+      <use href="#star" transform="translate(74 300) scale(0.8)" />
+      <use href="#star" transform="translate(452 330) scale(0.7)" />
+      <use href="#star" transform="translate(150 456) scale(0.6)" />
+      <use href="#star" transform="translate(376 462) scale(0.9)" />
+    </g>
+    <!-- Crescent moon -->
+    <path d="M118 62 A38 38 0 1 0 152 116 A31 31 0 1 1 118 62 Z" fill="#FFD23F" stroke="#14103A" stroke-width="8" stroke-linejoin="round" />
+  </g>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="none" stroke="#14103A" stroke-width="14" />
+
+  <!-- Checkbox, tilted like a hand-drawn sticker -->
+  <g transform="rotate(-5 256 272)">
+    <!-- Drop shadow -->
+    <rect x="128" y="150" width="280" height="280" rx="58" fill="#14103A" opacity="0.55" />
+
+    <!-- Frame: Sam's pajama blue with cel shading -->
+    <rect x="116" y="132" width="280" height="280" rx="58" fill="#1F4FB5" />
+    <g clip-path="url(#outer)">
+      <rect x="108" y="124" width="280" height="280" rx="58" fill="#2F6BDB" />
+      <path d="M150 160 H330" stroke="#6FA2FA" stroke-width="10" stroke-linecap="round" fill="none" />
+    </g>
+    <rect x="116" y="132" width="280" height="280" rx="58" fill="none" stroke="#14103A" stroke-width="12" />
+
+    <!-- Inner box: warm pajama-cream -->
+    <rect x="148" y="164" width="216" height="216" rx="34" fill="#F0D59A" />
+    <g clip-path="url(#inner)">
+      <rect x="142" y="158" width="216" height="216" rx="34" fill="#FFF3D3" />
+    </g>
+    <rect x="148" y="164" width="216" height="216" rx="34" fill="none" stroke="#14103A" stroke-width="8" />
+
+    <!-- Check mark: cape red, tapered like a brush stroke, overshoots the box -->
+    <use href="#check" fill="#14103A" stroke="#14103A" stroke-width="44" stroke-linejoin="round" />
+    <use href="#check" fill="#A81D2E" stroke="#A81D2E" stroke-width="24" stroke-linejoin="round" />
+    <use href="#check" transform="translate(-5 -6)" fill="#E5322D" stroke="#E5322D" stroke-width="14" stroke-linejoin="round" />
+    <path d="M292 296 L366 180" transform="translate(-5 -6)" fill="none" stroke="#FF8A6B" stroke-width="8" stroke-linecap="round" />
+  </g>
+
+  <!-- Sparkle popping off the check -->
+  <use href="#star" transform="translate(352 76) scale(1.35)" fill="#FFD23F" stroke="#14103A" stroke-width="4" stroke-linejoin="round" />
+</svg>

@@ -1,0 +1,386 @@
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { watch } from 'chokidar';
+import type {
+  Connector,
+  ConnectorContext,
+  ConnectorIssue,
+  IssuePatch,
+  NewIssue,
+} from '../../types';
+import { merge3, patchFrom } from './merge';
+import { fileNameFor, noteFields, parseNote, renderNote, snapshotOf, type Snapshot } from './note';
+
+/**
+ * Two-way sync between issues and Markdown notes in one folder of an Obsidian vault.
+ *
+ *   TSK-12 Read the paper.md      ← id, status, priority, due, labels in frontmatter; description is the body
+ *
+ * The app is the record and the vault is a live mirror. Rules that keep it safe:
+ *  - Deleting a note never deletes an issue. Deleting an issue moves its note to the vault's .trash.
+ *  - A note is only rewritten when it actually differs, so the watcher and the DB listener can't
+ *    feed each other; every write is atomic and skipped if the note changed while we worked.
+ *  - A note with broken frontmatter is left completely alone.
+ *  - Edits made on both sides are merged per field against the state at the last sync.
+ */
+
+/** Where a synced issue's note lives (relative to the sync folder) and what both looked like last time. */
+type FileState = { path: string; base: Snapshot | null };
+
+class FileChangedError extends Error {}
+
+const ISSUE_IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+
+type Running = {
+  stop(): Promise<void>;
+  rescan(): Promise<void>;
+};
+
+async function exists(path: string) {
+  return stat(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function walk(dir: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...(await walk(full)));
+    else if (entry.isFile() && entry.name.endsWith('.md')) found.push(full);
+  }
+  return found;
+}
+
+async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
+  const setting = ctx.env.OBSIDIAN_VAULT_PATH?.trim();
+  if (!setting) {
+    ctx.setStatus({
+      state: 'disabled',
+      detail: 'Set OBSIDIAN_VAULT_PATH on the machine that has your vault to enable',
+    });
+    return null;
+  }
+  const fail = (detail: string) => {
+    ctx.setStatus({ state: 'error', detail });
+    return null;
+  };
+
+  const vault = resolve(setting.replace(/^~(?=\/|$)/, homedir()));
+  const folder = resolve(vault, ctx.env.OBSIDIAN_FOLDER?.trim() || 'Tasks');
+  const inside = relative(vault, folder);
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) {
+    return fail('OBSIDIAN_FOLDER must be a subfolder inside the vault');
+  }
+  // Refuse to write into a directory that merely looks like a vault path.
+  if (!(await exists(join(vault, '.obsidian')))) {
+    return fail(`${vault} isn't an Obsidian vault (no .obsidian folder)`);
+  }
+  await mkdir(folder, { recursive: true });
+
+  const saved = (await ctx.getState()).config as { files?: Record<string, FileState> };
+  const files: Record<string, FileState> = saved.files ?? {};
+  let lastError: string | null = null;
+
+  const abs = (path: string) => join(folder, path);
+  const rel = (path: string) => relative(folder, path);
+
+  const reportActive = () =>
+    ctx.setStatus({
+      state: 'active',
+      detail:
+        `${Object.keys(files).length} issues synced with ${folder}` +
+        (lastError ? ` · last error: ${lastError}` : ''),
+    });
+
+  // ── persistence: the id → note mapping and last-synced snapshots ─────────────
+  let persistTimer: NodeJS.Timeout | undefined;
+  const persist = () => {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => void ctx.setState({ config: { files } }), 1000);
+  };
+
+  // ── everything runs one at a time, so two events can't race on the same note ──
+  let chain: Promise<void> = Promise.resolve();
+  const enqueue = (label: string, task: () => Promise<void>) => {
+    chain = chain.then(task).catch((err) => {
+      if (err instanceof FileChangedError) {
+        ctx.log(`${label}: note changed while syncing; it will sync again`);
+        return;
+      }
+      lastError = err instanceof Error ? err.message : String(err);
+      ctx.log(`${label} failed`, err);
+      reportActive();
+    });
+    return chain;
+  };
+
+  const readNote = async (path: string) => {
+    const { mtimeMs } = await stat(path);
+    return { raw: await readFile(path, 'utf8'), mtimeMs };
+  };
+
+  /** Atomic, and refuses to overwrite a note that changed since we read it (you may be typing in it). */
+  const writeGuarded = async (path: string, content: string, expectedMtimeMs: number) => {
+    const current = await stat(path).catch(() => null);
+    if (!current || current.mtimeMs !== expectedMtimeMs) throw new FileChangedError(path);
+    const tmp = join(dirname(path), `.${basename(path)}.sync`);
+    await writeFile(tmp, content, 'utf8');
+    await rename(tmp, path);
+  };
+
+  const applyPatch = async (issue: ConnectorIssue, patch: IssuePatch): Promise<ConnectorIssue> => {
+    try {
+      return await ctx.issues.update(issue.id, patch);
+    } catch (err) {
+      // A typo in `status:` shouldn't block the rest of the note's edits; the note gets corrected below.
+      if (patch.status === undefined) throw err;
+      ctx.log(`${issue.identifier}: unknown status "${patch.status}", keeping "${issue.status}"`);
+      const { status: _ignored, ...rest } = patch;
+      return Object.keys(rest).length > 0 ? ctx.issues.update(issue.id, rest) : issue;
+    }
+  };
+
+  // ── the core: reconcile one issue with one note ─────────────────────────────
+  const mergeWithFile = async (issue: ConnectorIssue, path: string) => {
+    const { raw, mtimeMs } = await readNote(path);
+    const parsed = parseNote(raw);
+    if (!parsed.ok) {
+      ctx.log(`Leaving ${rel(path)} alone: ${parsed.error}`);
+      return;
+    }
+
+    const db = snapshotOf(issue);
+    const file = noteFields(parsed, basename(path, '.md'), issue.identifier, db.title);
+    const base = files[issue.id]?.base ?? null;
+    const merged = merge3(base, db, file, issue.updatedAt.getTime(), mtimeMs);
+
+    const patch = patchFrom(db, merged);
+    const current = patch ? await applyPatch(issue, patch) : issue;
+    const canonical = snapshotOf(current);
+
+    const next = renderNote(raw, parsed, issue.identifier, canonical);
+    if (next !== raw) await writeGuarded(path, next, mtimeMs);
+
+    let finalPath = path;
+    const wanted = join(dirname(path), fileNameFor(issue.identifier, canonical.title));
+    if (wanted !== path) {
+      if (await exists(wanted)) ctx.log(`Not renaming ${rel(path)}: ${rel(wanted)} already exists`);
+      else {
+        await rename(path, wanted);
+        finalPath = wanted;
+      }
+    }
+
+    files[issue.id] = { path: rel(finalPath), base: canonical };
+    persist();
+  };
+
+  const exportNew = async (issue: ConnectorIssue) => {
+    const path = join(folder, fileNameFor(issue.identifier, issue.title));
+    if (await exists(path)) return mergeWithFile(issue, path);
+
+    const empty = parseNote('');
+    if (!empty.ok) return;
+    const snapshot = snapshotOf(issue);
+    try {
+      await writeFile(path, renderNote('', empty, issue.identifier, snapshot), { flag: 'wx' });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') return mergeWithFile(issue, path);
+      throw err;
+    }
+    files[issue.id] = { path: rel(path), base: snapshot };
+    persist();
+  };
+
+  /** App → vault. `recreateMissing` is false during a rescan, so a note you deleted stays deleted. */
+  const syncIssue = async (issue: ConnectorIssue, recreateMissing: boolean) => {
+    const entry = files[issue.id];
+    if (entry && (await exists(abs(entry.path)))) return mergeWithFile(issue, abs(entry.path));
+    if (entry && !recreateMissing) return;
+    return exportNew(issue);
+  };
+
+  const createFromNote = async (input: NewIssue): Promise<ConnectorIssue> => {
+    try {
+      return await ctx.issues.create(input);
+    } catch (err) {
+      if (!input.status) throw err;
+      ctx.log(`Unknown status "${input.status}" on a new note; using the default`);
+      return ctx.issues.create({ ...input, status: undefined });
+    }
+  };
+
+  /** Vault → app: a note with no `id` becomes a new issue, and the note is upgraded in place. */
+  const importNote = async (path: string) => {
+    const { raw } = await readNote(path);
+    const parsed = parseNote(raw);
+    if (!parsed.ok) {
+      ctx.log(`Leaving ${rel(path)} alone: ${parsed.error}`);
+      return;
+    }
+    const fields = noteFields(parsed, basename(path, '.md'), null);
+    // Obsidian creates "Untitled.md" the instant you press New note; wait for a real title.
+    if (!fields.title || (/^Untitled( \d+)?$/.test(fields.title) && !fields.description)) return;
+
+    const created = await createFromNote({
+      title: fields.title,
+      description: fields.description || undefined,
+      status: fields.status,
+      priority: fields.priority,
+      dueDate: fields.dueDate || undefined,
+      labels: fields.labels,
+    });
+    ctx.log(`Imported ${rel(path)} as ${created.identifier}`);
+    await mergeWithFile(created, path);
+  };
+
+  /** Vault → app, for one changed note. */
+  const syncFile = async (path: string) => {
+    if (!(await exists(path))) return;
+    const { raw } = await readNote(path);
+    const parsed = parseNote(raw);
+    if (!parsed.ok) {
+      ctx.log(`Leaving ${rel(path)} alone: ${parsed.error}`);
+      return;
+    }
+    if (!('id' in parsed.data)) return importNote(path);
+
+    const id = String(parsed.data.id).trim();
+    if (!ISSUE_IDENTIFIER.test(id)) return; // not ours
+    const issue = await ctx.issues.get(id);
+    if (!issue) {
+      ctx.log(`${rel(path)} refers to ${id}, which doesn't exist; ignoring it`);
+      return;
+    }
+
+    // A copy of a synced note (same id) must not fight the original for the issue.
+    const entry = files[issue.id];
+    if (entry && abs(entry.path) !== path && (await exists(abs(entry.path)))) {
+      ctx.log(`Skipping ${rel(path)}: ${id} is already synced from ${entry.path}`);
+      return;
+    }
+    if (!entry || abs(entry.path) !== path)
+      files[issue.id] = { path: rel(path), base: entry?.base ?? null };
+    await mergeWithFile(issue, path);
+  };
+
+  const moveToTrash = async (path: string) => {
+    const trash = join(vault, '.trash'); // Obsidian's own trash folder — recoverable from within Obsidian
+    await mkdir(trash, { recursive: true });
+    let target = join(trash, basename(path));
+    if (await exists(target)) target = join(trash, `${Date.now()} ${basename(path)}`);
+    await rename(path, target);
+  };
+
+  const handleDeleted = async (id: string) => {
+    const entry = files[id];
+    if (!entry) return;
+    delete files[id];
+    persist();
+    if (await exists(abs(entry.path))) await moveToTrash(abs(entry.path));
+  };
+
+  // ── full reconcile (startup, "Sync now", after the DB listener reconnects) ───
+  const scan = async () => {
+    const issues = await ctx.issues.list();
+    const known = new Set(issues.map((i) => i.id));
+
+    const noteFor = new Map<string, string>();
+    const toImport: string[] = [];
+    for (const path of await walk(folder)) {
+      const parsed = parseNote(await readFile(path, 'utf8'));
+      if (!parsed.ok) {
+        ctx.log(`Leaving ${rel(path)} alone: ${parsed.error}`);
+        continue;
+      }
+      if (!('id' in parsed.data)) {
+        toImport.push(path);
+        continue;
+      }
+      const id = String(parsed.data.id).trim();
+      if (!ISSUE_IDENTIFIER.test(id)) continue;
+      if (noteFor.has(id)) ctx.log(`Skipping ${rel(path)}: duplicate of ${rel(noteFor.get(id)!)}`);
+      else noteFor.set(id, path);
+    }
+
+    for (const issue of issues) {
+      const path = noteFor.get(issue.identifier);
+      if (path) {
+        const entry = files[issue.id];
+        if (!entry || abs(entry.path) !== path)
+          files[issue.id] = { path: rel(path), base: entry?.base ?? null };
+        await mergeWithFile(issue, path);
+      } else {
+        await syncIssue(issue, false);
+      }
+    }
+    for (const path of toImport) await importNote(path);
+
+    // Issues deleted while we weren't running: stop tracking them (their notes are left in place).
+    for (const id of Object.keys(files)) if (!known.has(id)) delete files[id];
+
+    persist();
+    lastError = null;
+    reportActive();
+  };
+
+  // ── wiring ──────────────────────────────────────────────────────────────────
+  const offChange = ctx.issues.onChange((change) => {
+    void enqueue(`issue ${change.id}`, async () => {
+      if (change.type === 'deleted') return handleDeleted(change.id);
+      const issue = await ctx.issues.get(change.id);
+      if (issue) await syncIssue(issue, true);
+    });
+  });
+
+  const watcher = watch(folder, {
+    ignoreInitial: true,
+    ignored: (path, stats) =>
+      basename(path).startsWith('.') || (!!stats?.isFile() && !path.endsWith('.md')),
+    // Obsidian autosaves every couple of seconds while you type; wait for the write to settle.
+    awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 100 },
+  });
+  // Deleting a note is deliberately not handled: it must never delete the issue.
+  watcher.on('add', (path) => void enqueue(`note ${rel(path)}`, () => syncFile(path)));
+  watcher.on('change', (path) => void enqueue(`note ${rel(path)}`, () => syncFile(path)));
+  watcher.on('error', (err) => ctx.log('watcher error', err));
+  await new Promise<void>((resolveReady) => watcher.once('ready', () => resolveReady()));
+
+  await enqueue('initial scan', scan);
+  ctx.log(`Syncing with ${folder}`);
+
+  return {
+    rescan: () => enqueue('rescan', scan),
+    async stop() {
+      offChange();
+      await watcher.close();
+      await chain;
+      clearTimeout(persistTimer);
+      await ctx.setState({ config: { files } });
+    },
+  };
+}
+
+export function createObsidianConnector(): Connector {
+  let running: Running | null = null;
+
+  return {
+    id: 'obsidian',
+    name: 'Obsidian',
+    description: 'Two-way sync between issues and Markdown notes in a folder of your vault.',
+
+    async start(ctx) {
+      running = await startObsidian(ctx);
+      if (!running) return;
+      return () => running?.stop();
+    },
+
+    async pull() {
+      await running?.rescan();
+    },
+  };
+}

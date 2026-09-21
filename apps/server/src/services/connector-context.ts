@@ -1,9 +1,50 @@
-import type { ConnectorContext } from '@task-app/connectors';
+import type {
+  ConnectorContext,
+  ConnectorIssue,
+  ConnectorStatus,
+  IssueChange,
+} from '@task-app/connectors';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db';
-import { upsertFromExternal } from './issues';
+import { NotFoundError } from './errors';
+import { issueEvents } from './events';
+import { createIssue, getIssue, listAllIssues, updateIssue, upsertFromExternal } from './issues';
+import { createIssueInput, updateIssueInput } from './schemas';
 
 const { connectorState } = schema;
+
+const statuses = new Map<string, ConnectorStatus>();
+
+/** Connectors without a long-running part (webhooks) are simply "active". */
+export const getConnectorStatus = (id: string): ConnectorStatus =>
+  statuses.get(id) ?? { state: 'active' };
+
+type IssueLike = {
+  id: string;
+  identifier: string;
+  title: string;
+  description: string | null;
+  priority: number;
+  dueDate: string | null;
+  updatedAt: Date;
+  team: { key: string };
+  state: { name: string; type: ConnectorIssue['statusType'] };
+  labels: { name: string }[];
+};
+
+const toConnectorIssue = (i: IssueLike): ConnectorIssue => ({
+  id: i.id,
+  identifier: i.identifier,
+  teamKey: i.team.key,
+  title: i.title,
+  description: i.description ?? '',
+  status: i.state.name,
+  statusType: i.state.type,
+  priority: i.priority,
+  dueDate: i.dueDate,
+  labels: i.labels.map((l) => l.name),
+  updatedAt: i.updatedAt,
+});
 
 export function createConnectorContext(connectorId: string): ConnectorContext {
   return {
@@ -37,5 +78,43 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
     },
 
     log: (message, meta) => console.log(`[connector:${connectorId}]`, message, meta ?? ''),
+
+    env: { ...process.env },
+    setStatus: (status) => void statuses.set(connectorId, status),
+
+    issues: {
+      async list() {
+        return (await listAllIssues()).map(toConnectorIssue);
+      },
+
+      async get(ref) {
+        try {
+          return toConnectorIssue(await getIssue(ref));
+        } catch (err) {
+          if (err instanceof NotFoundError) return null;
+          throw err;
+        }
+      },
+
+      async create(input) {
+        const { status, ...rest } = input;
+        return toConnectorIssue(
+          await createIssue(createIssueInput.parse({ ...rest, state: status })),
+        );
+      },
+
+      async update(ref, patch) {
+        const { status, ...rest } = patch;
+        return toConnectorIssue(
+          await updateIssue(ref, updateIssueInput.parse({ ...rest, state: status })),
+        );
+      },
+
+      onChange(handler) {
+        const listener = (change: IssueChange) => handler(change);
+        issueEvents.on('change', listener);
+        return () => void issueEvents.off('change', listener);
+      },
+    },
   };
 }

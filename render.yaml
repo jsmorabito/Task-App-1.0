@@ -1,0 +1,42 @@
+# Render Blueprint: one web service running the Docker image. The database is a Supabase project
+# you create yourself (the same split Trainer uses: compute on Render, Postgres on Supabase —
+# Render's own free Postgres is deleted after 30 days and has no backups).
+# Deploy: Render dashboard → New → Blueprint → pick this repo. See README → Deploy.
+
+services:
+  - type: web
+    name: task-app
+    runtime: docker
+    # Free: sleeps after 15 idle minutes and takes about a minute to wake, so the first page load
+    # or webhook after a quiet spell is slow. For always-on, use a paid plan (render.com/pricing),
+    # e.g. `0.5c-512mb`. Free instance hours are shared across your whole Render workspace
+    # (750/month), so don't keep two free services awake around the clock.
+    plan: free
+    # Keep this near your Supabase project (us-east-2 is Ohio). Every page load makes database
+    # round trips, so a cross-country hop is noticeable.
+    region: ohio
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Supabase → Connect → SESSION pooler string (host aws-…pooler.supabase.com, port 5432).
+      # Not the "Direct connection" (IPv6-only; Render is IPv4) and not the transaction pooler.
+      - key: DATABASE_URL
+        sync: false
+      # Supabase's certificate is signed by its own root CA, which a strict client rejects.
+      # `no-verify` = encrypted, certificate not checked (what Trainer does). For full verification,
+      # delete this and set DATABASE_SSL_CA to Supabase's CA certificate instead.
+      - key: DATABASE_SSL
+        value: no-verify
+      # Supabase's pooler allows few connections; one user needs very few.
+      - key: DATABASE_POOL_MAX
+        value: '5'
+      # Generated once by Render; copy API_TOKEN from the dashboard for webhooks and Claude (MCP).
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: API_TOKEN
+        generateValue: true
+      # Your sign-in. Create it with `pnpm auth:hash` and paste the value when the Blueprint asks.
+      - key: OWNER_PASSWORD_HASH
+        sync: false

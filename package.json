@@ -20,7 +20,9 @@
     "db:generate": "pnpm --filter @task-app/server db:generate",
     "db:push": "pnpm --filter @task-app/server db:push",
     "db:studio": "pnpm --filter @task-app/server db:studio",
-    "mcp": "pnpm --silent --filter @task-app/server mcp"
+    "mcp": "pnpm --silent --filter @task-app/server mcp",
+    "auth:hash": "pnpm --silent --filter @task-app/server auth:hash",
+    "test": "pnpm -r --if-present test"
   },
   "devDependencies": {
     "prettier": "^3.9.8",

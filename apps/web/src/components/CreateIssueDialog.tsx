@@ -7,9 +7,12 @@ import { buttonCls, inputCls, primaryButtonCls } from '../lib/ui';
 
 export function CreateIssueDialog({
   defaultTeamKey,
+  defaultDueDate,
   onClose,
 }: {
   defaultTeamKey?: string;
+  /** `YYYY-MM-DD`, e.g. when opened from a day column on the week board. */
+  defaultDueDate?: string;
   onClose: () => void;
 }) {
   const trpc = useTRPC();
@@ -20,7 +23,7 @@ export function CreateIssueDialog({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState(0);
-  const [dueDate, setDueDate] = useState('');
+  const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
   const [labels, setLabels] = useState('');
 
   useEffect(() => {
@@ -134,7 +137,7 @@ export function CreateIssueDialog({
           )}
         </div>
 
-        {error && <p className="mt-3 text-sm text-red-400">{error.message}</p>}
+        {error && <p className="mt-3 text-sm text-danger">{error.message}</p>}
 
         <div className="mt-4 flex items-center justify-between">
           <button

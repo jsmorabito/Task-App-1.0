@@ -28,6 +28,9 @@ pnpm db:up           # Postgres (pgvector) in Docker; db:stop / db:down / db:cle
 pnpm db:generate     # after editing apps/server/src/db/schema.ts -> writes a migration
 pnpm db:push         # apply schema directly (dev shortcut); db:studio opens Drizzle Studio
 pnpm typecheck       # all packages
+pnpm test            # unit tests: Obsidian merge/frontmatter (connectors) + auth (server), node:test
+pnpm auth:hash       # prompt for a password → the OWNER_PASSWORD_HASH setting
+docker build -t task-app .   # the production image (see Deploy below)
 pnpm mcp             # run the MCP server on stdio (for MCP clients, not for humans)
 ```
 
@@ -65,6 +68,103 @@ Register new connectors in `packages/connectors/src/index.ts`. Endpoints: `POST 
 `POST /connectors/:id/pull`, `GET /connectors`. Set `API_TOKEN` to require a bearer token on them.
 `generic` is a catch-all webhook: anything that can POST JSON can create tasks.
 
+**Long-running connectors** implement `start(ctx)` (called once at boot by `services/connector-runtime.ts`; a
+throw only marks that connector as errored). `ctx.issues` gives them list/get/create/update and `onChange`;
+`ctx.env` is the server environment; `ctx.setStatus()` feeds the Settings page. `pull()` doubles as "Sync now"
+and as the re-sync after the LISTEN connection drops.
+
+**Change events go through Postgres `LISTEN/NOTIFY`** (`services/events.ts`), not an in-memory emitter, because
+issues are also changed by the MCP server (Claude), which is a separate process. `notifyIssue()` is called inside
+the write transaction (delivered only on commit). Anything that writes issues must go through the service layer so
+the event fires.
+
+### Obsidian connector (`packages/connectors/src/connectors/obsidian/`)
+
+Two-way sync between issues and notes in `<vault>/<OBSIDIAN_FOLDER>` (default `Tasks`), enabled by setting
+`OBSIDIAN_VAULT_PATH` in `.env`. Note = `TSK-12 Title.md`; frontmatter `id`, `aliases`, `status`, `priority`
+(word), `due`, `labels`; body = description. Layout: `note.ts` (parse/render, pure), `merge.ts` (three-way
+per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants — don't break these:
+
+- **Idempotent writes.** `renderNote` returns the original bytes when the note already matches; a sync that changes
+  nothing writes nothing. This is the only thing preventing a watcher ↔ DB feedback loop.
+- **Never destroy user data.** Deleting a note never deletes the issue (it is only re-created on the issue's next
+  change); deleting an issue moves the note to `<vault>/.trash`; a note whose frontmatter fails to parse is left
+  untouched; writes are atomic and abort if the note's mtime changed since it was read.
+- **Merge, don't overwrite.** `base` (last-synced snapshot, persisted in `connector_state`) lets each field be won by
+  whichever side changed it; same-field conflicts go to the more recently modified side.
+- Unknown properties and YAML comments in a note are preserved (`yaml` Document API).
+- Guarded: refuses a vault path without `.obsidian/`, and a sync folder equal to the vault root.
+
+### Auth (`apps/server/src/auth.ts`, `routes/auth.ts`, `apps/web/src/components/AuthGate.tsx`)
+
+Single owner, no user table. `OWNER_PASSWORD_HASH` (scrypt, made by `pnpm auth:hash`) + a signed stateless session
+cookie (HttpOnly, SameSite=Lax, Secure in production, 30 days). **Opt-in:** with no `OWNER_PASSWORD_HASH` there is no
+login, so local dev is unchanged; with `NODE_ENV=production` the server _refuses to start_ without
+`OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `API_TOKEN` (fail closed — see `env.ts`).
+
+- **tRPC is protected by default.** `trpc/trpc.ts` exports only `procedure` (session required). Don't add an
+  unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why.
+- **Two credentials, two audiences.** Browser → session cookie (`/trpc`). Machines → `Authorization: Bearer API_TOKEN`
+  (`/webhooks/*`, `/connectors*`, `/mcp`). A session doesn't open the webhooks and the token doesn't open `/trpc`.
+- Sessions are stateless, so they can't be revoked one by one: sign-out clears the cookie on that browser; to sign
+  out everywhere, change `SESSION_SECRET`. Login is rate-limited (8 failures / 15 min, keyed by the last
+  X-Forwarded-For hop). To support more than one person, replace `isAuthenticated`/`checkPassword`/`newSessionToken` —
+  nothing else knows how sessions work.
+- Web: `AuthGate` wraps the routes; any UNAUTHORIZED response flips it to the login screen (`main.tsx`). 401/403/404/400
+  are never retried (retrying a 401 delays the login screen ~7s).
+
+### Deploy (`Dockerfile`, `render.yaml`)
+
+One image, one process: the API also serves the built SPA (`main.ts` mounts `apps/web/dist` when it exists), so
+there's a single origin and no CORS. Migrations run on boot. `render.yaml` is a Render Blueprint: **one web service
+(Docker runtime, free plan by default) and no database block — the database is a Supabase project created by hand**
+(Render's free Postgres expires after 30 days; Trainer made the same move). The image was chosen over Render's Node
+buildpack because it can be built and run locally exactly as deployed. Hosted, Obsidian sync and Ollama don't apply
+(they need the machine with the vault/model); `/mcp` is the HTTP MCP endpoint for Claude Code (bearer `API_TOKEN`,
+stateless, only mounted when `API_TOKEN` is set). `scripts/push-db-to-cloud.sh` copies the local DB (schema + data +
+migration history) to the hosted one.
+
+- **Use Supabase's Session pooler string** (port 5432, IPv4). Direct is IPv6-only (Render is IPv4); the transaction
+  pooler can't hold `LISTEN`.
+- **TLS / pool** (`db/connection.ts`): `DATABASE_SSL` (`no-verify` | `disable`), `DATABASE_SSL_CA` (PEM or base64 —
+  verified TLS), `DATABASE_POOL_MAX`. One `pgConfig` feeds both the pool and the LISTEN client. With an explicit setting
+  the URL's `sslmode` is stripped, because node-postgres gives the URL priority — and current `pg` treats
+  `?sslmode=require` as verify-full, which rejects Supabase's self-signed CA (`DEPTH_ZERO_SELF_SIGNED_CERT`).
+- **Data API lockdown** (`db/migrate.ts`): when the `anon` role exists (Supabase), every boot enables RLS, with no
+  policies, on all `public` tables. The app is the table owner, which is exempt; the auto-generated REST API sees
+  nothing. Idempotent, covers tables added later, no-op on any database without `anon`.
+- **`LISTEN` is lazy** (`services/connector-runtime.ts`): opened only if a connector returned a stop function. A
+  connector that isn't running (disabled/misconfigured) must return nothing from `start()` — returning a stop function
+  is what says "I'm running". Hosted, that means zero idle LISTEN connections.
+- **The copy script refuses** any target that has tables but no Drizzle migration history, or tables that aren't Task
+  App's, so a wrong URL (e.g. Trainer's Supabase) can't be `--clean`ed.
+
+### Theming (`apps/web`)
+
+Light / dark / system, chosen on `/settings`. Colors are CSS variables in `src/index.css` (`:root` = light,
+`:root[data-theme='dark']`), exposed to Tailwind through `@theme inline` as semantic utilities (`bg-bg`, `text-muted`,
+`border-border`, `text-danger`, …). **Never hard-code a color in a component** — use a token, or add one for both
+themes. `data-theme` is set by an inline script in `index.html` before first paint (no flash) and then owned by
+`src/lib/theme.ts`; keep the two in sync. "System" is stored as the absence of a `theme` key in localStorage.
+Status icons are colored by state _type_ via tokens; `workflow_states.color` is currently unused by the UI.
+
+### Week board (`apps/web/src/routes/WeekBoardPage.tsx`)
+
+Asana-style board at `/week` and `/team/:key/week`: one column per day, drag a card to reschedule or reorder. A
+"day" is just `issues.dueDate`. A drop calls `issue.place({ dueDate, ids })` (`placeIssues()` in the service layer):
+"these issues, in this order, are that day's column" — it numbers the whole destination column `sortOrder` 1..n in one
+transaction and writes only rows that changed. `sortOrder` 0 means never placed and sorts _after_ placed cards (then
+priority, then issue number), so new tasks land at the bottom; `updateIssue` resets it to 0 when `dueDate` changes.
+The web side does an optimistic cache update + rollback. Columns: Unscheduled (open issues with no date, drop = clear
+date), Overdue (open, date in the past; display-only, not a drop target), then 7 days starting today. Completed
+issues stay on their day but aren't draggable; canceled ones are hidden. The "+" in a column header opens
+`CreateIssueDialog` with `defaultDueDate`. Dates are local-calendar strings — use `lib/dates.ts`, never
+`toISOString()` (UTC shifts evening tasks to tomorrow).
+
+Drag-and-drop is `@dnd-kit/core`: `MouseSensor` (6px to start, so a click still opens the issue) and `TouchSensor`
+(250ms press-and-hold, so swiping still scrolls the board). No keyboard sensor yet. The drop position is computed from
+the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`), not from dnd-kit's sortable.
+
 ### Local LLM (`src/llm.ts`)
 
 Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL` in `.env`).
@@ -84,8 +184,24 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 - **zsh globs `workspace:*`**: quote it when adding workspace deps: `pnpm add '@task-app/x@workspace:*'`.
 - **Starting the API twice** fails with EADDRINUSE while the old process keeps serving stale code — check
   `lsof -iTCP:4100 -sTCP:LISTEN` before assuming a restart took effect.
-- No auth yet. tRPC is open, and connectors are open unless `API_TOKEN` is set. Add Better Auth (already used in
-  the Mail app) before exposing beyond localhost/Tailscale.
+- **Never mount a router-wide `use('*', bearerAuth)`** before the static-file/SPA routes: it also gates the web app
+  itself. `routes/connectors.ts` scopes the token check to its own paths for this reason.
+- **Never call `queryClient.clear()` while `AuthGate` is mounted.** It deletes the session query the gate observes,
+  which then never notices the change. Remove everything _except_ the session key (see `SettingsPage`).
+- **macOS ships bash 3.2.** In a `${VAR:?message}` inside double quotes an apostrophe starts a quote and breaks the
+  script. Syntax-check shell scripts with `/bin/bash -n`.
+- **Test browser automation lies about Enter.** The in-app browser sends key events with an empty `key`, so forms don't
+  submit on Enter — click the button (`form.requestSubmit()` / `button.click()`) instead of assuming a bug.
+
+- **Editing files under a running `pnpm dev` restarts the API** (tsx watch). Test destructive/sync work against a
+  scratch database + vault on other ports (`DATABASE_URL`, `PORT`, `OBSIDIAN_VAULT_PATH` env vars override `.env`;
+  `API_URL` points a second Vite at a second API), never against real data or the owner's real vaults.
+- **A disabled connector must not look started.** `start()` returns a stop function only when it's actually running;
+  the runtime opens a LISTEN connection iff at least one did. (An earlier version counted every connector with a
+  `start`, so hosted mode held an idle LISTEN connection and exceeded the pool cap — found by a connection-count test.)
+- **Test TLS and Supabase behavior locally**, don't guess: a Postgres container with a self-signed cert plus
+  `create role anon` reproduces both the cert rejection and the Data API exposure.
+- **chokidar** needs `awaitWriteFinish` — Obsidian autosaves every ~2s while typing.
 
 ## Code Style
 
@@ -96,7 +212,8 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 
 ## Not built yet (planned)
 
-Optimistic updates / true local-first sync · auth · cycles & relations UI · command palette (`cmdk`) ·
-job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian connector (issues ↔ `.md` files with YAML
-frontmatter, via a file watcher) · embeddings/semantic search (`pgvector` is already in the DB image) ·
+Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
+same connector running on the Mac against the hosted API) · cycles & relations UI · command palette (`cmdk`) ·
+job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
+`.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
 Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.

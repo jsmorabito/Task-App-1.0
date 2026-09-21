@@ -41,6 +41,13 @@ export const updateIssueInput = z.object({
 });
 export type UpdateIssueInput = z.infer<typeof updateIssueInput>;
 
+// "These issues, in this order, are the column for `dueDate`" — the week board's drop.
+export const placeIssuesInput = z.object({
+  dueDate: dateString.nullable(),
+  ids: z.array(z.uuid()).min(1).max(500),
+});
+export type PlaceIssuesInput = z.infer<typeof placeIssuesInput>;
+
 export const listIssuesInput = z.object({
   teamId: z.uuid().optional(),
   teamKey: z.string().optional(),

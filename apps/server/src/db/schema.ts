@@ -120,6 +120,8 @@ export const issues = pgTable(
     parentId: uuid('parent_id').references((): AnyPgColumn => issues.id, { onDelete: 'set null' }),
     estimate: integer('estimate'),
     dueDate: date('due_date'),
+    // Manual order within a day on the week board. 0 = never placed (sorts after placed issues);
+    // `placeIssues()` numbers a whole column 1..n, and a due-date change resets it to 0.
     sortOrder: real('sort_order').notNull().default(0),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     canceledAt: timestamp('canceled_at', { withTimezone: true }),

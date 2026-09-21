@@ -7,8 +7,10 @@ export default defineConfig({
   server: {
     port: 3100,
     strictPort: true,
-    // The API runs on :4100. Proxying keeps the browser same-origin (no CORS) and means
+    // The API runs on :4100 (override with API_URL). Proxying keeps the browser same-origin (no CORS) and means
     // reaching the app over Tailscale only needs this one port.
-    proxy: { '/trpc': 'http://localhost:4100' },
+    proxy: Object.fromEntries(
+      ['/trpc', '/auth'].map((path) => [path, process.env.API_URL ?? 'http://localhost:4100']),
+    ),
   },
 });

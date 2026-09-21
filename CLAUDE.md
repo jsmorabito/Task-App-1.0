@@ -154,11 +154,72 @@ migration history) to the hosted one.
 ### Theming (`apps/web`)
 
 Light / dark / system, chosen on `/settings`. Colors are CSS variables in `src/index.css` (`:root` = light,
-`:root[data-theme='dark']`), exposed to Tailwind through `@theme inline` as semantic utilities (`bg-bg`, `text-muted`,
-`border-border`, `text-danger`, …). **Never hard-code a color in a component** — use a token, or add one for both
-themes. `data-theme` is set by an inline script in `index.html` before first paint (no flash) and then owned by
+`:root[data-theme='dark']`), exposed to Tailwind through `@theme inline` as semantic utilities. The names are
+**shadcn/ui's** (`bg-background`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-destructive`,
+`border-border`, …) so `shadcn add` output works unedited; `panel`/`raised` (Linear-style surface levels) and
+`started`/`completed`/`urgent` are ours. Mind the shadcn meanings: `muted`/`accent`/`secondary` are _surfaces_
+(hover, subtle fills), `muted-foreground` is the dimmed _text_, `primary` is the brand indigo. shadcn's `dark:` variant
+is wired to `data-theme` (`@custom-variant` in `index.css`), not a `.dark` class. **Never hard-code a color in a
+component** — use a token, or add one for both themes. `data-theme` is set by an inline script in `index.html` before first paint (no flash) and then owned by
 `src/lib/theme.ts`; keep the two in sync. "System" is stored as the absence of a `theme` key in localStorage.
 Status icons are colored by state _type_ via tokens; `workflow_states.color` is currently unused by the UI.
+
+### UI components (`apps/web/src/components/ui/`)
+
+shadcn/ui (`radix-nova` style, Radix primitives, `apps/web/components.json`), used to get close to Linear's look.
+The components are copied into the repo — **edit them freely** (density, radius, overlay are ours to tune), but add new
+ones with `pnpm dlx shadcn@latest add <name>` from `apps/web` and then run `pnpm format`, since the CLI writes
+double-quoted, semicolon-less code. The `@/` alias maps to `apps/web/src`. `cn()` comes from the `cn` package (shadcn's
+clsx + tailwind-merge replacement) — there is no `lib/utils.ts`. Radius is one knob (`--radius` in `index.css`).
+
+**Density (Linear-like), keep new UI on this grid:** body text is 13px — `--text-sm` is redefined to 13px/20px in
+`index.css`, so `text-sm` (and every shadcn component) follows; `text-xs` stays 12px. Controls are 28px (`Button`
+default, `Input`, `NativeSelect`), 24px `sm`, 20px `xs`, with 14px icons. Page headers are `h-10 px-4`; sidebar rows
+`h-7`; list group headers `h-8`, list rows `h-9`; palette rows 28px. Gutters are `px-4`, not `px-6`. Section labels
+are sentence case, not uppercase. Dates in lists are short (`Sep 21`, full ISO in `title`). Dividers use `--border`
+(quiet); inputs use `--input` (more visible) — don't swap them.
+Prefer these over hand-rolled classes: `Button` (`variant`, `size`), `Input`, `Textarea`, `Dialog`, `Popover`,
+`Command*`. There are no native `<select>`s: use a picker. Dialogs that must control focus (the palette hands focus to the next dialog from `onCloseAutoFocus`) use
+`Dialog`/`DialogContent` directly rather than `CommandDialog`, which doesn't pass those props through.
+
+**Pickers** (`components/Picker.tsx`, `components/IssuePickers.tsx`): Linear-style searchable popovers (Popover +
+Command). `Picker` takes a trigger as `children`; `PickerField` is the full-width form variant. `StatusPicker` and
+`PriorityPicker` add `variant="icon"` (icon-only, for list rows) and fetch the team's statuses lazily on first open.
+Search is plain substring on label/keywords, not cmdk's fuzzy default. The trigger passed to `Picker` must forward its
+props and ref to a DOM node (`Button` does): `PopoverTrigger asChild` injects the click handler and aria attributes,
+and a wrapper component that drops them yields a button that silently does nothing (`IconTrigger` spreads its rest
+props for this reason). List rows are a `div` with two `<Link>`s and the pickers between them, because a picker is a
+button and can't nest inside a link. Radix Popover content has `role="dialog"`, so don't select the create dialog by
+that role. Not yet pickers: week-board cards (draggable; would need the drag sensors to yield to the trigger).
+
+**Keyboard navigation** (`lib/useListNavigation.ts`, used by `IssueListPage`): one row is _selected_ — `j`/`↓`,
+`k`/`↑` move it, `Enter`/`o` open it, `s` / `p` open its status / priority picker, `Esc` clears it. The pointer moves the
+same selection (hover = select), so there is one highlight; rows carry `data-row-id` / `data-selected` via `rowProps`,
+and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invariants:
+
+- **Shortcuts are suspended** while a text field has focus _or_ any `[role="dialog"][data-state="open"]` exists (popovers
+  are dialogs too): `shortcutsSuspended()` in `lib/shortcuts.ts`, used by both `useHotkey` and this hook. The dialog
+  check matters: Radix traps focus in a dialog, so a bare key can land on a dialog button while whatever is behind it is
+  still listening. Any new bare-key shortcut must go through it.
+- **Going Back restores the selection and scroll offset**, keyed by history entry (`location.key`, in a module-level
+  map): a fresh navigation to the same list is a new entry and starts clean. The scroll offset is tracked on `scroll`
+  (reading it on unmount is too late: the page is gone and the browser has clamped it) and only while rows exist. Layout's
+  `<main data-scroll-container>` is what the hook scrolls. The pointer position is tracked globally so the synthetic
+  mousemove after a route change (same coordinates) can't overwrite a restored selection.
+- **Focus goes stale.** Radix returns focus to a picker's trigger when it closes, so after `p`, Esc, `j` the focus ring
+  would sit on the previous row and Enter would activate that row's button. Moving the selection blurs row controls, and
+  Enter defers to a focused control only if it is in the selected row or outside the list.
+- **Scroll only when the keyboard moved the selection** (hover-selected rows are already under the pointer). Rows use
+  `scroll-mt-*` to clear the sticky header (40px); a group's first row also clears the group header (32px).
+- **Tell a real pointer move from a scroll-induced one by coordinates**, not `movementX` (browsers fire a mousemove at
+  unchanged coordinates when content scrolls under a still pointer).
+- **The `?` sheet** (`ShortcutsDialog`, opened by `?` or the palette's "Keyboard shortcuts") renders `SHORTCUT_GROUPS` in
+  `lib/shortcuts.ts`. The bindings live in `Layout.tsx` and `useListNavigation.ts`, not there: when you add or change a
+  shortcut, update the list too. ⌘K is disabled while the create dialog or the sheet is open.
+- Not on the week board: cards are draggable and carry their own sensors.
+
+Testing note: in the in-app browser, press Enter with the key name `Enter` (not `Return`). And editing a hook's shape
+(adding a `useRef`) while the page is open crashes Fast Refresh with "Rendered more hooks" — reload before judging.
 
 ### Week board (`apps/web/src/routes/WeekBoardPage.tsx`)
 
@@ -238,6 +299,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 - 2-space indent, single quotes, semicolons, 100-char lines (Prettier). TypeScript strict; avoid `any`.
 - `verbatimModuleSyntax` is on: use `import type` / `type` specifiers for type-only imports.
 - Tailwind v4, CSS-first: theme tokens live in `apps/web/src/index.css` under `@theme`. No `tailwind.config.js`.
+  UI primitives are shadcn/ui components in `apps/web/src/components/ui/` (see UI components).
 - Conventional commits (`feat:`, `fix:`, `refactor:`).
 
 ## Not built yet (planned)

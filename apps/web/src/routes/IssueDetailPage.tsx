@@ -1,23 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Trash2, X } from 'lucide-react';
+import { Box, ExternalLink, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { PriorityIcon, StatusIcon } from '../components/Icons';
-import { PRIORITIES } from '../lib/meta';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { StatusIcon } from '../components/Icons';
+import { PickerField, type PickerOption } from '../components/Picker';
+import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
-import { buttonCls, inputCls, primaryButtonCls } from '../lib/ui';
 
 export function IssueDetailPage() {
   const trpc = useTRPC();
   const { ref = '' } = useParams();
   const { data: issue, isPending, error } = useQuery(trpc.issue.get.queryOptions({ ref }));
 
-  if (isPending) return <p className="p-6 text-sm text-muted">Loading…</p>;
+  if (isPending) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
   if (error) {
     return (
       <div className="p-6 text-sm">
-        <p className="text-danger">{error.message}</p>
-        <Link to="/" className="text-accent hover:underline">
+        <p className="text-destructive">{error.message}</p>
+        <Link to="/" className="text-primary hover:underline">
           Back to all issues
         </Link>
       </div>
@@ -34,7 +37,6 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const [comment, setComment] = useState('');
   const [newLabel, setNewLabel] = useState('');
 
-  const { data: states } = useQuery(trpc.state.list.queryOptions({ teamId: issue.teamId }));
   const { data: projects } = useQuery(trpc.project.list.queryOptions());
 
   const refresh = () => queryClient.invalidateQueries(trpc.issue.pathFilter());
@@ -59,12 +61,16 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate({ ref: issue.id, patch: p });
   const labelNames = issue.labels.map((l) => l.name);
+  const projectOptions: PickerOption<string>[] = [
+    { value: '', label: 'No project', icon: <Box /> },
+    ...(projects ?? []).map((p) => ({ value: p.id, label: p.name, icon: <Box /> })),
+  ];
 
   return (
-    <div className="mx-auto grid max-w-5xl grid-cols-[1fr_16rem] gap-8 px-6 py-6">
+    <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
       <div className="min-w-0">
-        <div className="mb-3 flex items-center gap-2 text-xs text-muted">
-          <Link to="/" className="hover:text-fg">
+        <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
+          <Link to="/" className="hover:text-foreground">
             Issues
           </Link>
           <span>/</span>
@@ -77,7 +83,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             const title = e.target.value.trim();
             if (title && title !== issue.title) patch({ title });
           }}
-          className="w-full bg-transparent text-2xl font-semibold tracking-tight outline-none"
+          className="w-full bg-transparent text-xl font-semibold tracking-tight outline-none"
         />
 
         <textarea
@@ -88,112 +94,89 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           }
           placeholder="Add a description (Markdown)…"
           rows={10}
-          className="mt-4 w-full resize-y rounded-md bg-transparent text-sm leading-relaxed outline-none placeholder:text-muted focus:bg-panel"
+          className="mt-3 w-full resize-y rounded-md bg-transparent text-sm leading-relaxed outline-none placeholder:text-muted-foreground focus:bg-panel"
         />
 
         {issue.children.length > 0 && (
-          <div className="mt-6">
-            <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
-              Sub-issues
-            </h2>
+          <div className="mt-5">
+            <h2 className="mb-1.5 text-xs font-medium text-muted-foreground">Sub-issues</h2>
             {issue.children.map((c) => (
               <Link
                 key={c.id}
                 to={`/issue/${c.identifier}`}
-                className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-raised"
+                className="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-accent"
               >
                 <StatusIcon type={c.state.type} />
-                <span className="font-mono text-xs text-muted">{c.identifier}</span>
+                <span className="font-mono text-xs text-muted-foreground">{c.identifier}</span>
                 {c.title}
               </Link>
             ))}
           </div>
         )}
 
-        <div className="mt-8 border-t border-border pt-4">
-          <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted">Activity</h2>
+        <div className="mt-6 border-t border-border pt-3">
+          <h2 className="mb-2 text-xs font-medium text-muted-foreground">Activity</h2>
           {issue.comments.map((c) => (
-            <div key={c.id} className="mb-3 rounded-md border border-border bg-panel p-3 text-sm">
-              <div className="mb-1 text-xs text-muted">
+            <div
+              key={c.id}
+              className="mb-2 rounded-md border border-border bg-panel px-3 py-2 text-sm"
+            >
+              <div className="mb-1 text-xs text-muted-foreground">
                 {c.source === 'user' ? 'You' : c.source} · {c.createdAt.toLocaleString()}
               </div>
               <p className="whitespace-pre-wrap">{c.body}</p>
             </div>
           ))}
-          <textarea
+          <Textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Leave a comment…"
             rows={3}
-            className={inputCls}
           />
-          <button
+          <Button
             onClick={() => addComment.mutate({ ref: issue.id, body: comment })}
             disabled={!comment.trim() || addComment.isPending}
-            className={`${primaryButtonCls} mt-2`}
+            className="mt-2"
           >
             Comment
-          </button>
+          </Button>
         </div>
       </div>
 
-      <aside className="flex flex-col gap-4 text-sm">
+      <aside className="flex flex-col gap-3 text-sm">
         <Field label="Status">
-          <div className="flex items-center gap-2">
-            <StatusIcon type={issue.state.type} />
-            <select
-              value={issue.stateId}
-              onChange={(e) => patch({ stateId: e.target.value })}
-              className={inputCls}
-            >
-              {states?.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <StatusPicker
+            teamId={issue.teamId}
+            stateId={issue.stateId}
+            state={issue.state}
+            onChange={(stateId) => patch({ stateId })}
+          />
         </Field>
 
         <Field label="Priority">
-          <div className="flex items-center gap-2">
-            <PriorityIcon priority={issue.priority} />
-            <select
-              value={issue.priority}
-              onChange={(e) => patch({ priority: Number(e.target.value) })}
-              className={inputCls}
-            >
-              {PRIORITIES.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <PriorityPicker value={issue.priority} onChange={(priority) => patch({ priority })} />
         </Field>
 
         <Field label="Due date">
-          <input
+          <Input
             type="date"
             value={issue.dueDate ?? ''}
             onChange={(e) => patch({ dueDate: e.target.value || null })}
-            className={inputCls}
           />
         </Field>
 
         <Field label="Project">
-          <select
+          <PickerField
             value={issue.projectId ?? ''}
-            onChange={(e) => patch({ projectId: e.target.value || null })}
-            className={inputCls}
-          >
-            <option value="">No project</option>
-            {projects?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            options={projectOptions}
+            fallback={{
+              value: issue.projectId ?? '',
+              label: issue.projectId ? 'Loading…' : 'No project',
+              icon: <Box />,
+            }}
+            onChange={(projectId) => patch({ projectId: projectId || null })}
+            placeholder="Set project…"
+          />
         </Field>
 
         <Field label="Labels">
@@ -206,7 +189,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                 {l.name}
                 <button
                   onClick={() => patch({ labels: labelNames.filter((n) => n !== l.name) })}
-                  className="text-muted hover:text-fg"
+                  className="text-muted-foreground hover:text-foreground"
                   aria-label={`Remove ${l.name}`}
                 >
                   <X size={11} />
@@ -214,7 +197,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               </span>
             ))}
           </div>
-          <input
+          <Input
             value={newLabel}
             onChange={(e) => setNewLabel(e.target.value)}
             onKeyDown={(e) => {
@@ -223,7 +206,6 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               setNewLabel('');
             }}
             placeholder="Add label…"
-            className={inputCls}
           />
         </Field>
 
@@ -231,7 +213,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           <Field label="Linked from">
             {issue.links.map((l) => (
               <div key={l.id} className="flex items-center gap-1.5 text-xs">
-                <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-muted">
+                <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-muted-foreground">
                   {l.source.split(':')[0]}
                 </span>
                 {l.url && (
@@ -239,7 +221,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                     href={l.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex min-w-0 items-center gap-1 text-accent hover:underline"
+                    className="flex min-w-0 items-center gap-1 text-primary hover:underline"
                   >
                     <span className="truncate">{l.url}</span>
                     <ExternalLink size={11} className="shrink-0" />
@@ -250,12 +232,13 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           </Field>
         )}
 
-        <button
+        <Button
+          variant="destructive"
           onClick={() => confirm(`Delete ${issue.identifier}?`) && remove.mutate({ ref: issue.id })}
-          className={`${buttonCls} mt-4 justify-center text-danger`}
+          className="mt-4"
         >
-          <Trash2 size={14} /> Delete issue
-        </button>
+          <Trash2 /> Delete issue
+        </Button>
       </aside>
     </div>
   );
@@ -264,7 +247,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
+      <div className="mb-1 text-xs font-medium text-muted-foreground">{label}</div>
       {children}
     </div>
   );

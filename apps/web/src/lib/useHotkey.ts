@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
+import { shortcutsSuspended } from './shortcuts';
 
-/** Fire `handler` on a bare key press, unless the user is typing in a field. */
+/** Fire `handler` on a bare key press, unless the user is typing or a dialog is open. */
 export function useHotkey(key: string, handler: () => void) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.key !== key) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (shortcutsSuspended(e.target)) return;
       e.preventDefault();
       handler();
     };

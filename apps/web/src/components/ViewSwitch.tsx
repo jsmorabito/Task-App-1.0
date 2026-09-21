@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router';
 
 const tabCls = ({ isActive }: { isActive: boolean }) =>
-  `rounded px-2 py-0.5 text-xs ${isActive ? 'bg-raised text-fg' : 'text-muted hover:text-fg'}`;
+  `flex h-5 items-center rounded px-2 text-xs ${isActive ? 'bg-raised text-foreground' : 'text-muted-foreground hover:text-foreground'}`;
 
 /** List / Week toggle shown in the header of both issue views, scoped to the current team. */
 export function ViewSwitch({ teamKey }: { teamKey?: string }) {

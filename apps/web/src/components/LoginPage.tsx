@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { LoginError, SESSION_KEY, login } from '../lib/auth';
-import { inputCls, primaryButtonCls } from '../lib/ui';
 
 function messageFor(error: Error): string {
   if (error instanceof LoginError && error.retryAfterSeconds) {
@@ -30,10 +31,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex h-full items-center justify-center bg-bg px-6">
+    <div className="flex h-full items-center justify-center bg-background px-6">
       <form onSubmit={submit} className="w-full max-w-sm">
         <h1 className="mb-1 text-xl font-semibold tracking-tight">Tasks</h1>
-        <p className="mb-6 text-sm text-muted">Sign in to continue.</p>
+        <p className="mb-6 text-sm text-muted-foreground">Sign in to continue.</p>
 
         {/* Lets password managers file the login under a name; there's only one account. */}
         <input
@@ -48,11 +49,11 @@ export function LoginPage() {
 
         <label
           htmlFor="password"
-          className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted"
+          className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground"
         >
           Password
         </label>
-        <input
+        <Input
           id="password"
           type="password"
           name="password"
@@ -60,22 +61,17 @@ export function LoginPage() {
           autoFocus
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className={inputCls}
         />
 
         {signIn.error && (
-          <p role="alert" className="mt-3 text-sm text-danger">
+          <p role="alert" className="mt-3 text-sm text-destructive">
             {messageFor(signIn.error)}
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={!password || signIn.isPending}
-          className={`${primaryButtonCls} mt-4 w-full justify-center`}
-        >
+        <Button type="submit" disabled={!password || signIn.isPending} className="mt-4 w-full">
           {signIn.isPending ? 'Signing in…' : 'Sign in'}
-        </button>
+        </Button>
       </form>
     </div>
   );

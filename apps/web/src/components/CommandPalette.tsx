@@ -1,12 +1,10 @@
-import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery } from '@tanstack/react-query';
-import { Command } from 'cmdk';
 import {
   CalendarDays,
-  Check,
   ListTodo,
   Monitor,
   Moon,
+  Keyboard,
   Plus,
   Settings,
   Sun,
@@ -14,6 +12,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { setThemePreference, useThemePreference, type ThemePreference } from '../lib/theme';
 import { useTRPC } from '../lib/trpc';
 import { StatusIcon } from './Icons';
@@ -63,24 +70,16 @@ function rank(value: string, search: string, keywords: string[] = []): number {
   return query.split(/\s+/).every((word) => haystack.includes(word)) ? 0.5 : 0;
 }
 
-const groupCls =
-  '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 ' +
-  '[&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium ' +
-  '[&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide ' +
-  '[&_[cmdk-group-heading]]:text-muted';
-
-const itemCls =
-  'flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm ' +
-  'data-[selected=true]:bg-raised';
-
 export function CommandPalette({
   open,
   onOpenChange,
   onCreateIssue,
+  onShowShortcuts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreateIssue: () => void;
+  onShowShortcuts: () => void;
 }) {
   const trpc = useTRPC();
   const navigate = useNavigate();
@@ -144,6 +143,14 @@ export function CommandPalette({
       opensDialog: true,
       run: onCreateIssue,
     },
+    {
+      id: 'show-shortcuts',
+      label: 'Keyboard shortcuts',
+      keywords: ['keys', 'hotkeys', 'help', 'cheatsheet'],
+      Icon: Keyboard,
+      opensDialog: true,
+      run: onShowShortcuts,
+    },
   ];
 
   const themes: Cmd[] = THEMES.map(({ value, label, Icon }) => ({
@@ -156,22 +163,22 @@ export function CommandPalette({
   }));
 
   const renderCmd = (cmd: Cmd) => (
-    <Command.Item
+    <CommandItem
       key={cmd.id}
       value={cmd.hint ? `${cmd.label} ${cmd.hint}` : cmd.label}
       keywords={cmd.keywords}
+      // The item's built-in check mark is shown for `data-checked`.
+      data-checked={cmd.current}
       onSelect={() => {
         if (cmd.opensDialog) afterClose.current = cmd.run;
         close();
         if (!cmd.opensDialog) cmd.run();
       }}
-      className={itemCls}
     >
-      <cmd.Icon size={14} className="shrink-0 text-muted" />
+      <cmd.Icon className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{cmd.label}</span>
-      {cmd.hint && <span className="font-mono text-xs text-muted">{cmd.hint}</span>}
-      {cmd.current && <Check size={14} className="text-accent" aria-label="Current" />}
-    </Command.Item>
+      {cmd.hint && <span className="font-mono text-xs text-muted-foreground">{cmd.hint}</span>}
+    </CommandItem>
   );
 
   const matches = query ? (issues.data ?? []) : [];
@@ -180,98 +187,90 @@ export function CommandPalette({
   const directId = IDENTIFIER.test(query) && !knownIdentifier(query) ? query.toUpperCase() : null;
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          onOpenAutoFocus={() => {
-            returnFocusTo.current = document.activeElement as HTMLElement | null;
-          }}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            const next = afterClose.current;
-            afterClose.current = null;
-            if (next) return next();
-            if (returnFocusTo.current?.isConnected) returnFocusTo.current.focus();
-          }}
-          className="fixed left-1/2 top-[15vh] z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-panel text-fg shadow-2xl"
-        >
-          <Dialog.Title className="sr-only">Command palette</Dialog.Title>
-          <Command label="Command palette" filter={rank} loop>
-            <Command.Input
-              value={search}
-              onValueChange={setSearch}
-              placeholder="Search issues or type a command…"
-              className="w-full border-b border-border bg-transparent px-4 py-3 text-base outline-none placeholder:text-muted"
-            />
-            <Command.List className="max-h-[50vh] overflow-y-auto p-2">
-              <Command.Empty className="px-2 py-6 text-center text-sm text-muted">
-                No results.
-              </Command.Empty>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onOpenAutoFocus={() => {
+          returnFocusTo.current = document.activeElement as HTMLElement | null;
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const next = afterClose.current;
+          afterClose.current = null;
+          if (next) return next();
+          if (returnFocusTo.current?.isConnected) returnFocusTo.current.focus();
+        }}
+        className="top-[15vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+      >
+        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <DialogDescription className="sr-only">Search issues or run a command.</DialogDescription>
+        <Command label="Command palette" filter={rank} loop>
+          <CommandInput
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Search issues or type a command…"
+          />
+          <CommandList className="max-h-[50vh]">
+            <CommandEmpty className="text-muted-foreground">No results.</CommandEmpty>
 
-              {directId && (
-                <Command.Group heading="Jump to" className={groupCls}>
-                  <Command.Item
-                    value={`Go to ${directId}`}
+            {directId && (
+              <CommandGroup heading="Jump to">
+                <CommandItem
+                  value={`Go to ${directId}`}
+                  onSelect={() => {
+                    close();
+                    navigate(`/issue/${directId}`);
+                  }}
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    Go to <span className="font-mono">{directId}</span>
+                  </span>
+                </CommandItem>
+              </CommandGroup>
+            )}
+
+            {matches.length > 0 && (
+              <CommandGroup heading="Issues">
+                {matches.map((issue) => (
+                  <CommandItem
+                    key={issue.id}
+                    value={`${issue.identifier} ${issue.title}`}
                     onSelect={() => {
                       close();
-                      navigate(`/issue/${directId}`);
+                      navigate(`/issue/${issue.identifier}`);
                     }}
-                    className={itemCls}
                   >
-                    <span className="min-w-0 flex-1 truncate">
-                      Go to <span className="font-mono">{directId}</span>
+                    <StatusIcon type={issue.state.type} />
+                    <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
+                      {issue.identifier}
                     </span>
-                  </Command.Item>
-                </Command.Group>
-              )}
+                    <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+                    <span className="text-xs text-muted-foreground">{issue.state.name}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
 
-              {matches.length > 0 && (
-                <Command.Group heading="Issues" className={groupCls}>
-                  {matches.map((issue) => (
-                    <Command.Item
-                      key={issue.id}
-                      value={`${issue.identifier} ${issue.title}`}
-                      onSelect={() => {
-                        close();
-                        navigate(`/issue/${issue.identifier}`);
-                      }}
-                      className={itemCls}
-                    >
-                      <StatusIcon type={issue.state.type} />
-                      <span className="w-16 shrink-0 font-mono text-xs text-muted">
-                        {issue.identifier}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-                      <span className="text-xs text-muted">{issue.state.name}</span>
-                    </Command.Item>
-                  ))}
-                </Command.Group>
-              )}
+            {query && issues.isPending && <Hint>Loading issues…</Hint>}
+            {query && issues.error && (
+              <Hint danger>Couldn't load issues: {issues.error.message}</Hint>
+            )}
 
-              {query && issues.isPending && <Hint>Loading issues…</Hint>}
-              {query && issues.error && (
-                <Hint danger>Couldn't load issues: {issues.error.message}</Hint>
-              )}
-
-              <Command.Group heading="Navigation" className={groupCls}>
-                {navigation.map(renderCmd)}
-              </Command.Group>
-              <Command.Group heading="Actions" className={groupCls}>
-                {actions.map(renderCmd)}
-              </Command.Group>
-              <Command.Group heading="Theme" className={groupCls}>
-                {themes.map(renderCmd)}
-              </Command.Group>
-            </Command.List>
-          </Command>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            <CommandGroup heading="Navigation">{navigation.map(renderCmd)}</CommandGroup>
+            <CommandGroup heading="Actions">{actions.map(renderCmd)}</CommandGroup>
+            <CommandGroup heading="Theme">{themes.map(renderCmd)}</CommandGroup>
+          </CommandList>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function Hint({ children, danger }: { children: ReactNode; danger?: boolean }) {
-  return <p className={`px-2 py-2 text-xs ${danger ? 'text-danger' : 'text-muted'}`}>{children}</p>;
+  return (
+    <p className={`px-2 py-2 text-xs ${danger ? 'text-destructive' : 'text-muted-foreground'}`}>
+      {children}
+    </p>
+  );
 }

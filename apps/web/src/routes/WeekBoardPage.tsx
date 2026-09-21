@@ -17,12 +17,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
 import { ViewSwitch } from '../components/ViewSwitch';
 import { addDays, formatMonthDay, formatWeekday, isWeekend, todayISO } from '../lib/dates';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
-import { buttonCls } from '../lib/ui';
 
 const DAYS_SHOWN = 7;
 
@@ -208,35 +208,44 @@ export function WeekBoardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b border-border bg-bg px-6 py-3">
+      <header className="flex h-10 items-center gap-3 border-b border-border bg-background px-4">
         <h1 className="text-sm font-medium">{teamKey ? `${teamKey} issues` : 'All issues'}</h1>
         <ViewSwitch teamKey={teamKey} />
         <div className="ml-auto flex items-center gap-2">
-          <span className="text-xs text-muted">
+          <span className="text-xs text-muted-foreground">
             {formatMonthDay(start)} – {formatMonthDay(end)}
           </span>
-          <button
-            className={buttonCls}
+          <Button
+            variant="outline"
+            size="icon-sm"
             onClick={() => setWeekOffset((w) => w - 1)}
             aria-label="Previous week"
           >
-            <ChevronLeft size={14} />
-          </button>
-          <button className={buttonCls} onClick={() => setWeekOffset(0)} disabled={!weekOffset}>
+            <ChevronLeft />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setWeekOffset(0)}
+            disabled={!weekOffset}
+          >
             Today
-          </button>
-          <button
-            className={buttonCls}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
             onClick={() => setWeekOffset((w) => w + 1)}
             aria-label="Next week"
           >
-            <ChevronRight size={14} />
-          </button>
+            <ChevronRight />
+          </Button>
         </div>
       </header>
 
-      {error && <p className="p-6 text-sm text-danger">Couldn't load issues: {error.message}</p>}
-      {isPending && <p className="p-6 text-sm text-muted">Loading…</p>}
+      {error && (
+        <p className="p-4 text-sm text-destructive">Couldn't load issues: {error.message}</p>
+      )}
+      {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
 
       {issues && (
         <DndContext
@@ -313,29 +322,29 @@ function DayColumn({
     <section
       ref={setNodeRef}
       data-column={column.key}
-      className={`flex w-64 shrink-0 flex-col rounded-lg border bg-panel ${
-        insertAt !== null ? 'border-accent' : 'border-border'
+      className={`flex w-60 shrink-0 flex-col rounded-lg border bg-panel ${
+        insertAt !== null ? 'border-primary' : 'border-border'
       } ${column.dim ? 'opacity-80' : ''}`}
     >
-      <div className="flex items-center gap-2 px-3 py-2 text-xs">
+      <div className="flex h-8 items-center gap-2 px-2.5 text-xs">
         <span
           className={`font-medium ${
-            column.isToday ? 'text-accent' : column.key === 'overdue' ? 'text-danger' : ''
+            column.isToday ? 'text-primary' : column.key === 'overdue' ? 'text-destructive' : ''
           }`}
         >
           {column.title}
         </span>
-        {column.subtitle && <span className="text-muted">{column.subtitle}</span>}
+        {column.subtitle && <span className="text-muted-foreground">{column.subtitle}</span>}
         {column.isToday && (
-          <span className="rounded-full bg-accent px-1.5 py-px text-[10px] font-medium text-white">
+          <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-medium text-white">
             Today
           </span>
         )}
-        <span className="ml-auto text-muted">{column.issues.length}</span>
+        <span className="ml-auto text-muted-foreground">{column.issues.length}</span>
         {column.droppable && (
           <button
             onClick={onAdd}
-            className="rounded p-0.5 text-muted hover:bg-raised hover:text-fg"
+            className="rounded p-0.5 text-muted-foreground hover:bg-raised hover:text-foreground"
             title={column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'}
             aria-label={column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'}
           >
@@ -344,7 +353,7 @@ function DayColumn({
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-1.5">
         {items}
         {finished.map((issue) => (
           <DraggableCard key={issue.id} issue={issue} dragging={false} />
@@ -354,7 +363,7 @@ function DayColumn({
   );
 }
 
-const DropLine = () => <div className="h-0.5 shrink-0 rounded-full bg-accent" />;
+const DropLine = () => <div className="h-0.5 shrink-0 rounded-full bg-primary" />;
 
 function DraggableCard({ issue, dragging }: { issue: IssueListItem; dragging: boolean }) {
   const open = isOpen(issue);
@@ -381,12 +390,14 @@ function CardBody({ issue, lifted = false }: { issue: IssueListItem; lifted?: bo
       to={`/issue/${issue.identifier}`}
       // The browser's own link-drag would fight the sensors.
       draggable={false}
-      className={`flex flex-col gap-1.5 rounded-md border bg-bg p-2.5 text-sm ${
-        lifted ? 'border-accent shadow-lg' : 'border-border hover:border-muted'
+      className={`flex flex-col gap-1 rounded-md border bg-background px-2.5 py-2 text-sm ${
+        lifted ? 'border-primary shadow-lg' : 'border-border hover:border-muted-foreground'
       }`}
     >
-      <span className={`line-clamp-3 ${open ? '' : 'text-muted line-through'}`}>{issue.title}</span>
-      <span className="flex items-center gap-2 text-xs text-muted">
+      <span className={`line-clamp-3 ${open ? '' : 'text-muted-foreground line-through'}`}>
+        {issue.title}
+      </span>
+      <span className="flex items-center gap-2 text-xs text-muted-foreground">
         <StatusIcon type={issue.state.type} />
         <span className="font-mono">{issue.identifier}</span>
         <span className="ml-auto">

@@ -13,7 +13,7 @@ export function StatusIcon({ type }: { type: StateType }) {
             cx="7"
             cy="7"
             r="5.5"
-            className="stroke-muted"
+            className="stroke-muted-foreground"
             strokeWidth="1.5"
             strokeDasharray="2 2"
           />
@@ -22,7 +22,7 @@ export function StatusIcon({ type }: { type: StateType }) {
     case 'unstarted':
       return (
         <svg {...common}>
-          <circle cx="7" cy="7" r="5.5" className="stroke-muted" strokeWidth="1.5" />
+          <circle cx="7" cy="7" r="5.5" className="stroke-muted-foreground" strokeWidth="1.5" />
         </svg>
       );
     case 'started':
@@ -38,7 +38,7 @@ export function StatusIcon({ type }: { type: StateType }) {
           <circle cx="7" cy="7" r="6.25" className="fill-completed" />
           <path
             d="M4.3 7.2l1.8 1.8 3.6-3.8"
-            className="stroke-bg"
+            className="stroke-background"
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -48,10 +48,10 @@ export function StatusIcon({ type }: { type: StateType }) {
     case 'canceled':
       return (
         <svg {...common}>
-          <circle cx="7" cy="7" r="6.25" className="fill-muted" />
+          <circle cx="7" cy="7" r="6.25" className="fill-muted-foreground" />
           <path
             d="M5 5l4 4M9 5l-4 4"
-            className="stroke-bg"
+            className="stroke-background"
             strokeWidth="1.5"
             strokeLinecap="round"
           />
@@ -66,15 +66,20 @@ export function PriorityIcon({ priority }: { priority: number }) {
     return (
       <svg width="14" height="14" viewBox="0 0 14 14" aria-label="Urgent">
         <rect x="1" y="1" width="12" height="12" rx="3" className="fill-urgent" />
-        <path d="M7 4v4" className="stroke-bg" strokeWidth="1.6" strokeLinecap="round" />
-        <circle cx="7" cy="10" r="0.9" className="fill-bg" />
+        <path d="M7 4v4" className="stroke-background" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="7" cy="10" r="0.9" className="fill-background" />
       </svg>
     );
   }
   if (priority === 0) {
     return (
       <svg width="14" height="14" viewBox="0 0 14 14" aria-label="No priority">
-        <path d="M2 7h10" className="stroke-muted" strokeWidth="1.6" strokeLinecap="round" />
+        <path
+          d="M2 7h10"
+          className="stroke-muted-foreground"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
       </svg>
     );
   }
@@ -90,7 +95,7 @@ export function PriorityIcon({ priority }: { priority: number }) {
           width="3"
           height={3 + i * 3}
           rx="0.8"
-          className={i < filled ? 'fill-fg' : 'fill-border'}
+          className={i < filled ? 'fill-foreground' : 'fill-border'}
         />
       ))}
     </svg>

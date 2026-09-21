@@ -37,6 +37,18 @@ pnpm mcp             # run the MCP server on stdio (for MCP clients, not for hum
 Migrations are applied automatically when the API starts (`runMigrations()` in `apps/server/src/main.ts`).
 A fresh database is seeded with one team, `TSK` ("Tasks"), so issues can be created immediately.
 
+## Specs (OpenSpec)
+
+`openspec/` holds spec-driven changes (CLI: `npm i -g @fission-ai/openspec`, Claude Code integration in
+`.claude/commands/opsx/` and `.claude/skills/openspec-*`). `openspec/specs/` = current behavior contracts;
+`openspec/changes/<name>/` = one proposed change (`proposal.md`, `design.md`, `tasks.md`, spec deltas);
+`openspec/config.yaml` = project context and per-artifact rules. Flow: `/opsx:explore` → `/opsx:propose <idea>` →
+`/opsx:apply` → `/opsx:archive` (which merges the deltas into `specs/`).
+
+Use it for features and changes that cross the server, web and connectors (e.g. cycles UI, semantic search, new
+connectors); skip it for small fixes. Specs hold behavior invariants; this file keeps architecture, commands and
+gotchas. Don't duplicate between them.
+
 ## Architecture
 
 ### One service layer, three front doors

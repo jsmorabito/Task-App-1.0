@@ -1,0 +1,23 @@
+schema: spec-driven
+
+# Project context, shown to the AI when it creates artifacts.
+context: |
+  Task App: a personal, local-first, single-user Linear alternative.
+  Stack: pnpm v10 workspaces + Turbo, Node 22, TypeScript strict.
+    apps/server     Hono + tRPC + Drizzle/Postgres + MCP server
+    apps/web        React 19 + Vite + React Router + Tailwind v4
+    packages/connectors  Connector interface, registry, integrations (Obsidian, generic webhook)
+  All business logic lives in apps/server/src/services/; tRPC routers, the MCP server and
+  connectors are thin callers of it. Behavior belongs in a service, not a router or tool handler.
+  Conventions: conventional commits, 2-space indent, single quotes, semicolons, `import type`
+  for type-only imports, theme tokens (never hard-coded colors), local-calendar date strings.
+  Read CLAUDE.md for architecture, commands and gotchas.
+
+# Per-artifact rules.
+rules:
+  proposal:
+    - Include a "Non-goals" section
+    - Say which front doors are affected (web UI, MCP, connectors) and whether the schema changes
+  tasks:
+    - Include a task for typecheck (`pnpm typecheck`) and tests (`pnpm test`) when code changes
+    - Include a task for a Drizzle migration (`pnpm db:generate`) when schema.ts changes

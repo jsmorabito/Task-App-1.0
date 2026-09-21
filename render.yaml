@@ -12,9 +12,9 @@ services:
     # e.g. `0.5c-512mb`. Free instance hours are shared across your whole Render workspace
     # (750/month), so don't keep two free services awake around the clock.
     plan: free
-    # Keep this near your Supabase project (us-east-2 is Ohio). Every page load makes database
-    # round trips, so a cross-country hop is noticeable.
-    region: ohio
+    # Keep this near your Supabase project: us-east-1 = virginia, us-east-2 = ohio, us-west-* = oregon.
+    # Every page load makes database round trips, so a cross-country hop is noticeable.
+    region: virginia
     healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:

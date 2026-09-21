@@ -77,8 +77,9 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 
 1. **Commit and push** this repo to GitHub.
 2. **Create a new Supabase project** for it. Use a _new_ one, not Trainer's: this app needs its own empty database (the
-   data-copy script refuses a database that holds another app's tables). Pick a region near Render's — `us-east-2`
-   matches `region: ohio` in `render.yaml`; change either one to match the other. Free plans limit how many projects can
+   data-copy script refuses a database that holds another app's tables). Pick a region near Render's — `us-east-1`
+   matches `region: virginia` in `render.yaml` (`us-east-2` is `ohio`, `us-west-*` is `oregon`); change either one to
+   match the other. Free plans limit how many projects can
    be active per organization — check yours.
 3. **Copy the connection string:** Supabase → **Connect** → **Session pooler** (host `aws-…pooler.supabase.com`, port
    **5432**, user `postgres.<project-ref>`). Not the _Direct connection_ (IPv6-only; Render is IPv4) and not the

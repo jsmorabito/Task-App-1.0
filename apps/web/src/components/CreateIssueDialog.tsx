@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
-import { PRIORITIES } from '../lib/meta';
+import { useState, type FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { useTRPC } from '../lib/trpc';
-import { buttonCls, inputCls, primaryButtonCls } from '../lib/ui';
+import { PriorityPicker } from './IssuePickers';
+import { PickerField } from './Picker';
 
 export function CreateIssueDialog({
   defaultTeamKey,
@@ -25,12 +28,6 @@ export function CreateIssueDialog({
   const [priority, setPriority] = useState(0);
   const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
   const [labels, setLabels] = useState('');
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const create = useMutation(
     trpc.issue.create.mutationOptions({
@@ -73,96 +70,79 @@ export function CreateIssueDialog({
   const error = create.error ?? fill.error;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[15vh]"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <form
-        onSubmit={submit}
-        onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit()}
-        className="w-full max-w-xl rounded-xl border border-border bg-panel p-4 shadow-2xl"
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="top-[15vh] translate-y-0 gap-0 sm:max-w-xl"
       >
-        <input
-          autoFocus
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Issue title — or describe it loosely and click ✨"
-          className="w-full bg-transparent text-lg outline-none placeholder:text-muted"
-        />
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Description (Markdown)"
-          rows={4}
-          className="mt-2 w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted"
-        />
-
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <select
-            value={priority}
-            onChange={(e) => setPriority(Number(e.target.value))}
-            className={inputCls}
-          >
-            {PRIORITIES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+        <DialogTitle className="sr-only">Create issue</DialogTitle>
+        <form
+          onSubmit={submit}
+          onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit()}
+        >
           <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className={inputCls}
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Issue title — or describe it loosely and click ✨"
+            className="w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
           />
-          <input
-            value={labels}
-            onChange={(e) => setLabels(e.target.value)}
-            placeholder="Labels, comma separated"
-            className={inputCls}
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Description (Markdown)"
+            rows={4}
+            className="mt-2 w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
-          {teams && teams.length > 1 && (
-            <select
-              value={teamKey}
-              onChange={(e) => setTeamKey(e.target.value)}
-              className={inputCls}
-            >
-              <option value="">{teams[0]!.name} (default)</option>
-              {teams.map((t) => (
-                <option key={t.id} value={t.key}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
 
-        {error && <p className="mt-3 text-sm text-danger">{error.message}</p>}
-
-        <div className="mt-4 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => title.trim() && fill.mutate({ text: title })}
-            disabled={!title.trim() || fill.isPending}
-            className={buttonCls}
-            title="Fill the fields from your text using the local LLM"
-          >
-            <Sparkles size={14} /> {fill.isPending ? 'Thinking…' : 'Fill with AI'}
-          </button>
-          <div className="flex gap-2">
-            <button type="button" onClick={onClose} className={buttonCls}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!title.trim() || create.isPending}
-              className={primaryButtonCls}
-            >
-              {create.isPending ? 'Creating…' : 'Create issue'}
-            </button>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <PriorityPicker value={priority} onChange={setPriority} />
+            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <Input
+              value={labels}
+              onChange={(e) => setLabels(e.target.value)}
+              placeholder="Labels, comma separated"
+            />
+            {teams && teams.length > 1 && (
+              <PickerField
+                // No explicit choice means the server's default: the first team.
+                value={teamKey || teams[0]!.key}
+                options={teams.map((t) => ({
+                  value: t.key,
+                  label: t.name,
+                  keywords: [t.key],
+                  icon: <span className="font-mono text-xs text-muted-foreground">{t.key}</span>,
+                }))}
+                onChange={setTeamKey}
+                placeholder="Choose team…"
+              />
+            )}
           </div>
-        </div>
-      </form>
-    </div>
+
+          {error && <p className="mt-3 text-sm text-destructive">{error.message}</p>}
+
+          <div className="mt-4 flex items-center justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => title.trim() && fill.mutate({ text: title })}
+              disabled={!title.trim() || fill.isPending}
+              title="Fill the fields from your text using the local LLM"
+            >
+              <Sparkles /> {fill.isPending ? 'Thinking…' : 'Fill with AI'}
+            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!title.trim() || create.isPending}>
+                {create.isPending ? 'Creating…' : 'Create issue'}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

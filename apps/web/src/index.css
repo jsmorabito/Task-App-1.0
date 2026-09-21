@@ -1,18 +1,42 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/inter';
 
-/* Theme tokens. `data-theme` on <html> is set before first paint (see index.html) and kept in
-   sync by src/lib/theme.ts. Components use the semantic utilities below (bg-bg, text-muted, …),
-   never raw colors, so a new theme only means a new block here. */
+/* shadcn's `dark:` variant follows our `data-theme` attribute instead of a `.dark` class. */
+@custom-variant dark (&:is([data-theme='dark'] *));
+
+/* Theme tokens, named the way shadcn/ui names them so `shadcn add` output works unedited.
+   `data-theme` on <html> is set before first paint (see index.html) and kept in sync by
+   src/lib/theme.ts. Components use the semantic utilities below (bg-background, text-muted-foreground,
+   …), never raw colors, so a new theme only means a new block here.
+   Note the shadcn meanings: `muted` / `accent` / `secondary` are *surfaces* (hover, subtle fills);
+   `muted-foreground` is the dimmed *text* color; `primary` is the brand color. `panel` and `raised`
+   are Linear-style surface levels with no shadcn equivalent. */
 :root {
   color-scheme: light;
-  --bg: #ffffff;
+  --background: #ffffff;
+  --foreground: #1d2025;
+  --card: #f7f8fa;
+  --card-foreground: #1d2025;
+  --popover: #f7f8fa;
+  --popover-foreground: #1d2025;
+  --primary: #5b63d3;
+  --primary-foreground: #ffffff;
+  --secondary: #eceef2;
+  --secondary-foreground: #1d2025;
+  --muted: #eceef2;
+  --muted-foreground: #667085;
+  --accent: #eceef2;
+  --accent-foreground: #1d2025;
+  --destructive: #d92d20;
+  --border: #e6e8ec;
+  --input: #dfe2e7;
+  --ring: #5b63d3;
+  --radius: 0.4rem;
+
   --panel: #f7f8fa;
   --raised: #eceef2;
-  --border: #dfe2e7;
-  --fg: #1d2025;
-  --muted: #667085;
-  --accent: #5b63d3;
-  --danger: #d92d20;
   --started: #c98a00;
   --completed: #2e9e5b;
   --urgent: #e8813a;
@@ -20,14 +44,27 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0e0f12;
+  --background: #0e0f12;
+  --foreground: #e6e8eb;
+  --card: #14161a;
+  --card-foreground: #e6e8eb;
+  --popover: #14161a;
+  --popover-foreground: #e6e8eb;
+  --primary: #7c86ff;
+  --primary-foreground: #ffffff;
+  --secondary: #1b1e24;
+  --secondary-foreground: #e6e8eb;
+  --muted: #1b1e24;
+  --muted-foreground: #8a919e;
+  --accent: #1b1e24;
+  --accent-foreground: #e6e8eb;
+  --destructive: #f87171;
+  --border: #202329;
+  --input: #292d35;
+  --ring: #7c86ff;
+
   --panel: #14161a;
   --raised: #1b1e24;
-  --border: #262a31;
-  --fg: #e6e8eb;
-  --muted: #8a919e;
-  --accent: #7c86ff;
-  --danger: #f87171;
   --started: #f5c542;
   --completed: #5bd17a;
   --urgent: #f2994a;
@@ -35,22 +72,56 @@
 
 /* `inline` makes utilities read the variables above at use-time, so they follow the theme. */
 @theme inline {
-  --color-bg: var(--bg);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
   --color-panel: var(--panel);
   --color-raised: var(--raised);
-  --color-border: var(--border);
-  --color-fg: var(--fg);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-danger: var(--danger);
   --color-started: var(--started);
   --color-completed: var(--completed);
   --color-urgent: var(--urgent);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --font-heading: var(--font-sans);
 }
 
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Linear-density type: body copy is 13px. `text-xs` stays 12px. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: calc(1.25 / 0.8125);
+
+  --font-sans:
+    'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
 }
 
 html,
@@ -60,13 +131,13 @@ body,
 }
 
 body {
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--background);
+  color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
 }

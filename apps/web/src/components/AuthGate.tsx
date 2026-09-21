@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { SESSION_KEY, fetchSession } from '../lib/auth';
-import { buttonCls } from '../lib/ui';
 import { LoginPage } from './LoginPage';
 
 /** Shows the app, or the login screen when the server wants a sign-in and there isn't one. */
@@ -14,15 +14,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   });
 
   // Blank (not a spinner) while checking: it's a few milliseconds, and a flash of UI is worse.
-  if (isPending) return <div className="h-full bg-bg" />;
+  if (isPending) return <div className="h-full bg-background" />;
 
   if (error) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 bg-bg px-6 text-center">
-        <p className="text-sm text-danger">{error.message}</p>
-        <button onClick={() => refetch()} disabled={isFetching} className={buttonCls}>
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+        <p className="text-sm text-destructive">{error.message}</p>
+        <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
           {isFetching ? 'Retrying…' : 'Try again'}
-        </button>
+        </Button>
       </div>
     );
   }

@@ -2,15 +2,19 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Settings } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { NavLink, Outlet, useParams } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
+import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { modKeyLabel, useModHotkey } from '../lib/useModHotkey';
 
 const navCls = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center justify-between rounded-md px-2 py-1.5 text-sm ${
-    isActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised hover:text-fg'
+  `flex h-7 items-center justify-between rounded-md px-2 text-sm ${
+    isActive
+      ? 'bg-raised text-foreground'
+      : 'text-muted-foreground hover:bg-raised hover:text-foreground'
   }`;
 
 export function Layout() {
@@ -19,41 +23,42 @@ export function Layout() {
   const { teamKey } = useParams();
   const [creating, setCreating] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useHotkey(
     'c',
     useCallback(() => setCreating(true), []),
   );
-  // Off while the create dialog is up, so the palette never stacks on it.
+  useHotkey(
+    '?',
+    useCallback(() => setShortcutsOpen(true), []),
+  );
+  // Off while another dialog is up, so the palette never stacks on it.
   useModHotkey(
     'k',
     useCallback(() => setPaletteOpen((open) => !open), []),
-    !creating,
+    !creating && !shortcutsOpen,
   );
 
   return (
     <div className="flex h-full">
-      <aside className="flex w-56 shrink-0 flex-col gap-4 border-r border-border bg-panel p-3">
-        <div className="flex items-center justify-between px-1">
+      <aside className="flex w-56 shrink-0 flex-col gap-3 border-r border-border bg-panel p-2">
+        <div className="flex h-7 items-center justify-between px-2">
           <span className="flex items-center gap-2 font-semibold tracking-tight">
-            <img src="/logo.svg" alt="" className="size-6" />
+            <img src="/logo.svg" alt="" className="size-5" />
             Tasks
           </span>
-          <button
-            onClick={() => setCreating(true)}
-            className="flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-xs font-medium text-white hover:brightness-110"
-            title="New issue (C)"
-          >
-            <Plus size={13} /> New
-          </button>
+          <Button size="xs" onClick={() => setCreating(true)} title="New issue (C)">
+            <Plus /> New
+          </Button>
         </div>
 
         <button
           onClick={() => setPaletteOpen(true)}
-          className="flex items-center justify-between rounded-md border border-border px-2 py-1.5 text-sm text-muted hover:border-muted hover:text-fg"
+          className="flex h-7 items-center justify-between rounded-md border border-border px-2 text-sm text-muted-foreground hover:border-muted-foreground hover:text-foreground"
         >
           <span className="flex items-center gap-2">
-            <Search size={14} /> Search
+            <Search size={13} /> Search
           </span>
           <kbd className="font-mono text-xs">{modKeyLabel()}K</kbd>
         </button>
@@ -65,14 +70,12 @@ export function Layout() {
         </nav>
 
         <div>
-          <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted">
-            Teams
-          </div>
+          <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">Teams</div>
           <nav className="flex flex-col gap-0.5">
             {teams?.map((team) => (
               <NavLink key={team.id} to={`/team/${team.key}`} className={navCls}>
                 <span>{team.name}</span>
-                <span className="font-mono text-xs text-muted">{team.key}</span>
+                <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
               </NavLink>
             ))}
           </nav>
@@ -81,16 +84,16 @@ export function Layout() {
         <div className="mt-auto flex flex-col gap-3">
           <NavLink to="/settings" className={navCls}>
             <span className="flex items-center gap-2">
-              <Settings size={14} /> Settings
+              <Settings size={13} /> Settings
             </span>
           </NavLink>
-          <div className="px-2 text-xs text-muted">
-            Press <kbd className="rounded border border-border px-1 font-mono">C</kbd> to create
+          <div className="px-2 text-xs text-muted-foreground">
+            Press <kbd className="rounded border border-border px-1 font-mono">?</kbd> for shortcuts
           </div>
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main data-scroll-container className="min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
 
@@ -98,7 +101,10 @@ export function Layout() {
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onCreateIssue={() => setCreating(true)}
+        onShowShortcuts={() => setShortcutsOpen(true)}
       />
+
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
       {creating && (
         <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />

@@ -1,0 +1,181 @@
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useLocation } from 'react-router';
+import { shortcutsSuspended } from './shortcuts';
+
+export type RowPicker = 'status' | 'priority';
+
+/**
+ * What to bring back when the user returns to a list with Back/Forward, keyed by history entry
+ * (`location.key`): a fresh navigation to the same list is a new entry, so it starts clean.
+ * Lives in memory, so a reload starts clean too.
+ */
+const memory = new Map<string, { selectedId: string | null; scrollTop: number }>();
+const MEMORY_LIMIT = 50;
+
+function remember(key: string, value: { selectedId: string | null; scrollTop: number }) {
+  memory.delete(key); // re-insert so the oldest entry is the least recently used
+  memory.set(key, value);
+  if (memory.size > MEMORY_LIMIT) memory.delete(memory.keys().next().value!);
+}
+
+// Where the pointer last was. Scrolling, or a route change, under a still pointer makes the
+// browser fire a mousemove at the *same* coordinates: that is not the user pointing at a row, so
+// it must not steal the selection. This listener is registered on `window`, so it runs after React
+// has handled the event (React listens on the root), i.e. a row sees the *previous* position.
+const pointer = { x: -1, y: -1 };
+if (typeof window !== 'undefined') {
+  window.addEventListener('mousemove', (e) => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+  });
+}
+
+/** The element the page scrolls in (`<main data-scroll-container>` in `Layout`). */
+const scrollContainer = () => document.querySelector<HTMLElement>('[data-scroll-container]');
+
+/**
+ * Keyboard navigation for a list of rows, Linear-style. One row is "selected":
+ * `j`/`↓` and `k`/`↑` move it, `Enter`/`o` open it, `s` and `p` open its status / priority picker,
+ * `Esc` clears it. Moving the mouse selects the row under it, so there is one highlight, not two.
+ * Going Back to the list restores the selection and the scroll position.
+ *
+ * `ids` is the rows in the order they are displayed. Rows spread `rowProps(id)`; pickers spread
+ * `pickerProps(id, kind)`. The bindings are listed in `lib/shortcuts.ts` for the `?` sheet.
+ */
+export function useListNavigation({
+  ids,
+  onOpen,
+}: {
+  ids: string[];
+  onOpen: (id: string) => void;
+}) {
+  const { key: locationKey } = useLocation();
+  const [remembered] = useState(() => memory.get(locationKey));
+
+  const [selectedId, setSelectedId] = useState<string | null>(remembered?.selectedId ?? null);
+  const [picker, setPicker] = useState<{ id: string; kind: RowPicker } | null>(null);
+  // Scroll to the selection only when the keyboard moved it: a row selected by hovering is
+  // already under the pointer, and scrolling it would make the list jump.
+  const keyboardDriven = useRef(false);
+  const scrollTop = useRef(remembered?.scrollTop ?? 0);
+  const scrollPending = useRef(remembered !== undefined);
+
+  // A row that has gone (deleted, filtered out) is no longer selected.
+  const selected = selectedId !== null && ids.includes(selectedId) ? selectedId : null;
+  const index = selected === null ? -1 : ids.indexOf(selected);
+
+  // Save on the way out. The cleanup also runs on each selection change, which just saves a value
+  // the next cleanup overwrites; the last one to run (unmount) holds the final state.
+  useEffect(
+    () => () => remember(locationKey, { selectedId, scrollTop: scrollTop.current }),
+    [locationKey, selectedId],
+  );
+
+  // Track the scroll offset as it changes: reading it on unmount is too late, because by then the
+  // page has been replaced and the browser has clamped the offset.
+  useEffect(() => {
+    const el = scrollContainer();
+    if (!el) return;
+    const onScroll = () => {
+      // Once the rows are gone (navigating away) the offset is clamped, not scrolled by the user.
+      if (el.querySelector('[data-row-id]')) scrollTop.current = el.scrollTop;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Restore the offset once there are rows to scroll to (before paint, so there is no flash).
+  useLayoutEffect(() => {
+    if (!scrollPending.current || ids.length === 0) return;
+    scrollPending.current = false;
+    const el = scrollContainer();
+    if (el) el.scrollTop = scrollTop.current;
+  }, [ids.length]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (shortcutsSuspended(e.target)) return;
+
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const move = (to: number) => {
+        e.preventDefault();
+        keyboardDriven.current = true;
+        // A picker leaves focus on its row's button (Radix returns it there when it closes). Once
+        // the selection moves on, that focus is stale: it would show a ring on the wrong row.
+        const active = document.activeElement as HTMLElement | null;
+        if (active?.closest('[data-row-id]')) active.blur();
+        setSelectedId(ids[Math.min(Math.max(to, 0), ids.length - 1)] ?? null);
+      };
+
+      switch (key) {
+        case 'j':
+        case 'ArrowDown':
+          if (ids.length) move(index + 1);
+          break;
+        case 'k':
+        case 'ArrowUp':
+          if (ids.length) move(index === -1 ? 0 : index - 1);
+          break;
+        case 'Enter':
+        case 'o': {
+          if (selected === null) break;
+          // Enter on a focused link or button belongs to that element, unless it is a stale one
+          // in another row (focus is left behind when the selection moves by pointer).
+          const control = (e.target as HTMLElement | null)?.closest('a, button');
+          const controlRow = control?.closest('[data-row-id]')?.getAttribute('data-row-id');
+          if (key === 'Enter' && control && (!controlRow || controlRow === selected)) break;
+          e.preventDefault();
+          onOpen(selected);
+          break;
+        }
+        case 's':
+        case 'p':
+          if (selected === null || e.repeat) break;
+          e.preventDefault();
+          keyboardDriven.current = true;
+          setPicker({ id: selected, kind: key === 's' ? 'status' : 'priority' });
+          break;
+        case 'Escape':
+          if (selected !== null) setSelectedId(null);
+          break;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ids, index, selected, onOpen]);
+
+  // Keep the selection in view: after a key press moves it, and when a change (a new status)
+  // moves the row itself. `scroll-mt-*` on the row leaves room for the sticky header.
+  useEffect(() => {
+    if (selected === null || !keyboardDriven.current) return;
+    document
+      .querySelector(`[data-row-id="${CSS.escape(selected)}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [selected, index]);
+
+  return {
+    selected,
+    rowProps: (id: string) => ({
+      'data-row-id': id,
+      'data-selected': id === selected,
+      onMouseMove: (e: MouseEvent) => {
+        if (e.clientX === pointer.x && e.clientY === pointer.y) return;
+        keyboardDriven.current = false;
+        if (id !== selected) setSelectedId(id);
+      },
+    }),
+    pickerProps: (id: string, kind: RowPicker) => ({
+      open: picker?.id === id && picker.kind === kind,
+      onOpenChange: (open: boolean) => {
+        if (open) {
+          setSelectedId(id);
+          setPicker({ id, kind });
+        } else {
+          // Only clear our own: another picker may have opened in the same click.
+          setPicker((cur) => (cur?.id === id && cur.kind === kind ? null : cur));
+        }
+      },
+    }),
+  };
+}

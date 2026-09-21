@@ -177,6 +177,24 @@ Drag-and-drop is `@dnd-kit/core`: `MouseSensor` (6px to start, so a click still 
 (250ms press-and-hold, so swiping still scrolls the board). No keyboard sensor yet. The drop position is computed from
 the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`), not from dnd-kit's sortable.
 
+### Command palette (`apps/web/src/components/CommandPalette.tsx`)
+
+Cmd/Ctrl+K (or the sidebar "Search" button) opens it; `Layout` owns `paletteOpen`, mounts it, and disables the hotkey
+while `CreateIssueDialog` is open. `lib/useModHotkey.ts` is the Cmd/Ctrl hotkey — unlike `useHotkey` (bare keys, skips
+focused fields) it works from inside a textarea. Commands are plain data (Navigation from `team.list`, Actions, Theme);
+add a command by adding an entry. Issue search is client-side over `issue.list({ limit: 500 })`, fetched on first open,
+listed only once the user types, with a "Go to TSK-812" fallback for identifiers older than that window. Behavior
+spec: the OpenSpec capability `command-palette`.
+
+- **cmdk's default filter is fuzzy and too loose** ("sett" lists half the commands, "tsk-99" ranks TSK-191 first), so
+  the palette passes its own tiered `rank` filter (exact id → id prefix → label prefix → substring → all words). Don't
+  drop it.
+- **Radix Dialog has no `Dialog.Trigger` here**, so it restores focus to nothing (`<body>`) on close. The palette saves
+  `document.activeElement` in `onOpenAutoFocus` and refocuses it itself. `Command.Dialog` hides these props, so the
+  palette composes `Command` inside `Dialog.Root`.
+- **A command that opens another dialog must run from `onCloseAutoFocus`** (`opensDialog` flag): while the palette is
+  mounted its focus trap pulls the new dialog's autofocus straight back.
+
 ### Local LLM (`src/llm.ts`)
 
 Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL` in `.env`).
@@ -225,7 +243,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 ## Not built yet (planned)
 
 Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
-same connector running on the Mac against the hosted API) · cycles & relations UI · command palette (`cmdk`) ·
+same connector running on the Mac against the hosted API) · cycles & relations UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
 Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Settings } from 'lucide-react';
+import { Plus, Search, Settings } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { NavLink, Outlet, useParams } from 'react-router';
+import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
+import { modKeyLabel, useModHotkey } from '../lib/useModHotkey';
 
 const navCls = ({ isActive }: { isActive: boolean }) =>
   `flex items-center justify-between rounded-md px-2 py-1.5 text-sm ${
@@ -16,10 +18,17 @@ export function Layout() {
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { teamKey } = useParams();
   const [creating, setCreating] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useHotkey(
     'c',
     useCallback(() => setCreating(true), []),
+  );
+  // Off while the create dialog is up, so the palette never stacks on it.
+  useModHotkey(
+    'k',
+    useCallback(() => setPaletteOpen((open) => !open), []),
+    !creating,
   );
 
   return (
@@ -38,6 +47,16 @@ export function Layout() {
             <Plus size={13} /> New
           </button>
         </div>
+
+        <button
+          onClick={() => setPaletteOpen(true)}
+          className="flex items-center justify-between rounded-md border border-border px-2 py-1.5 text-sm text-muted hover:border-muted hover:text-fg"
+        >
+          <span className="flex items-center gap-2">
+            <Search size={14} /> Search
+          </span>
+          <kbd className="font-mono text-xs">{modKeyLabel()}K</kbd>
+        </button>
 
         <nav className="flex flex-col gap-0.5">
           <NavLink to="/" end className={navCls}>
@@ -74,6 +93,12 @@ export function Layout() {
       <main className="min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
+
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onCreateIssue={() => setCreating(true)}
+      />
 
       {creating && (
         <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />

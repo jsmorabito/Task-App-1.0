@@ -9,7 +9,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
-import { PriorityPicker, ProjectPicker, StatusPicker } from '../components/IssuePickers';
+import {
+  MilestonePicker,
+  PriorityPicker,
+  ProjectPicker,
+  StatusPicker,
+} from '../components/IssuePickers';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
 
@@ -41,7 +46,12 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const [newLabel, setNewLabel] = useState('');
   useTabTitle(`${issue.identifier} ${issue.title}`);
 
-  const refresh = () => queryClient.invalidateQueries(trpc.issue.pathFilter());
+  // Milestone progress counts issues, so any issue change can move it.
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries(trpc.issue.pathFilter()),
+      queryClient.invalidateQueries(trpc.milestone.pathFilter()),
+    ]);
   const update = useMutation(trpc.issue.update.mutationOptions({ onSuccess: refresh }));
   const remove = useMutation(
     trpc.issue.delete.mutationOptions({
@@ -170,6 +180,19 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             onChange={(projectId) => patch({ projectId: projectId || null })}
           />
         </Field>
+
+        {issue.projectId && (
+          <Field label="Milestone">
+            <MilestonePicker
+              // Keyed so moving the issue to another project drops the old project's list.
+              key={issue.projectId}
+              projectId={issue.projectId}
+              milestoneId={issue.milestoneId ?? ''}
+              milestone={issue.milestone}
+              onChange={(milestoneId) => patch({ milestoneId: milestoneId || null })}
+            />
+          </Field>
+        )}
 
         <Field label="Labels">
           <div className="mb-2 flex flex-wrap gap-1.5">

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { parseQuickAdd } from '../llm';
 import { connectorRouter } from './routers/connector';
 import { issueRouter } from './routers/issue';
+import { milestoneRouter } from './routers/milestone';
 import { projectRouter } from './routers/project';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { procedure, router } from './trpc';
@@ -11,6 +12,7 @@ export const appRouter = router({
   state: stateRouter,
   label: labelRouter,
   project: projectRouter,
+  milestone: milestoneRouter,
   issue: issueRouter,
   connector: connectorRouter,
   ai: router({

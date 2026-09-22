@@ -72,6 +72,25 @@ export const projects = pgTable('projects', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// A checkpoint inside a project (Linear's project milestones). An issue's milestone must belong to
+// the issue's project — enforced in services/issues.ts, not by a composite FK (see the
+// add-project-milestones design: SET NULL on a composite key would also clear the project).
+export const projectMilestones = pgTable(
+  'project_milestones',
+  {
+    id: id(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    targetDate: date('target_date'),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('project_milestones_project_idx').on(t.projectId)],
+);
+
 export const cycles = pgTable(
   'cycles',
   {
@@ -117,6 +136,9 @@ export const issues = pgTable(
     // Linear's convention: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
     priority: integer('priority').notNull().default(0),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    milestoneId: uuid('milestone_id').references(() => projectMilestones.id, {
+      onDelete: 'set null',
+    }),
     cycleId: uuid('cycle_id').references(() => cycles.id, { onDelete: 'set null' }),
     parentId: uuid('parent_id').references((): AnyPgColumn => issues.id, { onDelete: 'set null' }),
     estimate: integer('estimate'),
@@ -133,6 +155,7 @@ export const issues = pgTable(
     unique().on(t.teamId, t.number),
     index('issues_state_idx').on(t.stateId),
     index('issues_project_idx').on(t.projectId),
+    index('issues_milestone_idx').on(t.milestoneId),
     index('issues_parent_idx').on(t.parentId),
   ],
 );
@@ -218,12 +241,22 @@ export const workflowStatesRelations = relations(workflowStates, ({ one }) => ({
 
 export const projectsRelations = relations(projects, ({ many }) => ({
   issues: many(issues),
+  milestones: many(projectMilestones),
+}));
+
+export const projectMilestonesRelations = relations(projectMilestones, ({ one, many }) => ({
+  project: one(projects, { fields: [projectMilestones.projectId], references: [projects.id] }),
+  issues: many(issues),
 }));
 
 export const issuesRelations = relations(issues, ({ one, many }) => ({
   team: one(teams, { fields: [issues.teamId], references: [teams.id] }),
   state: one(workflowStates, { fields: [issues.stateId], references: [workflowStates.id] }),
   project: one(projects, { fields: [issues.projectId], references: [projects.id] }),
+  milestone: one(projectMilestones, {
+    fields: [issues.milestoneId],
+    references: [projectMilestones.id],
+  }),
   cycle: one(cycles, { fields: [issues.cycleId], references: [cycles.id] }),
   parent: one(issues, {
     fields: [issues.parentId],

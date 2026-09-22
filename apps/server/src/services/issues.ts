@@ -13,12 +13,22 @@ import {
 } from './schemas';
 import { resolveState, resolveTeam } from './teams';
 
-const { issues, labels, issueLabels, workflowStates, teams, comments, externalLinks } = schema;
+const {
+  issues,
+  labels,
+  issueLabels,
+  workflowStates,
+  teams,
+  comments,
+  externalLinks,
+  projectMilestones,
+} = schema;
 
 const listWith = {
   team: true,
   state: true,
   project: true,
+  milestone: true,
   labels: { with: { label: true } },
 } as const;
 
@@ -103,6 +113,7 @@ export async function listIssues(filter: ListIssuesInput = {}) {
     );
   }
   if (filter.projectId) conditions.push(eq(issues.projectId, filter.projectId));
+  if (filter.milestoneId) conditions.push(eq(issues.milestoneId, filter.milestoneId));
   if (filter.query) conditions.push(ilike(issues.title, `%${escapeLike(filter.query)}%`));
 
   const rows = await db.query.issues.findMany({
@@ -131,6 +142,29 @@ export async function getIssue(ref: string) {
   };
 }
 
+/**
+ * An issue's milestone must be in the issue's project. Picking a milestone therefore decides the
+ * project: returns it, or rejects a `projectId` that names a different one (`undefined` = not
+ * specified; `null` = explicitly no project, which no milestone fits).
+ */
+async function projectForMilestone(
+  ex: Executor,
+  milestoneId: string,
+  projectId: string | null | undefined,
+) {
+  const [milestone] = await ex
+    .select({ projectId: projectMilestones.projectId })
+    .from(projectMilestones)
+    .where(eq(projectMilestones.id, milestoneId));
+  if (!milestone) throw new NotFoundError(`Milestone ${milestoneId} not found`);
+  if (projectId !== undefined && projectId !== milestone.projectId) {
+    throw new BadRequestError(
+      `Milestone ${milestoneId} is not in project ${projectId ?? '(none)'}`,
+    );
+  }
+  return milestone.projectId;
+}
+
 async function setIssueLabels(ex: Executor, issueId: string, teamId: string, names: string[]) {
   const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
   await ex.delete(issueLabels).where(eq(issueLabels.issueId, issueId));
@@ -150,6 +184,9 @@ async function createIssueTx(ex: Executor, input: CreateIssueInput) {
   const team = await resolveTeam(ex, input);
   const state = await resolveState(ex, team.id, input);
   const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;
+  const projectId = input.milestoneId
+    ? await projectForMilestone(ex, input.milestoneId, input.projectId)
+    : input.projectId;
 
   const [counter] = await ex
     .update(teams)
@@ -167,7 +204,8 @@ async function createIssueTx(ex: Executor, input: CreateIssueInput) {
       description: input.description,
       stateId: state.id,
       priority: input.priority ?? 0,
-      projectId: input.projectId,
+      projectId,
+      milestoneId: input.milestoneId,
       parentId,
       dueDate: input.dueDate,
       estimate: input.estimate,
@@ -196,6 +234,15 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput) {
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.priority !== undefined) set.priority = patch.priority;
     if (patch.projectId !== undefined) set.projectId = patch.projectId;
+    if (patch.milestoneId) {
+      set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
+      set.milestoneId = patch.milestoneId;
+    } else if (patch.milestoneId === null) {
+      set.milestoneId = null;
+    } else if (patch.projectId !== undefined && patch.projectId !== current!.projectId) {
+      // Moved to another project (or none): the old project's milestone no longer applies.
+      set.milestoneId = null;
+    }
     if (patch.dueDate !== undefined) {
       set.dueDate = patch.dueDate;
       // Rescheduled outside the week board: drop to the bottom of the new day rather than

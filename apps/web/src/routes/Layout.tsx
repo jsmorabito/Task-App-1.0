@@ -45,7 +45,7 @@ export function Layout() {
       <aside className="flex w-56 shrink-0 flex-col gap-3 border-r border-border bg-panel p-2">
         <div className="flex h-7 items-center justify-between px-2">
           <span className="flex items-center gap-2 font-semibold tracking-tight">
-            <img src="/logo.svg" alt="" className="size-5" />
+            <img src="/logo.svg" alt="" className="size-5 rounded-[5px]" />
             Tasks
           </span>
           <Button size="xs" onClick={() => setCreating(true)} title="New issue (C)">

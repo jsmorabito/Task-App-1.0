@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Sparkles } from 'lucide-react';
+import { Box, Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -11,22 +11,27 @@ import { PickerField } from './Picker';
 export function CreateIssueDialog({
   defaultTeamKey,
   defaultDueDate,
+  defaultProjectId,
   onClose,
 }: {
   defaultTeamKey?: string;
   /** `YYYY-MM-DD`, e.g. when opened from a day column on the week board. */
   defaultDueDate?: string;
+  /** e.g. when opened from a project's own page. */
+  defaultProjectId?: string;
   onClose: () => void;
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
+  const { data: projects } = useQuery(trpc.project.list.queryOptions());
 
   const [teamKey, setTeamKey] = useState(defaultTeamKey ?? '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState(0);
   const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
+  const [projectId, setProjectId] = useState(defaultProjectId ?? '');
   const [labels, setLabels] = useState('');
 
   const create = useMutation(
@@ -60,6 +65,7 @@ export function CreateIssueDialog({
       description: description || undefined,
       priority,
       dueDate: dueDate || undefined,
+      projectId: projectId || undefined,
       labels: labels
         .split(',')
         .map((l) => l.trim())
@@ -108,6 +114,19 @@ export function CreateIssueDialog({
               value={labels}
               onChange={(e) => setLabels(e.target.value)}
               placeholder="Labels, comma separated"
+            />
+            <PickerField
+              value={projectId}
+              options={[
+                { value: '', label: 'No project', icon: <Box size={14} /> },
+                ...(projects ?? []).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  icon: <Box size={14} />,
+                })),
+              ]}
+              onChange={setProjectId}
+              placeholder="Set project…"
             />
             {teams && teams.length > 1 && (
               <PickerField

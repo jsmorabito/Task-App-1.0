@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
+import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
@@ -23,6 +24,7 @@ export function Layout() {
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { teamKey } = useParams();
   const [creating, setCreating] = useState(false);
+  const [creatingProject, setCreatingProject] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
@@ -38,7 +40,7 @@ export function Layout() {
   useModHotkey(
     'k',
     useCallback(() => setPaletteOpen((open) => !open), []),
-    !creating && !shortcutsOpen,
+    !creating && !creatingProject && !shortcutsOpen,
   );
 
   return (
@@ -70,6 +72,9 @@ export function Layout() {
         <nav className="flex flex-col gap-0.5">
           <NavLink to="/" end className={navCls}>
             All issues
+          </NavLink>
+          <NavLink to="/projects" className={navCls}>
+            Projects
           </NavLink>
         </nav>
 
@@ -105,6 +110,7 @@ export function Layout() {
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onCreateIssue={() => setCreating(true)}
+        onCreateProject={() => setCreatingProject(true)}
         onShowShortcuts={() => setShortcutsOpen(true)}
       />
 
@@ -113,6 +119,7 @@ export function Layout() {
       {creating && (
         <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />
       )}
+      {creatingProject && <CreateProjectDialog onClose={() => setCreatingProject(false)} />}
     </div>
   );
 }

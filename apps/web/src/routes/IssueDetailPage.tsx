@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, ExternalLink, Trash2, X } from 'lucide-react';
+import { ExternalLink, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { StatusIcon } from '../components/Icons';
-import { PickerField, type PickerOption } from '../components/Picker';
-import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { Field } from '../components/Field';
+import { PriorityPicker, ProjectPicker, StatusPicker } from '../components/IssuePickers';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
 
 export function IssueDetailPage() {
@@ -37,8 +37,6 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const [comment, setComment] = useState('');
   const [newLabel, setNewLabel] = useState('');
 
-  const { data: projects } = useQuery(trpc.project.list.queryOptions());
-
   const refresh = () => queryClient.invalidateQueries(trpc.issue.pathFilter());
   const update = useMutation(trpc.issue.update.mutationOptions({ onSuccess: refresh }));
   const remove = useMutation(
@@ -61,10 +59,6 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate({ ref: issue.id, patch: p });
   const labelNames = issue.labels.map((l) => l.name);
-  const projectOptions: PickerOption<string>[] = [
-    { value: '', label: 'No project', icon: <Box /> },
-    ...(projects ?? []).map((p) => ({ value: p.id, label: p.name, icon: <Box /> })),
-  ];
 
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
@@ -166,18 +160,10 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         </Field>
 
         <Field label="Project">
-          <PickerField
-            value={issue.projectId ?? ''}
-            options={projectOptions}
-            // The issue carries its own project, so this is right while the list loads, if it
-            // fails to load, and if the project is missing from it.
-            fallback={{
-              value: issue.project?.id ?? '',
-              label: issue.project?.name ?? 'No project',
-              icon: <Box />,
-            }}
+          <ProjectPicker
+            projectId={issue.projectId ?? ''}
+            project={issue.project}
             onChange={(projectId) => patch({ projectId: projectId || null })}
-            placeholder="Set project…"
           />
         </Field>
 
@@ -242,15 +228,6 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           <Trash2 /> Delete issue
         </Button>
       </aside>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="mb-1 text-xs font-medium text-muted-foreground">{label}</div>
-      {children}
     </div>
   );
 }

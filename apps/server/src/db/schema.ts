@@ -69,6 +69,7 @@ export const projects = pgTable('projects', {
   status: projectStatus('status').notNull().default('planned'),
   targetDate: date('target_date'),
   createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const cycles = pgTable(
@@ -213,6 +214,10 @@ export const teamsRelations = relations(teams, ({ many }) => ({
 
 export const workflowStatesRelations = relations(workflowStates, ({ one }) => ({
   team: one(teams, { fields: [workflowStates.teamId], references: [teams.id] }),
+}));
+
+export const projectsRelations = relations(projects, ({ many }) => ({
+  issues: many(issues),
 }));
 
 export const issuesRelations = relations(issues, ({ one, many }) => ({

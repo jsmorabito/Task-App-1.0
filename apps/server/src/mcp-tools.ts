@@ -3,7 +3,17 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
-import { createIssueInput, issueRef, listIssuesInput, updateIssueInput } from './services/schemas';
+import { createProject, getProject, listProjects, updateProject } from './services/projects';
+import {
+  createIssueInput,
+  createProjectInput,
+  issueRef,
+  listIssuesInput,
+  listProjectsInput,
+  projectRef,
+  updateIssueInput,
+  updateProjectInput,
+} from './services/schemas';
 import { listTeams } from './services/teams';
 
 const json = (data: unknown) => ({
@@ -76,6 +86,45 @@ export function createMcpServer() {
       inputSchema: { ref: issueRef, body: z.string().min(1) },
     },
     async ({ ref, body }) => json(await addComment(ref, body, 'mcp')),
+  );
+
+  server.registerTool(
+    'list_projects',
+    {
+      description:
+        'List projects. Filter by status (planned, started, paused, completed, canceled).',
+      inputSchema: listProjectsInput.shape,
+    },
+    async (args) => json(await listProjects(args)),
+  );
+
+  server.registerTool(
+    'get_project',
+    {
+      description: 'Get one project by id.',
+      inputSchema: { id: projectRef },
+    },
+    async ({ id }) => json(await getProject(id)),
+  );
+
+  server.registerTool(
+    'create_project',
+    {
+      description:
+        'Create a project. Status defaults to "planned". Description is Markdown. Target date is YYYY-MM-DD.',
+      inputSchema: createProjectInput.shape,
+    },
+    async (args) => json(await createProject(args)),
+  );
+
+  server.registerTool(
+    'update_project',
+    {
+      description:
+        'Update a project. Omitted fields are unchanged; null clears description/targetDate.',
+      inputSchema: { id: projectRef, ...updateProjectInput.shape },
+    },
+    async ({ id, ...patch }) => json(await updateProject(id, patch)),
   );
 
   return server;

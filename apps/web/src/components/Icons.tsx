@@ -1,4 +1,4 @@
-import type { StateType } from '../lib/meta';
+import type { ProjectStatus, StateType } from '../lib/meta';
 
 // Colors come from theme tokens (see index.css) so the icons read on light and dark alike.
 // They follow the state's *type*, not workflow_states.color.
@@ -30,6 +30,70 @@ export function StatusIcon({ type }: { type: StateType }) {
         <svg {...common}>
           <circle cx="7" cy="7" r="5.5" className="stroke-started" strokeWidth="1.5" />
           <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" className="fill-started" />
+        </svg>
+      );
+    case 'completed':
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="7" r="6.25" className="fill-completed" />
+          <path
+            d="M4.3 7.2l1.8 1.8 3.6-3.8"
+            className="stroke-background"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'canceled':
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="7" r="6.25" className="fill-muted-foreground" />
+          <path
+            d="M5 5l4 4M9 5l-4 4"
+            className="stroke-background"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+  }
+}
+
+/** A project's own status — distinct set from an issue's workflow state type. */
+export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
+  const common = { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true };
+  switch (status) {
+    case 'planned':
+      return (
+        <svg {...common}>
+          <circle
+            cx="7"
+            cy="7"
+            r="5.5"
+            className="stroke-muted-foreground"
+            strokeWidth="1.5"
+            strokeDasharray="2 2"
+          />
+        </svg>
+      );
+    case 'started':
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="7" r="5.5" className="stroke-started" strokeWidth="1.5" />
+          <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" className="fill-started" />
+        </svg>
+      );
+    case 'paused':
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="7" r="5.5" className="stroke-muted-foreground" strokeWidth="1.5" />
+          <path
+            d="M5.5 5v4M8.5 5v4"
+            className="stroke-muted-foreground"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </svg>
       );
     case 'completed':

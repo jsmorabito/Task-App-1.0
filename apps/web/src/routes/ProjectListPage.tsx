@@ -1,0 +1,83 @@
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { ProjectStatusIcon } from '../components/Icons';
+import { CreateProjectDialog } from '../components/CreateProjectDialog';
+import { formatMonthDay } from '../lib/dates';
+import { PROJECT_STATUSES, type ProjectStatus } from '../lib/meta';
+import { useTRPC, type ProjectListItem } from '../lib/trpc';
+
+// Display order of status groups, mirroring STATE_TYPE_ORDER for issues.
+const STATUS_ORDER: ProjectStatus[] = ['started', 'paused', 'planned', 'completed', 'canceled'];
+const STATUS_LABEL = new Map(PROJECT_STATUSES.map((s) => [s.value, s.label]));
+
+export function ProjectListPage() {
+  const trpc = useTRPC();
+  const { data: projects, isPending, error } = useQuery(trpc.project.list.queryOptions());
+  const [creating, setCreating] = useState(false);
+
+  const groups = useMemo(() => {
+    const byStatus = new Map<ProjectStatus, ProjectListItem[]>();
+    for (const project of projects ?? []) {
+      const items = byStatus.get(project.status) ?? [];
+      items.push(project);
+      byStatus.set(project.status, items);
+    }
+    return STATUS_ORDER.filter((s) => byStatus.has(s)).map((status) => ({
+      status,
+      items: byStatus.get(status)!,
+    }));
+  }, [projects]);
+
+  return (
+    <div>
+      <header className="sticky top-0 z-10 flex h-10 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
+        <h1 className="flex-1 text-sm font-medium">Projects</h1>
+        <Button size="xs" onClick={() => setCreating(true)}>
+          New project
+        </Button>
+      </header>
+
+      {error && (
+        <p className="p-4 text-sm text-destructive">Couldn't load projects: {error.message}</p>
+      )}
+      {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {projects?.length === 0 && (
+        <p className="p-4 text-sm text-muted-foreground">
+          No projects yet. Click "New project" to create one.
+        </p>
+      )}
+
+      {groups.map((group) => (
+        <section key={group.status}>
+          <div className="flex h-8 items-center gap-2 bg-panel px-4 text-sm font-medium">
+            <ProjectStatusIcon status={group.status} />
+            {STATUS_LABEL.get(group.status)}
+            <span className="text-muted-foreground">{group.items.length}</span>
+          </div>
+          {group.items.map((project) => (
+            <Link
+              key={project.id}
+              to={`/project/${project.id}`}
+              className="flex h-9 items-center gap-3 border-b border-border/60 px-4 hover:bg-accent"
+            >
+              <ProjectStatusIcon status={project.status} />
+              <span className="min-w-0 flex-1 truncate">{project.name}</span>
+              {project.targetDate && (
+                <span
+                  className="shrink-0 text-xs tabular-nums text-muted-foreground"
+                  title={project.targetDate}
+                >
+                  {formatMonthDay(project.targetDate)}
+                </span>
+              )}
+            </Link>
+          ))}
+        </section>
+      ))}
+
+      {creating && <CreateProjectDialog onClose={() => setCreating(false)} />}
+    </div>
+  );
+}

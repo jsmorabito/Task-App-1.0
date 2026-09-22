@@ -7,6 +7,9 @@ const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD'
 /** An issue uuid or its identifier, e.g. "TSK-12". */
 export const issueRef = z.string().min(1);
 const labelNames = z.array(z.string().trim().min(1));
+export const projectStatusValue = z.enum(['planned', 'started', 'paused', 'completed', 'canceled']);
+/** A project has no identifier scheme (unlike issues) — always a uuid. */
+export const projectRef = z.uuid();
 
 export const createIssueInput = z.object({
   // Team: by id or key. Defaults to the first team.
@@ -60,3 +63,25 @@ export const listIssuesInput = z.object({
   limit: z.number().int().min(1).max(500).optional(),
 });
 export type ListIssuesInput = z.infer<typeof listIssuesInput>;
+
+export const createProjectInput = z.object({
+  name: z.string().trim().min(1),
+  description: z.string().optional(),
+  status: projectStatusValue.optional(),
+  targetDate: dateString.optional(),
+});
+export type CreateProjectInput = z.infer<typeof createProjectInput>;
+
+// `null` clears a nullable field; leaving a field out leaves it unchanged.
+export const updateProjectInput = z.object({
+  name: z.string().trim().min(1).optional(),
+  description: z.string().nullable().optional(),
+  status: projectStatusValue.optional(),
+  targetDate: dateString.nullable().optional(),
+});
+export type UpdateProjectInput = z.infer<typeof updateProjectInput>;
+
+export const listProjectsInput = z.object({
+  status: projectStatusValue.optional(),
+});
+export type ListProjectsInput = z.infer<typeof listProjectsInput>;

@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router';
 import { AuthGate } from './components/AuthGate';
 import { IssueDetailPage } from './routes/IssueDetailPage';
 import { IssueListPage } from './routes/IssueListPage';
+import { ProjectDetailPage } from './routes/ProjectDetailPage';
+import { ProjectListPage } from './routes/ProjectListPage';
 import { SettingsPage } from './routes/SettingsPage';
 import { WeekBoardPage } from './routes/WeekBoardPage';
 import { Layout } from './routes/Layout';
@@ -16,6 +18,8 @@ export function App() {
           <Route path="team/:teamKey" element={<IssueListPage />} />
           <Route path="team/:teamKey/week" element={<WeekBoardPage />} />
           <Route path="issue/:ref" element={<IssueDetailPage />} />
+          <Route path="projects" element={<ProjectListPage />} />
+          <Route path="project/:id" element={<ProjectDetailPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Routes>

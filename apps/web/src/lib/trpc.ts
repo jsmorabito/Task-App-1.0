@@ -8,3 +8,5 @@ export const { TRPCProvider, useTRPC, useTRPCClient } = createTRPCContext<AppRou
 export type RouterOutputs = inferRouterOutputs<AppRouter>;
 export type IssueListItem = RouterOutputs['issue']['list'][number];
 export type IssueDetail = RouterOutputs['issue']['get'];
+export type ProjectListItem = RouterOutputs['project']['list'][number];
+export type ProjectDetail = RouterOutputs['project']['get'];

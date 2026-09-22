@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  Box,
   CalendarDays,
   ListTodo,
   Monitor,
@@ -74,11 +75,13 @@ export function CommandPalette({
   open,
   onOpenChange,
   onCreateIssue,
+  onCreateProject,
   onShowShortcuts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreateIssue: () => void;
+  onCreateProject: () => void;
   onShowShortcuts: () => void;
 }) {
   const trpc = useTRPC();
@@ -111,6 +114,7 @@ export function CommandPalette({
     const go = (to: string) => () => navigate(to);
     return [
       { id: 'nav-all', label: 'All issues', Icon: ListTodo, run: go('/') },
+      { id: 'nav-projects', label: 'Projects', Icon: Box, run: go('/projects') },
       { id: 'nav-week', label: 'Week board', Icon: CalendarDays, run: go('/week') },
       ...(teams ?? []).flatMap<Cmd>((team) => [
         {
@@ -142,6 +146,14 @@ export function CommandPalette({
       Icon: Plus,
       opensDialog: true,
       run: onCreateIssue,
+    },
+    {
+      id: 'create-project',
+      label: 'New project',
+      keywords: ['new', 'add', 'project'],
+      Icon: Box,
+      opensDialog: true,
+      run: onCreateProject,
     },
     {
       id: 'show-shortcuts',

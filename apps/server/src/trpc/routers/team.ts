@@ -4,7 +4,7 @@ import { db, schema } from '../../db';
 import { createTeam, listTeams } from '../../services/teams';
 import { procedure, router } from '../trpc';
 
-const { workflowStates, labels, projects } = schema;
+const { workflowStates, labels } = schema;
 
 export const teamRouter = router({
   list: procedure.query(() => listTeams()),
@@ -31,14 +31,4 @@ export const labelRouter = router({
     .query(({ input }) =>
       db.select().from(labels).where(eq(labels.teamId, input.teamId)).orderBy(asc(labels.name)),
     ),
-});
-
-export const projectRouter = router({
-  list: procedure.query(() => db.select().from(projects).orderBy(asc(projects.name))),
-  create: procedure
-    .input(z.object({ name: z.string().trim().min(1), description: z.string().optional() }))
-    .mutation(async ({ input }) => {
-      const [project] = await db.insert(projects).values(input).returning();
-      return project!;
-    }),
 });

@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Box } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { PRIORITIES, type StateType } from '../lib/meta';
+import { PRIORITIES, PROJECT_STATUSES, type ProjectStatus, type StateType } from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
-import { PriorityIcon, StatusIcon } from './Icons';
+import { PriorityIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { PickerField, type PickerOption } from './Picker';
 
 /** `field`: a full-width button with the label, for forms. `icon`: just the icon, for list rows. */
@@ -116,6 +117,113 @@ export function StatusPicker({
         if (next) setWanted(true);
         onOpenChangeProp?.(next);
       }}
+      shortcut={shortcut}
+    />
+  );
+}
+
+/**
+ * The project an issue belongs to, or none (`''`). Projects aren't per-team, but the fetch is still
+ * lazy and shared across mounts like `StatusPicker`'s, so this is cheap to reuse anywhere an issue
+ * is rendered (e.g. a future per-row project column), not just the one place it's used today.
+ */
+export function ProjectPicker({
+  projectId,
+  project,
+  onChange,
+  variant = 'field',
+  open,
+  onOpenChange: onOpenChangeProp,
+  shortcut,
+}: {
+  projectId: string;
+  project: { id: string; name: string } | null;
+  onChange: (projectId: string) => void;
+  variant?: Variant;
+} & OpenProps) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const projectsQuery = () => trpc.project.list.queryOptions(undefined, { staleTime: 60_000 });
+
+  const [projects, setProjects] = useState(() =>
+    queryClient.getQueryData(projectsQuery().queryKey),
+  );
+  // Bumped on every open (not just the first), so a project created elsewhere while this picker
+  // was already open once still shows up next time — `fetchQuery` only hits the network if the
+  // cache entry is stale or was invalidated, so reopening within `staleTime` is still cheap.
+  const [openCount, setOpenCount] = useState(0);
+
+  useEffect(() => {
+    if (!openCount && !open) return;
+    let stale = false;
+    queryClient.fetchQuery(projectsQuery()).then(
+      (data) => !stale && setProjects(data),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+  }, [openCount, open, queryClient]);
+
+  const current: PickerOption<string> = {
+    value: projectId,
+    label: project?.name ?? 'No project',
+    icon: <Box size={14} />,
+  };
+  const options: PickerOption<string>[] = [
+    { value: '', label: 'No project', icon: <Box size={14} /> },
+    ...(projects ?? []).map((p) => ({ value: p.id, label: p.name, icon: <Box size={14} /> })),
+  ];
+
+  return (
+    <PickerField
+      variant={variant}
+      label="Project"
+      value={projectId}
+      options={options}
+      fallback={current}
+      onChange={onChange}
+      placeholder="Set project…"
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpenCount((n) => n + 1);
+        onOpenChangeProp?.(next);
+      }}
+      shortcut={shortcut}
+    />
+  );
+}
+
+const PROJECT_STATUS_OPTIONS: PickerOption<ProjectStatus>[] = PROJECT_STATUSES.map((s) => ({
+  value: s.value,
+  label: s.label,
+  icon: <ProjectStatusIcon status={s.value} />,
+}));
+
+/** A project's own status (planned/started/paused/completed/canceled) — a static enum, unlike the
+ * per-team workflow states `StatusPicker` fetches. */
+export function ProjectStatusPicker({
+  value,
+  onChange,
+  variant = 'field',
+  open,
+  onOpenChange,
+  shortcut,
+}: {
+  value: ProjectStatus;
+  onChange: (status: ProjectStatus) => void;
+  variant?: Variant;
+} & OpenProps) {
+  return (
+    <PickerField
+      variant={variant}
+      label="Status"
+      value={value}
+      options={PROJECT_STATUS_OPTIONS}
+      onChange={onChange}
+      placeholder="Change status…"
+      open={open}
+      onOpenChange={onOpenChange}
       shortcut={shortcut}
     />
   );

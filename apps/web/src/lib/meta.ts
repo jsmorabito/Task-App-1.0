@@ -16,3 +16,14 @@ export const STATE_TYPE_ORDER = [
 ] as const;
 
 export type StateType = (typeof STATE_TYPE_ORDER)[number];
+
+// A project's own status (`project_status` in the DB) — distinct from an issue's workflow state.
+export const PROJECT_STATUSES = [
+  { value: 'planned', label: 'Planned' },
+  { value: 'started', label: 'Started' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'canceled', label: 'Canceled' },
+] as const;
+
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number]['value'];

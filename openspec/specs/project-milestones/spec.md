@@ -28,8 +28,8 @@ optional target date.
 
 ### Requirement: List a project's milestones with progress
 
-The system SHALL list a project's milestones ordered by target date (milestones without one last, then by
-creation), each with the number of its issues that are not canceled and how many of those are completed.
+The system SHALL list a project's milestones in their manual order, each with the number of its issues that
+are not canceled and how many of those are completed. A newly created milestone SHALL come last.
 
 #### Scenario: Progress counts
 
@@ -38,8 +38,13 @@ creation), each with the number of its issues that are not canceled and how many
 
 #### Scenario: Order
 
-- **WHEN** a project has a milestone due later, one due sooner, and one with no target date
-- **THEN** they are listed sooner, later, then undated
+- **WHEN** a project's milestones have been reordered, whatever their target dates
+- **THEN** they are listed in that order
+
+#### Scenario: New milestones go last
+
+- **WHEN** a milestone is created in a project that already has milestones
+- **THEN** it is listed after all of them, regardless of target dates
 
 ### Requirement: Update a milestone
 
@@ -112,3 +117,19 @@ on the issue create/update tools, with the same rules as the web UI.
 
 - **WHEN** an MCP client updates an issue with a milestone id
 - **THEN** the issue is assigned to that milestone and its project
+
+### Requirement: Reorder milestones
+
+The system SHALL allow setting the order of a project's milestones by giving the complete list of its milestone
+ids in the desired order, from the web UI (by dragging) and from MCP clients.
+
+#### Scenario: Reorder
+
+- **WHEN** a project's milestones A, B, C are reordered to C, A, B
+- **THEN** subsequent listings return C, A, B
+
+#### Scenario: Incomplete or foreign list
+
+- **WHEN** a reorder omits one of the project's milestones, repeats one, or includes a milestone of another
+  project
+- **THEN** the system rejects the request and the order is unchanged

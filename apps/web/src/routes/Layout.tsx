@@ -8,6 +8,7 @@ import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
+import { TabBar } from '../components/TabBar';
 import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { modKeyLabel, useModHotkey } from '../lib/useModHotkey';
@@ -103,9 +104,12 @@ export function Layout() {
         </div>
       </aside>
 
-      <main data-scroll-container className="min-w-0 flex-1 overflow-y-auto">
-        <Outlet />
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TabBar />
+        <main data-scroll-container className="min-w-0 flex-1 overflow-y-auto">
+          <Outlet />
+        </main>
+      </div>
 
       <CommandPalette
         open={paletteOpen}

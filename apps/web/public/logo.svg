@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tasks logo">
   <!-- Pajama Sam palette: night-sky indigo, Sam's pajama blue, cape red, moon/star yellow, ink navy -->
   <defs>
-    <clipPath id="tile"><rect x="16" y="16" width="480" height="480" rx="108" /></clipPath>
+    <clipPath id="tile"><rect width="512" height="512" /></clipPath>
     <clipPath id="outer"><rect x="116" y="132" width="280" height="280" rx="58" /></clipPath>
     <clipPath id="inner"><rect x="148" y="164" width="216" height="216" rx="34" /></clipPath>
     <path id="star" d="M0-16 Q2-2 16 0 Q2 2 0 16 Q-2 2 -16 0 Q-2-2 0-16Z" />
     <path id="check" d="M152 292 L186 254 L240 300 L368 112 L412 138 L262 366 L228 366 Z" />
   </defs>
 
-  <!-- Night-sky tile -->
-  <rect x="16" y="16" width="480" height="480" rx="108" fill="#2E2A7A" />
+  <!-- Night-sky tile: full-bleed on purpose, so the OS (dock, home screen) can apply its own corner mask with no transparent ring -->
+  <rect width="512" height="512" fill="#2E2A7A" />
   <g clip-path="url(#tile)">
     <ellipse cx="256" cy="560" rx="380" ry="170" fill="#3A2F8F" />
     <ellipse cx="256" cy="600" rx="360" ry="150" fill="#4A3AA6" />
@@ -24,7 +24,6 @@
     <!-- Crescent moon -->
     <path d="M118 62 A38 38 0 1 0 152 116 A31 31 0 1 1 118 62 Z" fill="#FFD23F" stroke="#14103A" stroke-width="8" stroke-linejoin="round" />
   </g>
-  <rect x="16" y="16" width="480" height="480" rx="108" fill="none" stroke="#14103A" stroke-width="14" />
 
   <!-- Checkbox, tilted like a hand-drawn sticker -->
   <g transform="rotate(-5 256 272)">

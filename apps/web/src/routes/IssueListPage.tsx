@@ -9,6 +9,7 @@ import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { ViewSwitch } from '../components/ViewSwitch';
 import { formatMonthDay } from '../lib/dates';
 import { STATE_TYPE_ORDER } from '../lib/meta';
+import { useTabs } from '../lib/tabs';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 import { useListNavigation } from '../lib/useListNavigation';
 
@@ -20,16 +21,21 @@ type Group = {
 };
 
 /**
- * Keyed by history entry: `/` and `/team/:teamKey` both render this, so without the key React would
- * keep one instance across a navigation between them, and `useListNavigation` (which reads its saved
- * state on mount) would carry the selection over and ignore the state saved for the entry returned to.
+ * Keyed by the active tab's own restoration identity (falling back to `location.key`): `/` and
+ * `/team/:teamKey` both render this, so without a key React would keep one instance across a
+ * navigation between them, and `useListNavigation` (which reads its saved state on mount) would
+ * carry the selection over and ignore the state saved for the entry returned to. Using the tab's
+ * `locationKey` rather than the raw `location.key` also means switching browser-style tabs
+ * (`lib/tabs.tsx`) restores that tab's own scroll/selection instead of starting fresh every time.
  */
 export function IssueListPage() {
   const { key } = useLocation();
-  return <IssueList key={key} />;
+  const { tabs, activeId } = useTabs();
+  const memoryKey = tabs.find((t) => t.id === activeId)?.locationKey ?? key;
+  return <IssueList key={memoryKey} memoryKey={memoryKey} />;
 }
 
-function IssueList() {
+function IssueList({ memoryKey }: { memoryKey: string }) {
   const trpc = useTRPC();
   const { teamKey } = useParams();
   const queryClient = useQueryClient();
@@ -67,7 +73,7 @@ function IssueList() {
     },
     [issues, navigate],
   );
-  const nav = useListNavigation({ ids, onOpen: openIssue });
+  const nav = useListNavigation({ ids, onOpen: openIssue, memoryKey });
 
   return (
     <div>

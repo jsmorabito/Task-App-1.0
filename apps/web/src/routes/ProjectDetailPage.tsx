@@ -9,6 +9,7 @@ import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
+import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueListItem, type ProjectDetail } from '../lib/trpc';
 import { formatMonthDay } from '../lib/dates';
 
@@ -49,6 +50,7 @@ function ProjectView({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [creatingIssue, setCreatingIssue] = useState(false);
+  useTabTitle(project.name);
 
   // Issues embed a denormalized `project` sub-object (name/status/...), so a rename, status
   // change, or delete here must also invalidate cached issue queries or they'd show stale data.

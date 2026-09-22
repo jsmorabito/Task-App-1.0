@@ -10,6 +10,7 @@ import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { PriorityPicker, ProjectPicker, StatusPicker } from '../components/IssuePickers';
+import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
 
 export function IssueDetailPage() {
@@ -38,6 +39,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const navigate = useNavigate();
   const [comment, setComment] = useState('');
   const [newLabel, setNewLabel] = useState('');
+  useTabTitle(`${issue.identifier} ${issue.title}`);
 
   const refresh = () => queryClient.invalidateQueries(trpc.issue.pathFilter());
   const update = useMutation(trpc.issue.update.mutationOptions({ onSuccess: refresh }));

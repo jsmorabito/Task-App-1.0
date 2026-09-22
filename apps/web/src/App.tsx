@@ -7,22 +7,25 @@ import { ProjectListPage } from './routes/ProjectListPage';
 import { SettingsPage } from './routes/SettingsPage';
 import { WeekBoardPage } from './routes/WeekBoardPage';
 import { Layout } from './routes/Layout';
+import { TabsProvider } from './lib/tabs';
 
 export function App() {
   return (
     <AuthGate>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<IssueListPage />} />
-          <Route path="week" element={<WeekBoardPage />} />
-          <Route path="team/:teamKey" element={<IssueListPage />} />
-          <Route path="team/:teamKey/week" element={<WeekBoardPage />} />
-          <Route path="issue/:ref" element={<IssueDetailPage />} />
-          <Route path="projects" element={<ProjectListPage />} />
-          <Route path="project/:id" element={<ProjectDetailPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-        </Route>
-      </Routes>
+      <TabsProvider>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<IssueListPage />} />
+            <Route path="week" element={<WeekBoardPage />} />
+            <Route path="team/:teamKey" element={<IssueListPage />} />
+            <Route path="team/:teamKey/week" element={<WeekBoardPage />} />
+            <Route path="issue/:ref" element={<IssueDetailPage />} />
+            <Route path="projects" element={<ProjectListPage />} />
+            <Route path="project/:id" element={<ProjectDetailPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+        </Routes>
+      </TabsProvider>
     </AuthGate>
   );
 }

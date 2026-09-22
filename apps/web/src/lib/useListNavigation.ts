@@ -49,16 +49,24 @@ const scrollContainer = () => document.querySelector<HTMLElement>('[data-scroll-
  * the saved state is read once on mount, and two routes that render the same list component would
  * otherwise share one instance, carrying the selection across a fresh navigation and ignoring the
  * state saved for the entry being returned to.
+ *
+ * `memoryKey`, if given, replaces `location.key` as the restoration identity — used by
+ * `IssueListPage` so switching between browser-style tabs (`lib/tabs.tsx`) restores a tab's own
+ * scroll/selection, the same as Back/Forward would, even though tab-switching always assigns a
+ * fresh `location.key`.
  */
 export function useListNavigation({
   ids,
   onOpen,
+  memoryKey,
 }: {
   ids: string[];
   onOpen: (id: string) => void;
+  memoryKey?: string;
 }) {
   const { key: locationKey } = useLocation();
-  const [remembered] = useState(() => memory.get(locationKey));
+  const key = memoryKey ?? locationKey;
+  const [remembered] = useState(() => memory.get(key));
 
   const [selectedId, setSelectedId] = useState<string | null>(remembered?.selectedId ?? null);
   const [picker, setPicker] = useState<{ id: string; kind: RowPicker } | null>(null);
@@ -79,8 +87,8 @@ export function useListNavigation({
   // Save on the way out. The cleanup also runs on each selection change, which just saves a value
   // the next cleanup overwrites; the last one to run (unmount) holds the final state.
   useEffect(
-    () => () => remember(locationKey, { selectedId, scrollTop: scrollTop.current }),
-    [locationKey, selectedId],
+    () => () => remember(key, { selectedId, scrollTop: scrollTop.current }),
+    [key, selectedId],
   );
 
   // Track the scroll offset as it changes: reading it on unmount is too late, because by then the

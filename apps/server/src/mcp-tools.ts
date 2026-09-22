@@ -3,7 +3,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
-import { createMilestone, listMilestones, updateMilestone } from './services/milestones';
+import {
+  createMilestone,
+  listMilestones,
+  reorderMilestones,
+  updateMilestone,
+} from './services/milestones';
 import { createProject, getProject, listProjects, updateProject } from './services/projects';
 import {
   createIssueInput,
@@ -14,6 +19,7 @@ import {
   listProjectsInput,
   milestoneRef,
   projectRef,
+  reorderMilestonesInput,
   updateIssueInput,
   updateMilestoneInput,
   updateProjectInput,
@@ -136,7 +142,7 @@ export function createMcpServer() {
     'list_milestones',
     {
       description:
-        "List a project's milestones, soonest target date first, each with progress (completed / total non-canceled issues).",
+        "List a project's milestones in their manual order, each with progress (completed / total non-canceled issues).",
       inputSchema: { projectId: projectRef },
     },
     async ({ projectId }) => json(await listMilestones(projectId)),
@@ -146,7 +152,7 @@ export function createMcpServer() {
     'create_milestone',
     {
       description:
-        'Create a milestone in a project. Target date is YYYY-MM-DD. Assign issues to it with update_issue({ milestoneId }).',
+        "Create a milestone at the end of a project's milestone list. Target date is YYYY-MM-DD. Assign issues to it with update_issue({ milestoneId }).",
       inputSchema: createMilestoneInput.shape,
     },
     async (args) => json(await createMilestone(args)),
@@ -160,6 +166,19 @@ export function createMcpServer() {
       inputSchema: { id: milestoneRef, ...updateMilestoneInput.shape },
     },
     async ({ id, ...patch }) => json(await updateMilestone(id, patch)),
+  );
+
+  server.registerTool(
+    'reorder_milestones',
+    {
+      description:
+        "Set the order of a project's milestones. `ids` must list every milestone of the project exactly once, in the new order (get them from list_milestones).",
+      inputSchema: reorderMilestonesInput.shape,
+    },
+    async (args) => {
+      await reorderMilestones(args);
+      return json(await listMilestones(args.projectId));
+    },
   );
 
   return server;

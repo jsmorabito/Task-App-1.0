@@ -1,6 +1,26 @@
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type UniqueIdentifier,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { cn } from 'cn';
+import { GripVertical, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +33,7 @@ import { ProjectStatusPicker } from '../components/IssuePickers';
 import { useTabTitle } from '../lib/tabs';
 import {
   useTRPC,
+  useTRPCClient,
   type IssueListItem,
   type MilestoneListItem,
   type ProjectDetail,
@@ -250,6 +271,7 @@ function Milestones({
   onChange: () => Promise<unknown>;
 }) {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
 
@@ -263,6 +285,72 @@ function Milestones({
   );
   const update = useMutation(trpc.milestone.update.mutationOptions({ onSuccess: onChange }));
   const remove = useMutation(trpc.milestone.delete.mutationOptions({ onSuccess: onChange }));
+
+  // Drop = the new order right away (the issue groups read the same query, so they move too),
+  // rolled back if the server refuses, e.g. because a milestone was added elsewhere meanwhile.
+  // Quick successive drops are sent one after another (the `queue` chain), so the server applies
+  // them in order, and only the last one to settle rolls back or refetches: an earlier one doing
+  // it would show an intermediate order, or undo the later drop, while that drop is still queued.
+  // Not TanStack's `scope`: a mutation it queues only resumes while the window has focus, so a
+  // second drop followed by switching away would sit unsent.
+  const trpcClient = useTRPCClient();
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // The list as it was before the current burst of drops: what a failed burst rolls back to (a
+  // later drop's own snapshot would be an earlier drop's order, which may have been refused too).
+  const beforeBurst = useRef<MilestoneListItem[] | undefined>(undefined);
+  const listKey = trpc.milestone.list.queryKey({ projectId });
+  const reorderKey = trpc.milestone.reorder.mutationKey();
+  const isLastReorder = () => queryClient.isMutating({ mutationKey: reorderKey }) <= 1;
+  const reorderMutation = useMutation({
+    ...trpc.milestone.reorder.mutationOptions({
+      onMutate: async ({ ids }) => {
+        await queryClient.cancelQueries({ queryKey: listKey });
+        const previous = queryClient.getQueryData(listKey);
+        if (isLastReorder()) beforeBurst.current = previous;
+        const byId = new Map(previous?.map((m) => [m.id, m]));
+        queryClient.setQueryData(
+          listKey,
+          ids.map((id) => byId.get(id)!),
+        );
+      },
+      onError: () => {
+        if (beforeBurst.current && isLastReorder()) {
+          queryClient.setQueryData(listKey, beforeBurst.current);
+        }
+      },
+      onSettled: () =>
+        isLastReorder() ? queryClient.invalidateQueries({ queryKey: listKey }) : undefined,
+    }),
+    mutationFn: (input: { projectId: string; ids: string[] }) => {
+      const request = queue.current
+        .catch(() => {})
+        .then(() => trpcClient.milestone.reorder.mutate(input));
+      queue.current = request;
+      return request;
+    },
+  });
+  const reorder = (ids: string[]) => reorderMutation.mutate({ projectId, ids });
+
+  // A grip handle, not the whole row, starts a drag, so the name and date fields stay usable.
+  // Mouse needs a few pixels of movement (a click on the handle is not a drag); keyboard: Space
+  // lifts, arrows move, Space drops, Esc cancels.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  // dnd-kit's default announcements read out ids; use names.
+  const nameOf = (id: UniqueIdentifier) => milestones?.find((m) => m.id === id)?.name ?? '';
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up milestone ${nameOf(active.id)}.`,
+    onDragOver: ({ active, over }) =>
+      over ? `Milestone ${nameOf(active.id)} is over ${nameOf(over.id)}.` : undefined,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `Milestone ${nameOf(active.id)} was dropped at ${nameOf(over.id)}'s position.`
+        : `Milestone ${nameOf(active.id)} was dropped.`,
+    onDragCancel: ({ active }) => `Moving milestone ${nameOf(active.id)} was canceled.`,
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -286,61 +374,32 @@ function Milestones({
         </p>
       )}
 
-      {milestones?.map((m) => {
-        const { total, completed } = m.progress;
-        const percent = total ? Math.round((completed / total) * 100) : 0;
-        return (
-          // Keyed by name too, so a rename from elsewhere resets the uncontrolled field.
-          <div
-            key={`${m.id}:${m.name}`}
-            className="group flex h-9 items-center gap-2 border-b border-border/60"
-          >
-            <MilestoneIcon progress={m.progress} />
-            <InlineInput
-              defaultValue={m.name}
-              aria-label="Milestone name"
-              onBlur={(e) => {
-                const next = e.target.value.trim();
-                if (next && next !== m.name) update.mutate({ id: m.id, patch: { name: next } });
-                else e.target.value = m.name;
-              }}
-              className="h-7 min-w-0 flex-1 text-sm"
-            />
-            <span
-              className="shrink-0 text-xs tabular-nums text-muted-foreground"
-              title={`${completed} of ${total} issues completed`}
-            >
-              {percent}% · {completed}/{total}
-            </span>
-            <Input
-              type="date"
-              aria-label="Target date"
-              value={m.targetDate ?? ''}
-              onChange={(e) =>
-                update.mutate({ id: m.id, patch: { targetDate: e.target.value || null } })
-              }
-              className="h-6 w-32 shrink-0 px-1.5 text-xs"
-            />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={`Delete ${m.name}`}
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                  onClick={() =>
-                    confirm(`Delete milestone ${m.name}? Its issues stay in the project.`) &&
-                    remove.mutate({ id: m.id })
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Delete milestone</TooltipContent>
-            </Tooltip>
-          </div>
-        );
-      })}
+      {milestones && milestones.length > 0 && (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          accessibility={{ announcements }}
+          // A new attempt clears the previous failure's message.
+          onDragStart={() => reorderMutation.reset()}
+          onDragEnd={({ active, over }) => {
+            if (!over || active.id === over.id) return;
+            const ids = milestones.map((m) => m.id);
+            reorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+          }}
+        >
+          <SortableContext items={milestones} strategy={verticalListSortingStrategy}>
+            {milestones.map((m) => (
+              <MilestoneRow
+                key={m.id}
+                milestone={m}
+                onRename={(name) => update.mutate({ id: m.id, patch: { name } })}
+                onTargetDate={(targetDate) => update.mutate({ id: m.id, patch: { targetDate } })}
+                onDelete={() => remove.mutate({ id: m.id })}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+      )}
 
       {adding && (
         <form onSubmit={submit} className="mt-2 flex items-center gap-2">
@@ -374,6 +433,104 @@ function Milestones({
         </form>
       )}
       {create.error && <p className="mt-2 text-sm text-destructive">{create.error.message}</p>}
+      {reorderMutation.error && (
+        // The list has already been rolled back and refetched; say why the drop didn't stick.
+        <p className="mt-2 text-sm text-destructive">
+          Couldn't reorder: {reorderMutation.error.message}. The list has been refreshed; try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MilestoneRow({
+  milestone: m,
+  onRename,
+  onTargetDate,
+  onDelete,
+}: {
+  milestone: MilestoneListItem;
+  onRename: (name: string) => void;
+  onTargetDate: (targetDate: string | null) => void;
+  onDelete: () => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: m.id });
+  const { total, completed } = m.progress;
+  const percent = total ? Math.round((completed / total) * 100) : 0;
+
+  return (
+    <div
+      ref={setNodeRef}
+      // Vertical only: a list has nowhere to go sideways.
+      style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}
+      className={cn(
+        'group relative flex h-9 items-center gap-2 border-b border-border/60 bg-background',
+        isDragging && 'z-10 shadow-sm',
+      )}
+    >
+      <Button
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        type="button"
+        size="icon-xs"
+        variant="ghost"
+        aria-label={`Reorder ${m.name}`}
+        // In the page gutter (24px), left of the row, so the row's own layout is unchanged.
+        className="absolute top-1/2 -left-6 -translate-y-1/2 cursor-grab touch-none text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 active:cursor-grabbing"
+      >
+        <GripVertical />
+      </Button>
+      <MilestoneIcon progress={m.progress} />
+      <InlineInput
+        // Keyed by name, so a rename from elsewhere resets the uncontrolled field.
+        key={m.name}
+        defaultValue={m.name}
+        aria-label="Milestone name"
+        onBlur={(e) => {
+          const next = e.target.value.trim();
+          if (next && next !== m.name) onRename(next);
+          else e.target.value = m.name;
+        }}
+        className="h-7 min-w-0 flex-1 text-sm"
+      />
+      <span
+        className="shrink-0 text-xs tabular-nums text-muted-foreground"
+        title={`${completed} of ${total} issues completed`}
+      >
+        {percent}% · {completed}/{total}
+      </span>
+      <Input
+        type="date"
+        aria-label="Target date"
+        value={m.targetDate ?? ''}
+        onChange={(e) => onTargetDate(e.target.value || null)}
+        className="h-6 w-32 shrink-0 px-1.5 text-xs"
+      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={`Delete ${m.name}`}
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            onClick={() =>
+              confirm(`Delete milestone ${m.name}? Its issues stay in the project.`) && onDelete()
+            }
+          >
+            <Trash2 />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Delete milestone</TooltipContent>
+      </Tooltip>
     </div>
   );
 }

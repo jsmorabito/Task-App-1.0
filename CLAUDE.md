@@ -67,7 +67,9 @@ tRPC routers (the web UI), the MCP server (`src/mcp.ts`), and connectors (via `c
 
 Mirrors Linear: team → workflow states (typed: backlog/unstarted/started/completed/canceled) → issues, plus
 projects (with milestones), cycles, labels, relations, comments. An issue's milestone must be in the issue's project —
-enforced in `services/issues.ts` (picking a milestone sets the project; changing the project clears the milestone). Issue identifiers (`TSK-12`) are `team.key` + a per-team counter
+enforced in `services/issues.ts` (picking a milestone sets the project; changing the project clears the milestone).
+Milestones are ordered by hand (`sortOrder`, drag on the project page, `@dnd-kit/sortable`); `reorderMilestones()` takes the
+project's full id list, like `placeIssues()` does for a day column. Issue identifiers (`TSK-12`) are `team.key` + a per-team counter
 incremented inside the create transaction. `priority` follows Linear: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
 `issues.description` is Markdown (it is what will sync with Obsidian).
 Anywhere an issue is referenced (`ref`) it may be a uuid **or** an identifier — `resolveIssueId()` handles both.
@@ -258,7 +260,10 @@ React synthetic events bubble through portals: a popover inside a `<form>` sends
 
 Testing note: in the in-app browser, press Enter with the key name `Enter` (not `Return`). A backgrounded pane freezes
 CSS transitions and animations (`document.hidden`): closed popovers stay mounted and computed colors lag a step. And editing a hook's shape
-(adding a `useRef`) while the page is open crashes Fast Refresh with "Rendered more hooks" — reload before judging.
+(adding a `useRef`) while the page is open crashes Fast Refresh with "Rendered more hooks" — reload before judging. dnd-kit keyboard drags:
+the pane's key events have an empty `code`, so dispatch real `KeyboardEvent`s; and in a hidden pane a move that makes the
+sensor scroll (ArrowDown below the fold) never happens, because its smooth scroll is frozen — use a viewport tall enough not
+to scroll.
 
 ### Week board (`apps/web/src/routes/WeekBoardPage.tsx`)
 

@@ -1,10 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { PRIORITIES, type StateType } from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
 import { PriorityIcon, StatusIcon } from './Icons';
-import { Picker, PickerField, type PickerOption } from './Picker';
+import { PickerField, type PickerOption } from './Picker';
 
 /** `field`: a full-width button with the label, for forms. `icon`: just the icon, for list rows. */
 type Variant = 'icon' | 'field';
@@ -23,28 +22,6 @@ const PRIORITY_OPTIONS: PickerOption<number>[] = PRIORITIES.map((p) => ({
   icon: <PriorityIcon priority={p.value} />,
 }));
 
-// Rest props are forwarded because `Picker` clones its trigger via `PopoverTrigger asChild`: the
-// open/close handlers and aria attributes arrive here and must reach the button.
-function IconTrigger({
-  label,
-  shortcut,
-  children,
-  ...props
-}: { label: string; shortcut?: string; children: ReactNode } & ComponentProps<typeof Button>) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={shortcut ? `${label} (${shortcut})` : label}
-      {...props}
-    >
-      {children}
-    </Button>
-  );
-}
-
 export function PriorityPicker({
   value,
   onChange,
@@ -57,36 +34,26 @@ export function PriorityPicker({
   onChange: (priority: number) => void;
   variant?: Variant;
 } & OpenProps) {
-  const label = PRIORITIES.find((p) => p.value === value)?.label ?? 'No priority';
-  if (variant === 'field') {
-    return (
-      <PickerField
-        value={value}
-        options={PRIORITY_OPTIONS}
-        onChange={onChange}
-        placeholder="Set priority…"
-        open={open}
-        onOpenChange={onOpenChange}
-      />
-    );
-  }
   return (
-    <Picker
+    <PickerField
+      variant={variant}
+      label="Priority"
       value={value}
       options={PRIORITY_OPTIONS}
       onChange={onChange}
       placeholder="Set priority…"
       open={open}
       onOpenChange={onOpenChange}
-    >
-      <IconTrigger label={`Priority: ${label}`} shortcut={shortcut}>
-        <PriorityIcon priority={value} />
-      </IconTrigger>
-    </Picker>
+      shortcut={shortcut}
+    />
   );
 }
 
-/** Statuses are per team, so the list is fetched (once, then cached) the first time it's opened. */
+/**
+ * Statuses are per team, so the list is fetched (once, then cached) the first time the picker is
+ * opened. It is fetched imperatively rather than with `useQuery`: a list has a picker on every
+ * row, and an observer per row would all be notified on each update to the same cache entry.
+ */
 export function StatusPicker({
   teamId,
   stateId,
@@ -104,13 +71,26 @@ export function StatusPicker({
   variant?: Variant;
 } & OpenProps) {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const statesQuery = () => trpc.state.list.queryOptions({ teamId }, { staleTime: 60_000 });
+
+  // Start from whatever another row of the same team already fetched.
+  const [states, setStates] = useState(() => queryClient.getQueryData(statesQuery().queryKey));
   const [wanted, setWanted] = useState(false);
-  const { data: states } = useQuery(
-    trpc.state.list.queryOptions(
-      { teamId },
-      { enabled: wanted || open === true, staleTime: 60_000 },
-    ),
-  );
+
+  useEffect(() => {
+    if (!wanted && !open) return;
+    let stale = false;
+    queryClient.fetchQuery(statesQuery()).then(
+      (data) => !stale && setStates(data),
+      // On failure the list stays at the current status only; the mutation would fail anyway.
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+    // `statesQuery` is rebuilt every render; `teamId` is all it depends on.
+  }, [wanted, open, teamId, queryClient]);
 
   const current: PickerOption<string> = {
     value: stateId,
@@ -121,36 +101,22 @@ export function StatusPicker({
   const options = states
     ? states.map((s) => ({ value: s.id, label: s.name, icon: <StatusIcon type={s.type} /> }))
     : [current];
-  const onOpenChange = (next: boolean) => {
-    if (next) setWanted(true);
-    onOpenChangeProp?.(next);
-  };
 
-  if (variant === 'field') {
-    return (
-      <PickerField
-        value={stateId}
-        options={options}
-        fallback={current}
-        onChange={onChange}
-        placeholder="Change status…"
-        open={open}
-        onOpenChange={onOpenChange}
-      />
-    );
-  }
   return (
-    <Picker
+    <PickerField
+      variant={variant}
+      label="Status"
       value={stateId}
       options={options}
+      fallback={current}
       onChange={onChange}
       placeholder="Change status…"
       open={open}
-      onOpenChange={onOpenChange}
-    >
-      <IconTrigger label={`Status: ${state.name}`} shortcut={shortcut}>
-        {current.icon}
-      </IconTrigger>
-    </Picker>
+      onOpenChange={(next) => {
+        if (next) setWanted(true);
+        onOpenChangeProp?.(next);
+      }}
+      shortcut={shortcut}
+    />
   );
 }

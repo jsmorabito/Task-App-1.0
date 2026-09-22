@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
 import { StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { ViewSwitch } from '../components/ViewSwitch';
@@ -16,7 +18,17 @@ type Group = {
   items: IssueListItem[];
 };
 
+/**
+ * Keyed by history entry: `/` and `/team/:teamKey` both render this, so without the key React would
+ * keep one instance across a navigation between them, and `useListNavigation` (which reads its saved
+ * state on mount) would carry the selection over and ignore the state saved for the entry returned to.
+ */
 export function IssueListPage() {
+  const { key } = useLocation();
+  return <IssueList key={key} />;
+}
+
+function IssueList() {
   const trpc = useTRPC();
   const { teamKey } = useParams();
   const queryClient = useQueryClient();
@@ -67,15 +79,17 @@ export function IssueListPage() {
         <p className="p-4 text-sm text-destructive">Couldn't load issues: {error.message}</p>
       )}
       {update.error && (
-        <p className="p-4 text-sm text-destructive">
-          Couldn't update issue: {update.error.message}
-        </p>
+        <div className="flex items-center gap-2 p-4 text-sm text-destructive">
+          <p className="min-w-0 flex-1">Couldn't update issue: {update.error.message}</p>
+          <Button variant="ghost" size="xs" onClick={() => update.reset()}>
+            Dismiss
+          </Button>
+        </div>
       )}
       {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
       {issues?.length === 0 && (
         <p className="p-4 text-sm text-muted-foreground">
-          No issues yet. Press <kbd className="rounded border border-border px-1 font-mono">C</kbd>{' '}
-          to create one.
+          No issues yet. Press <Kbd>C</Kbd> to create one.
         </p>
       )}
 

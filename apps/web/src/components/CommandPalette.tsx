@@ -178,6 +178,8 @@ export function CommandPalette({
       <cmd.Icon className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{cmd.label}</span>
       {cmd.hint && <span className="font-mono text-xs text-muted-foreground">{cmd.hint}</span>}
+      {/* The check mark is drawn by CommandItem for `data-checked` and has no name of its own. */}
+      {cmd.current && <span className="sr-only">(current)</span>}
     </CommandItem>
   );
 

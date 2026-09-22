@@ -156,8 +156,8 @@ migration history) to the hosted one.
 Light / dark / system, chosen on `/settings`. Colors are CSS variables in `src/index.css` (`:root` = light,
 `:root[data-theme='dark']`), exposed to Tailwind through `@theme inline` as semantic utilities. The names are
 **shadcn/ui's** (`bg-background`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-destructive`,
-`border-border`, …) so `shadcn add` output works unedited; `panel`/`raised` (Linear-style surface levels) and
-`started`/`completed`/`urgent` are ours. Mind the shadcn meanings: `muted`/`accent`/`secondary` are _surfaces_
+`border-border`, …) so `shadcn add` output works unedited; `panel`/`raised` (Linear-style surface levels),
+`scrim` (the dialog backdrop, dark in both themes) and `started`/`completed`/`urgent` are ours. Mind the shadcn meanings: `muted`/`accent`/`secondary` are _surfaces_
 (hover, subtle fills), `muted-foreground` is the dimmed _text_, `primary` is the brand indigo. shadcn's `dark:` variant
 is wired to `data-theme` (`@custom-variant` in `index.css`), not a `.dark` class. **Never hard-code a color in a
 component** — use a token, or add one for both themes. `data-theme` is set by an inline script in `index.html` before first paint (no flash) and then owned by
@@ -183,9 +183,13 @@ Prefer these over hand-rolled classes: `Button` (`variant`, `size`), `Input`, `T
 `Dialog`/`DialogContent` directly rather than `CommandDialog`, which doesn't pass those props through.
 
 **Pickers** (`components/Picker.tsx`, `components/IssuePickers.tsx`): Linear-style searchable popovers (Popover +
-Command). `Picker` takes a trigger as `children`; `PickerField` is the full-width form variant. `StatusPicker` and
-`PriorityPicker` add `variant="icon"` (icon-only, for list rows) and fetch the team's statuses lazily on first open.
-Search is plain substring on label/keywords, not cmdk's fuzzy default. The trigger passed to `Picker` must forward its
+Command). `Picker` takes a trigger as `children`; `PickerField` is `Picker` plus a built-in trigger showing the current
+option, as `variant="field"` (full-width, for forms) or `variant="icon"` (icon-only, for list rows; `label` and
+`shortcut` feed its tooltip). `StatusPicker` and `PriorityPicker` each render one `PickerField`. `StatusPicker` fetches
+the team's statuses on first open with `queryClient.fetchQuery`, not `useQuery`: a list has a picker on every row, and an
+observer per row would all be notified on each cache update. Search is plain substring on label/keywords, not cmdk's
+fuzzy default. Give a picker a `fallback` for a value that may not be in `options` (loading, gone): the detail page's
+project field uses the issue's own `project`, so it is right even if the project list never loads. The trigger passed to `Picker` must forward its
 props and ref to a DOM node (`Button` does): `PopoverTrigger asChild` injects the click handler and aria attributes,
 and a wrapper component that drops them yields a button that silently does nothing (`IconTrigger` spreads its rest
 props for this reason). List rows are a `div` with two `<Link>`s and the pickers between them, because a picker is a
@@ -202,23 +206,33 @@ and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invar
   check matters: Radix traps focus in a dialog, so a bare key can land on a dialog button while whatever is behind it is
   still listening. Any new bare-key shortcut must go through it.
 - **Going Back restores the selection and scroll offset**, keyed by history entry (`location.key`, in a module-level
-  map): a fresh navigation to the same list is a new entry and starts clean. The scroll offset is tracked on `scroll`
+  map): a fresh navigation to the same list is a new entry and starts clean (a fresh visit also resets the scroll
+  container to the top). The saved state is read once on mount, and `/` and `/team/:teamKey` render the same
+  component, so **the list component must be keyed by `location.key`** (`IssueListPage` wraps `IssueList` for this);
+  otherwise React reuses one instance across them and carries the selection over. The scroll offset is tracked on `scroll`
   (reading it on unmount is too late: the page is gone and the browser has clamped it) and only while rows exist. Layout's
   `<main data-scroll-container>` is what the hook scrolls. The pointer position is tracked globally so the synthetic
   mousemove after a route change (same coordinates) can't overwrite a restored selection.
 - **Focus goes stale.** Radix returns focus to a picker's trigger when it closes, so after `p`, Esc, `j` the focus ring
   would sit on the previous row and Enter would activate that row's button. Moving the selection blurs row controls, and
   Enter defers to a focused control only if it is in the selected row or outside the list.
-- **Scroll only when the keyboard moved the selection** (hover-selected rows are already under the pointer). Rows use
-  `scroll-mt-*` to clear the sticky header (40px); a group's first row also clears the group header (32px).
+- **Follow the selection only briefly after a keyboard action** (`followUntil`, 3s): a hover-selected row is already
+  under the pointer, and a refetch that reorders rows minutes later must not yank a list the user has scrolled away
+  from. A wheel/touch scroll or a real mouse move ends the window early. Rows use `scroll-mt-*` to clear the sticky
+  header (40px); a group's first row also clears the group header (32px).
 - **Tell a real pointer move from a scroll-induced one by coordinates**, not `movementX` (browsers fire a mousemove at
   unchanged coordinates when content scrolls under a still pointer).
 - **The `?` sheet** (`ShortcutsDialog`, opened by `?` or the palette's "Keyboard shortcuts") renders `SHORTCUT_GROUPS` in
   `lib/shortcuts.ts`. The bindings live in `Layout.tsx` and `useListNavigation.ts`, not there: when you add or change a
   shortcut, update the list too. ⌘K is disabled while the create dialog or the sheet is open.
 - Not on the week board: cards are draggable and carry their own sensors.
+- Render keys with the shadcn `Kbd` / `KbdGroup`, not a hand-styled `<kbd>`.
 
-Testing note: in the in-app browser, press Enter with the key name `Enter` (not `Return`). And editing a hook's shape
+React synthetic events bubble through portals: a popover inside a `<form>` sends its key presses to the form's
+`onKeyDown`. Handlers there must check `e.currentTarget.contains(e.target)` (see `CreateIssueDialog`'s Cmd+Enter).
+
+Testing note: in the in-app browser, press Enter with the key name `Enter` (not `Return`). A backgrounded pane freezes
+CSS transitions and animations (`document.hidden`): closed popovers stay mounted and computed colors lag a step. And editing a hook's shape
 (adding a `useRef`) while the page is open crashes Fast Refresh with "Rendered more hooks" — reload before judging.
 
 ### Week board (`apps/web/src/routes/WeekBoardPage.tsx`)

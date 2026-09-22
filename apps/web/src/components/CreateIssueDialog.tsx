@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useTRPC } from '../lib/trpc';
+import { MilestoneIcon } from './Icons';
 import { InlineInput, InlineTextarea } from './InlineField';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField } from './Picker';
@@ -13,6 +14,7 @@ export function CreateIssueDialog({
   defaultTeamKey,
   defaultDueDate,
   defaultProjectId,
+  defaultMilestoneId,
   onClose,
 }: {
   defaultTeamKey?: string;
@@ -20,6 +22,8 @@ export function CreateIssueDialog({
   defaultDueDate?: string;
   /** e.g. when opened from a project's own page. */
   defaultProjectId?: string;
+  /** Must be a milestone of `defaultProjectId`, e.g. from a milestone group on the project page. */
+  defaultMilestoneId?: string;
   onClose: () => void;
 }) {
   const trpc = useTRPC();
@@ -33,12 +37,19 @@ export function CreateIssueDialog({
   const [priority, setPriority] = useState(0);
   const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
   const [projectId, setProjectId] = useState(defaultProjectId ?? '');
+  const [milestoneId, setMilestoneId] = useState(defaultMilestoneId ?? '');
   const [labels, setLabels] = useState('');
+  const { data: milestones } = useQuery(
+    trpc.milestone.list.queryOptions({ projectId }, { enabled: !!projectId }),
+  );
 
   const create = useMutation(
     trpc.issue.create.mutationOptions({
       onSuccess: async () => {
-        await queryClient.invalidateQueries(trpc.issue.pathFilter());
+        await Promise.all([
+          queryClient.invalidateQueries(trpc.issue.pathFilter()),
+          queryClient.invalidateQueries(trpc.milestone.pathFilter()),
+        ]);
         onClose();
       },
     }),
@@ -67,6 +78,7 @@ export function CreateIssueDialog({
       priority,
       dueDate: dueDate || undefined,
       projectId: projectId || undefined,
+      milestoneId: milestoneId || undefined,
       labels: labels
         .split(',')
         .map((l) => l.trim())
@@ -126,9 +138,30 @@ export function CreateIssueDialog({
                   icon: <Box size={14} />,
                 })),
               ]}
-              onChange={setProjectId}
+              onChange={(id) => {
+                setProjectId(id);
+                // A milestone only exists within its project.
+                setMilestoneId('');
+              }}
               placeholder="Set project…"
             />
+            {projectId && (
+              <PickerField
+                value={milestoneId}
+                options={[
+                  { value: '', label: 'No milestone', icon: <MilestoneIcon /> },
+                  ...(milestones ?? []).map((m) => ({
+                    value: m.id,
+                    label: m.name,
+                    icon: <MilestoneIcon progress={m.progress} />,
+                  })),
+                ]}
+                // While the list loads, a preset milestone has no option to show yet.
+                fallback={{ value: milestoneId, label: 'Milestone…', icon: <MilestoneIcon /> }}
+                onChange={setMilestoneId}
+                placeholder="Set milestone…"
+              />
+            )}
             {teams && teams.length > 1 && (
               <PickerField
                 // No explicit choice means the server's default: the first team.

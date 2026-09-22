@@ -66,7 +66,8 @@ tRPC routers (the web UI), the MCP server (`src/mcp.ts`), and connectors (via `c
 ### Data model (`src/db/schema.ts`)
 
 Mirrors Linear: team → workflow states (typed: backlog/unstarted/started/completed/canceled) → issues, plus
-projects, cycles, labels, relations, comments. Issue identifiers (`TSK-12`) are `team.key` + a per-team counter
+projects (with milestones), cycles, labels, relations, comments. An issue's milestone must be in the issue's project —
+enforced in `services/issues.ts` (picking a milestone sets the project; changing the project clears the milestone). Issue identifiers (`TSK-12`) are `team.key` + a per-team counter
 incremented inside the create transaction. `priority` follows Linear: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
 `issues.description` is Markdown (it is what will sync with Obsidian).
 Anywhere an issue is referenced (`ref`) it may be a uuid **or** an identifier — `resolveIssueId()` handles both.

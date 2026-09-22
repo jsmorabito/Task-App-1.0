@@ -10,3 +10,4 @@ export type IssueListItem = RouterOutputs['issue']['list'][number];
 export type IssueDetail = RouterOutputs['issue']['get'];
 export type ProjectListItem = RouterOutputs['project']['list'][number];
 export type ProjectDetail = RouterOutputs['project']['get'];
+export type MilestoneListItem = RouterOutputs['milestone']['list'][number];

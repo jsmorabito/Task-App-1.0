@@ -165,3 +165,29 @@ export function PriorityIcon({ priority }: { priority: number }) {
     </svg>
   );
 }
+
+/**
+ * A project milestone: Linear's diamond. Outline when nothing is done, half-filled once work is
+ * completed, filled when every (non-canceled) issue is done. Without `progress`, just the outline.
+ */
+export function MilestoneIcon({ progress }: { progress?: { total: number; completed: number } }) {
+  const done = !!progress && progress.total > 0 && progress.completed === progress.total;
+  const partial = !!progress && progress.completed > 0 && !done;
+  // Literal class names: Tailwind only generates classes it can find verbatim in the source.
+  const outline = done
+    ? 'fill-completed stroke-completed'
+    : partial
+      ? 'stroke-started'
+      : 'stroke-muted-foreground';
+  return (
+    <svg width={14} height={14} viewBox="0 0 14 14" fill="none" aria-hidden>
+      <path
+        d="M7 1.5 12.5 7 7 12.5 1.5 7z"
+        className={outline}
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      {partial && <path d="M7 4.5 9.5 7 7 9.5z" className="fill-started" />}
+    </svg>
+  );
+}

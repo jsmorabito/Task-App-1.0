@@ -3,7 +3,7 @@ import { Box } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PRIORITIES, PROJECT_STATUSES, type ProjectStatus, type StateType } from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
-import { PriorityIcon, ProjectStatusIcon, StatusIcon } from './Icons';
+import { MilestoneIcon, PriorityIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { PickerField, type PickerOption } from './Picker';
 
 /** `field`: a full-width button with the label, for forms. `icon`: just the icon, for list rows. */
@@ -184,6 +184,83 @@ export function ProjectPicker({
       fallback={current}
       onChange={onChange}
       placeholder="Set project…"
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpenCount((n) => n + 1);
+        onOpenChangeProp?.(next);
+      }}
+      shortcut={shortcut}
+    />
+  );
+}
+
+/**
+ * The milestone of an issue within its project, or none (`''`). Only meaningful when the issue has
+ * a project; the milestones are fetched per project on open, like `StatusPicker` does per team.
+ */
+export function MilestonePicker({
+  projectId,
+  milestoneId,
+  milestone,
+  onChange,
+  variant = 'field',
+  open,
+  onOpenChange: onOpenChangeProp,
+  shortcut,
+}: {
+  projectId: string;
+  milestoneId: string;
+  milestone: { id: string; name: string } | null;
+  onChange: (milestoneId: string) => void;
+  variant?: Variant;
+} & OpenProps) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const milestonesQuery = () =>
+    trpc.milestone.list.queryOptions({ projectId }, { staleTime: 60_000 });
+
+  const [milestones, setMilestones] = useState(() =>
+    queryClient.getQueryData(milestonesQuery().queryKey),
+  );
+  // Every open refetches if stale or invalidated, so a milestone added on the project page shows up.
+  const [openCount, setOpenCount] = useState(0);
+
+  useEffect(() => {
+    if (!openCount && !open) return;
+    let stale = false;
+    queryClient.fetchQuery(milestonesQuery()).then(
+      (data) => !stale && setMilestones(data),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+    // `milestonesQuery` is rebuilt every render; `projectId` is all it depends on.
+  }, [openCount, open, projectId, queryClient]);
+
+  const current: PickerOption<string> = {
+    value: milestoneId,
+    label: milestone?.name ?? 'No milestone',
+    icon: <MilestoneIcon />,
+  };
+  const options: PickerOption<string>[] = [
+    { value: '', label: 'No milestone', icon: <MilestoneIcon /> },
+    ...(milestones ?? []).map((m) => ({
+      value: m.id,
+      label: m.name,
+      icon: <MilestoneIcon progress={m.progress} />,
+    })),
+  ];
+
+  return (
+    <PickerField
+      variant={variant}
+      label="Milestone"
+      value={milestoneId}
+      options={options}
+      fallback={current}
+      onChange={onChange}
+      placeholder="Set milestone…"
       open={open}
       onOpenChange={(next) => {
         if (next) setOpenCount((n) => n + 1);

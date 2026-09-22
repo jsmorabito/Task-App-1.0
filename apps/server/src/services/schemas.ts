@@ -10,6 +10,7 @@ const labelNames = z.array(z.string().trim().min(1));
 export const projectStatusValue = z.enum(['planned', 'started', 'paused', 'completed', 'canceled']);
 /** A project has no identifier scheme (unlike issues) — always a uuid. */
 export const projectRef = z.uuid();
+export const milestoneRef = z.uuid();
 
 export const createIssueInput = z.object({
   // Team: by id or key. Defaults to the first team.
@@ -22,6 +23,8 @@ export const createIssueInput = z.object({
   state: z.string().optional(),
   priority: priority.optional(),
   projectId: z.uuid().optional(),
+  // Must be a milestone of `projectId`; given alone, it also puts the issue in its project.
+  milestoneId: z.uuid().optional(),
   parentRef: issueRef.optional(),
   dueDate: dateString.optional(),
   estimate: z.number().int().optional(),
@@ -37,6 +40,9 @@ export const updateIssueInput = z.object({
   state: z.string().optional(),
   priority: priority.optional(),
   projectId: z.uuid().nullable().optional(),
+  // Given alone, also moves the issue into the milestone's project. Changing the project without
+  // this clears a milestone that no longer fits.
+  milestoneId: z.uuid().nullable().optional(),
   dueDate: dateString.nullable().optional(),
   estimate: z.number().int().nullable().optional(),
   // Replaces the issue's labels.
@@ -58,6 +64,7 @@ export const listIssuesInput = z.object({
   status: z.string().optional(),
   stateType: z.enum(['backlog', 'unstarted', 'started', 'completed', 'canceled']).optional(),
   projectId: z.uuid().optional(),
+  milestoneId: z.uuid().optional(),
   // Substring match on title.
   query: z.string().optional(),
   limit: z.number().int().min(1).max(500).optional(),
@@ -85,3 +92,20 @@ export const listProjectsInput = z.object({
   status: projectStatusValue.optional(),
 });
 export type ListProjectsInput = z.infer<typeof listProjectsInput>;
+
+export const createMilestoneInput = z.object({
+  projectId: projectRef,
+  name: z.string().trim().min(1),
+  description: z.string().optional(),
+  targetDate: dateString.optional(),
+});
+export type CreateMilestoneInput = z.infer<typeof createMilestoneInput>;
+
+// `null` clears a nullable field; leaving a field out leaves it unchanged. A milestone can't change
+// project (its issues would all break the milestone-in-project rule).
+export const updateMilestoneInput = z.object({
+  name: z.string().trim().min(1).optional(),
+  description: z.string().nullable().optional(),
+  targetDate: dateString.nullable().optional(),
+});
+export type UpdateMilestoneInput = z.infer<typeof updateMilestoneInput>;

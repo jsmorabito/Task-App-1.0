@@ -3,15 +3,19 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
+import { createMilestone, listMilestones, updateMilestone } from './services/milestones';
 import { createProject, getProject, listProjects, updateProject } from './services/projects';
 import {
   createIssueInput,
+  createMilestoneInput,
   createProjectInput,
   issueRef,
   listIssuesInput,
   listProjectsInput,
+  milestoneRef,
   projectRef,
   updateIssueInput,
+  updateMilestoneInput,
   updateProjectInput,
 } from './services/schemas';
 import { listTeams } from './services/teams';
@@ -29,6 +33,7 @@ const summarize = (i: Awaited<ReturnType<typeof listIssues>>[number]) => ({
   dueDate: i.dueDate,
   labels: i.labels.map((l) => l.name),
   project: i.project?.name ?? null,
+  milestone: i.milestone?.name ?? null,
 });
 
 export function createMcpServer() {
@@ -44,7 +49,7 @@ export function createMcpServer() {
     'list_issues',
     {
       description:
-        'List issues, newest first. Filter by team key, status name, status type, project, or title text.',
+        'List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text.',
       inputSchema: listIssuesInput.shape,
     },
     async (args) => json((await listIssues(args)).map(summarize)),
@@ -73,7 +78,7 @@ export function createMcpServer() {
     'update_issue',
     {
       description:
-        'Update an issue. Omitted fields are unchanged; null clears description/project/dueDate/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done").',
+        'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone.',
       inputSchema: { ref: issueRef, ...updateIssueInput.shape },
     },
     async ({ ref, ...patch }) => json(await updateIssue(ref, patch)),
@@ -125,6 +130,36 @@ export function createMcpServer() {
       inputSchema: { id: projectRef, ...updateProjectInput.shape },
     },
     async ({ id, ...patch }) => json(await updateProject(id, patch)),
+  );
+
+  server.registerTool(
+    'list_milestones',
+    {
+      description:
+        "List a project's milestones, soonest target date first, each with progress (completed / total non-canceled issues).",
+      inputSchema: { projectId: projectRef },
+    },
+    async ({ projectId }) => json(await listMilestones(projectId)),
+  );
+
+  server.registerTool(
+    'create_milestone',
+    {
+      description:
+        'Create a milestone in a project. Target date is YYYY-MM-DD. Assign issues to it with update_issue({ milestoneId }).',
+      inputSchema: createMilestoneInput.shape,
+    },
+    async (args) => json(await createMilestone(args)),
+  );
+
+  server.registerTool(
+    'update_milestone',
+    {
+      description:
+        'Update a milestone. Omitted fields are unchanged; null clears description/targetDate.',
+      inputSchema: { id: milestoneRef, ...updateMilestoneInput.shape },
+    },
+    async ({ id, ...patch }) => json(await updateMilestone(id, patch)),
   );
 
   return server;

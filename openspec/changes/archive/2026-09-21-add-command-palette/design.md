@@ -41,9 +41,9 @@ What the web app looks like today (`apps/web/src`):
 Radix Dialog (`@radix-ui/react-dialog`, added as a direct dependency; `cmdk` already pulls it in), which gives
 a focus trap, Escape handling, scroll locking and `role="dialog"` semantics. The alternatives:
 
-- *Hand-built overlay like `CreateIssueDialog`*: no new dependency, but it means reimplementing list
+- _Hand-built overlay like `CreateIssueDialog`_: no new dependency, but it means reimplementing list
   navigation and focus handling. Rejected: the palette is precisely where those details matter.
-- *`cmdk`'s `Command.Dialog` wrapper*: it is the same Radix Dialog underneath but exposes none of its props.
+- _`cmdk`'s `Command.Dialog` wrapper_: it is the same Radix Dialog underneath but exposes none of its props.
   Two focus problems found in testing need `onOpenAutoFocus` / `onCloseAutoFocus` on the content, so the
   wrapper was replaced by `Dialog.Root` + `Dialog.Content` around `Command`:
   1. Radix returns focus on close to a `Dialog.Trigger`. The palette has none (it opens from a hotkey), so
@@ -92,11 +92,11 @@ palette owns the `search` state for this and resets it on close.
 
 Alternatives:
 
-- *Server-side search per keystroke via the existing `query` filter*: exact for large backlogs, but it only
+- _Server-side search per keystroke via the existing `query` filter_: exact for large backlogs, but it only
   matches titles (not identifiers), needs debouncing and a loading state on every keystroke, and adds request
   traffic for no benefit at this scale. Rejected for now; it is the escape hatch if 500 ever stops being
   enough.
-- *A new `issue.search` procedure*: violates "no server changes" and is not justified yet.
+- _A new `issue.search` procedure_: violates "no server changes" and is not justified yet.
 
 **Identifier escape hatch:** if the trimmed query looks like an identifier (`/^[a-z][a-z0-9]*-\d+$/i`) and no
 loaded issue has that identifier, the palette adds a "Go to <ID>" item that navigates to

@@ -85,6 +85,9 @@ export const projectMilestones = pgTable(
     name: text('name').notNull(),
     description: text('description'),
     targetDate: date('target_date'),
+    // Manual order within the project; `reorderMilestones()` numbers the whole list 1..n and
+    // `createMilestone()` appends. Ties (concurrent creates) break on createdAt.
+    sortOrder: real('sort_order').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

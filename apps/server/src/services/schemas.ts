@@ -109,3 +109,11 @@ export const updateMilestoneInput = z.object({
   targetDate: dateString.nullable().optional(),
 });
 export type UpdateMilestoneInput = z.infer<typeof updateMilestoneInput>;
+
+// "These are the project's milestones, in this order" — the full list, so a stale client fails
+// instead of producing an order nobody chose.
+export const reorderMilestonesInput = z.object({
+  projectId: projectRef,
+  ids: z.array(milestoneRef).min(1).max(500),
+});
+export type ReorderMilestonesInput = z.infer<typeof reorderMilestonesInput>;

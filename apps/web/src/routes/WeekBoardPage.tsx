@@ -336,7 +336,7 @@ function DayColumn({
         </span>
         {column.subtitle && <span className="text-muted-foreground">{column.subtitle}</span>}
         {column.isToday && (
-          <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-medium text-white">
+          <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-medium text-primary-foreground">
             Today
           </span>
         )}

@@ -169,9 +169,11 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           <PickerField
             value={issue.projectId ?? ''}
             options={projectOptions}
+            // The issue carries its own project, so this is right while the list loads, if it
+            // fails to load, and if the project is missing from it.
             fallback={{
-              value: issue.projectId ?? '',
-              label: issue.projectId ? 'Loading…' : 'No project',
+              value: issue.project?.id ?? '',
+              label: issue.project?.name ?? 'No project',
               icon: <Box />,
             }}
             onChange={(projectId) => patch({ projectId: projectId || null })}

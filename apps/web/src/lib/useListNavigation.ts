@@ -12,6 +12,9 @@ export type RowPicker = 'status' | 'priority';
 const memory = new Map<string, { selectedId: string | null; scrollTop: number }>();
 const MEMORY_LIMIT = 50;
 
+/** How long after a keyboard action the list keeps the selected row in view (see `followUntil`). */
+const FOLLOW_MS = 3000;
+
 function remember(key: string, value: { selectedId: string | null; scrollTop: number }) {
   memory.delete(key); // re-insert so the oldest entry is the least recently used
   memory.set(key, value);
@@ -41,6 +44,11 @@ const scrollContainer = () => document.querySelector<HTMLElement>('[data-scroll-
  *
  * `ids` is the rows in the order they are displayed. Rows spread `rowProps(id)`; pickers spread
  * `pickerProps(id, kind)`. The bindings are listed in `lib/shortcuts.ts` for the `?` sheet.
+ *
+ * The component using this must be remounted for each history entry (`<List key={location.key}>`):
+ * the saved state is read once on mount, and two routes that render the same list component would
+ * otherwise share one instance, carrying the selection across a fresh navigation and ignoring the
+ * state saved for the entry being returned to.
  */
 export function useListNavigation({
   ids,
@@ -54,9 +62,13 @@ export function useListNavigation({
 
   const [selectedId, setSelectedId] = useState<string | null>(remembered?.selectedId ?? null);
   const [picker, setPicker] = useState<{ id: string; kind: RowPicker } | null>(null);
-  // Scroll to the selection only when the keyboard moved it: a row selected by hovering is
-  // already under the pointer, and scrolling it would make the list jump.
-  const keyboardDriven = useRef(false);
+  // Keep the selected row in view only for a moment after a keyboard action (a move, or a picker
+  // that may reorder the row). A row selected by hovering is already under the pointer, and a
+  // later refetch that reorders rows must not yank the list while the user scrolls by wheel.
+  const followUntil = useRef(0);
+  const follow = () => {
+    followUntil.current = Date.now() + FOLLOW_MS;
+  };
   const scrollTop = useRef(remembered?.scrollTop ?? 0);
   const scrollPending = useRef(remembered !== undefined);
 
@@ -80,9 +92,25 @@ export function useListNavigation({
       // Once the rows are gone (navigating away) the offset is clamped, not scrolled by the user.
       if (el.querySelector('[data-row-id]')) scrollTop.current = el.scrollTop;
     };
+    // The user is scrolling themselves: stop pulling the selection back into view.
+    const stopFollowing = () => {
+      followUntil.current = 0;
+    };
     el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
+    el.addEventListener('wheel', stopFollowing, { passive: true });
+    el.addEventListener('touchmove', stopFollowing, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('wheel', stopFollowing);
+      el.removeEventListener('touchmove', stopFollowing);
+    };
   }, []);
+
+  // A fresh visit starts at the top: the scroll container outlives the page, so it would otherwise
+  // keep the previous list's offset.
+  useLayoutEffect(() => {
+    if (!remembered) scrollContainer()?.scrollTo({ top: 0 });
+  }, [remembered]);
 
   // Restore the offset once there are rows to scroll to (before paint, so there is no flash).
   useLayoutEffect(() => {
@@ -100,7 +128,7 @@ export function useListNavigation({
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const move = (to: number) => {
         e.preventDefault();
-        keyboardDriven.current = true;
+        follow();
         // A picker leaves focus on its row's button (Radix returns it there when it closes). Once
         // the selection moves on, that focus is stale: it would show a ring on the wrong row.
         const active = document.activeElement as HTMLElement | null;
@@ -133,7 +161,7 @@ export function useListNavigation({
         case 'p':
           if (selected === null || e.repeat) break;
           e.preventDefault();
-          keyboardDriven.current = true;
+          follow();
           setPicker({ id: selected, kind: key === 's' ? 'status' : 'priority' });
           break;
         case 'Escape':
@@ -148,7 +176,7 @@ export function useListNavigation({
   // Keep the selection in view: after a key press moves it, and when a change (a new status)
   // moves the row itself. `scroll-mt-*` on the row leaves room for the sticky header.
   useEffect(() => {
-    if (selected === null || !keyboardDriven.current) return;
+    if (selected === null || Date.now() > followUntil.current) return;
     document
       .querySelector(`[data-row-id="${CSS.escape(selected)}"]`)
       ?.scrollIntoView({ block: 'nearest' });
@@ -161,7 +189,7 @@ export function useListNavigation({
       'data-selected': id === selected,
       onMouseMove: (e: MouseEvent) => {
         if (e.clientX === pointer.x && e.clientY === pointer.y) return;
-        keyboardDriven.current = false;
+        followUntil.current = 0;
         if (id !== selected) setSelectedId(id);
       },
     }),

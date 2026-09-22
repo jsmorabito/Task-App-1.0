@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Command,
@@ -90,7 +90,34 @@ export function Picker<V extends string | number>({
   );
 }
 
-/** A `Picker` whose trigger is a full-width button showing the current option, for forms. */
+// Rest props are forwarded because `Picker` clones its trigger via `PopoverTrigger asChild`: the
+// open/close handlers and aria attributes arrive here and must reach the button.
+function IconTrigger({
+  label,
+  shortcut,
+  children,
+  ...props
+}: { label: string; shortcut?: string; children: ReactNode } & ComponentProps<typeof Button>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
+      {...props}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/**
+ * A `Picker` with its trigger built in, showing the current option.
+ * - `field` (default): a full-width button with icon and label, for forms.
+ * - `icon`: just the icon, for dense rows. `label` names it for assistive tech and the tooltip
+ *   ("Status: Todo"); `shortcut` is appended to the tooltip.
+ */
 export function PickerField<V extends string | number>({
   value,
   options,
@@ -100,16 +127,22 @@ export function PickerField<V extends string | number>({
   open,
   onOpenChange,
   disabled,
+  variant = 'field',
+  label,
+  shortcut,
 }: {
   value: V;
   options: PickerOption<V>[];
-  /** Shown while `options` is empty or doesn't contain `value` yet (e.g. still loading). */
+  /** Shown while `options` is empty or doesn't contain `value` (loading, or gone). */
   fallback?: PickerOption<V>;
   onChange: (value: V) => void;
   placeholder?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
+  variant?: 'field' | 'icon';
+  label?: string;
+  shortcut?: string;
 }) {
   const selected = options.find((o) => o.value === value) ?? fallback;
   return (
@@ -121,15 +154,25 @@ export function PickerField<V extends string | number>({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <Button
-        type="button"
-        variant="outline"
-        disabled={disabled}
-        className="w-full justify-start font-normal"
-      >
-        {selected?.icon}
-        <span className="truncate">{selected?.label}</span>
-      </Button>
+      {variant === 'icon' ? (
+        <IconTrigger
+          label={label ? `${label}: ${selected?.label ?? ''}` : (selected?.label ?? '')}
+          shortcut={shortcut}
+          disabled={disabled}
+        >
+          {selected?.icon}
+        </IconTrigger>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className="w-full justify-start font-normal"
+        >
+          {selected?.icon}
+          <span className="truncate">{selected?.label}</span>
+        </Button>
+      )}
     </Picker>
   );
 }

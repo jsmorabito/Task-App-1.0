@@ -3,6 +3,7 @@ import { Plus, Search, Settings } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { NavLink, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
@@ -60,7 +61,10 @@ export function Layout() {
           <span className="flex items-center gap-2">
             <Search size={13} /> Search
           </span>
-          <kbd className="font-mono text-xs">{modKeyLabel()}K</kbd>
+          <KbdGroup>
+            <Kbd>{modKeyLabel()}</Kbd>
+            <Kbd>K</Kbd>
+          </KbdGroup>
         </button>
 
         <nav className="flex flex-col gap-0.5">
@@ -88,7 +92,7 @@ export function Layout() {
             </span>
           </NavLink>
           <div className="px-2 text-xs text-muted-foreground">
-            Press <kbd className="rounded border border-border px-1 font-mono">?</kbd> for shortcuts
+            Press <Kbd>?</Kbd> for shortcuts
           </div>
         </div>
       </aside>

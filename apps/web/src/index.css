@@ -37,6 +37,7 @@
 
   --panel: #f7f8fa;
   --raised: #eceef2;
+  --scrim: #00000080;
   --started: #c98a00;
   --completed: #2e9e5b;
   --urgent: #e8813a;
@@ -65,6 +66,7 @@
 
   --panel: #14161a;
   --raised: #1b1e24;
+  --scrim: #00000099;
   --started: #f5c542;
   --completed: #5bd17a;
   --urgent: #f2994a;
@@ -93,6 +95,7 @@
 
   --color-panel: var(--panel);
   --color-raised: var(--raised);
+  --color-scrim: var(--scrim);
   --color-started: var(--started);
   --color-completed: var(--completed);
   --color-urgent: var(--urgent);

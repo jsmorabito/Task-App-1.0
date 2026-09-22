@@ -79,7 +79,12 @@ export function CreateIssueDialog({
         <DialogTitle className="sr-only">Create issue</DialogTitle>
         <form
           onSubmit={submit}
-          onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit()}
+          onKeyDown={(e) => {
+            // The pickers' popovers are portaled out of the form in the DOM but not in React, so
+            // their key presses bubble here; only submit for keys pressed inside the form itself.
+            if (!e.currentTarget.contains(e.target as Node)) return;
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
+          }}
         >
           <input
             autoFocus

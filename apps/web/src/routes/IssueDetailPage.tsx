@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
+import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { PriorityPicker, ProjectPicker, StatusPicker } from '../components/IssuePickers';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
 
@@ -71,16 +73,16 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           <span className="font-mono">{issue.identifier}</span>
         </div>
 
-        <input
+        <InlineInput
           defaultValue={issue.title}
           onBlur={(e) => {
             const title = e.target.value.trim();
             if (title && title !== issue.title) patch({ title });
           }}
-          className="w-full bg-transparent text-xl font-semibold tracking-tight outline-none"
+          className="text-xl font-semibold tracking-tight"
         />
 
-        <textarea
+        <InlineTextarea
           defaultValue={issue.description ?? ''}
           onBlur={(e) =>
             e.target.value !== (issue.description ?? '') &&
@@ -88,7 +90,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           }
           placeholder="Add a description (Markdown)…"
           rows={10}
-          className="mt-3 w-full resize-y rounded-md bg-transparent text-sm leading-relaxed outline-none placeholder:text-muted-foreground focus:bg-panel"
+          className="mt-3 rounded-md text-sm leading-relaxed focus:bg-panel"
         />
 
         {issue.children.length > 0 && (
@@ -170,10 +172,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         <Field label="Labels">
           <div className="mb-2 flex flex-wrap gap-1.5">
             {issue.labels.map((l) => (
-              <span
-                key={l.id}
-                className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs"
-              >
+              <Badge key={l.id} variant="outline">
                 {l.name}
                 <button
                   onClick={() => patch({ labels: labelNames.filter((n) => n !== l.name) })}
@@ -182,7 +181,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                 >
                   <X size={11} />
                 </button>
-              </span>
+              </Badge>
             ))}
           </div>
           <Input
@@ -201,9 +200,9 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           <Field label="Linked from">
             {issue.links.map((l) => (
               <div key={l.id} className="flex items-center gap-1.5 text-xs">
-                <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-muted-foreground">
+                <Badge variant="outline" className="rounded-sm border-none bg-raised font-mono">
                   {l.source.split(':')[0]}
-                </span>
+                </Badge>
                 {l.url && (
                   <a
                     href={l.url}

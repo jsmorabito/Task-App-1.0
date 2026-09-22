@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import superjson from 'superjson';
 import { App } from './App';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
 import { SESSION_KEY } from './lib/auth';
 import { initTheme } from './lib/theme';
@@ -51,7 +52,9 @@ function Root() {
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
         <BrowserRouter>
-          <App />
+          <TooltipProvider>
+            <App />
+          </TooltipProvider>
         </BrowserRouter>
       </TRPCProvider>
     </QueryClientProvider>

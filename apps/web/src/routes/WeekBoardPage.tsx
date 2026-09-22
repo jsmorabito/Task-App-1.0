@@ -17,7 +17,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
 import { ViewSwitch } from '../components/ViewSwitch';
@@ -215,14 +217,19 @@ export function WeekBoardPage() {
           <span className="text-xs text-muted-foreground">
             {formatMonthDay(start)} – {formatMonthDay(end)}
           </span>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            onClick={() => setWeekOffset((w) => w - 1)}
-            aria-label="Previous week"
-          >
-            <ChevronLeft />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={() => setWeekOffset((w) => w - 1)}
+                aria-label="Previous week"
+              >
+                <ChevronLeft />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Previous week</TooltipContent>
+          </Tooltip>
           <Button
             variant="outline"
             size="sm"
@@ -231,14 +238,19 @@ export function WeekBoardPage() {
           >
             Today
           </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            onClick={() => setWeekOffset((w) => w + 1)}
-            aria-label="Next week"
-          >
-            <ChevronRight />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={() => setWeekOffset((w) => w + 1)}
+                aria-label="Next week"
+              >
+                <ChevronRight />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Next week</TooltipContent>
+          </Tooltip>
         </div>
       </header>
 
@@ -335,21 +347,26 @@ function DayColumn({
           {column.title}
         </span>
         {column.subtitle && <span className="text-muted-foreground">{column.subtitle}</span>}
-        {column.isToday && (
-          <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-medium text-primary-foreground">
-            Today
-          </span>
-        )}
+        {column.isToday && <Badge className="h-4 px-1.5 py-0 text-[10px]">Today</Badge>}
         <span className="ml-auto text-muted-foreground">{column.issues.length}</span>
         {column.droppable && (
-          <button
-            onClick={onAdd}
-            className="rounded p-0.5 text-muted-foreground hover:bg-raised hover:text-foreground"
-            title={column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'}
-            aria-label={column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'}
-          >
-            <Plus size={14} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={onAdd}
+                aria-label={
+                  column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'
+                }
+              >
+                <Plus />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'}
+            </TooltipContent>
+          </Tooltip>
         )}
       </div>
 

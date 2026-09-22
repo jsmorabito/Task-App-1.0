@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useTRPC } from '../lib/trpc';
+import { InlineInput, InlineTextarea } from './InlineField';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField } from './Picker';
 
@@ -92,19 +93,19 @@ export function CreateIssueDialog({
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
           }}
         >
-          <input
+          <InlineInput
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Issue title — or describe it loosely and click ✨"
-            className="w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
+            className="text-base"
           />
-          <textarea
+          <InlineTextarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Description (Markdown)"
             rows={4}
-            className="mt-2 w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            className="mt-2 resize-none text-sm"
           />
 
           <div className="mt-3 grid grid-cols-2 gap-2">

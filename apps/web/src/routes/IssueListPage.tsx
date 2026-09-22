@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { StatusIcon } from '../components/Icons';
@@ -137,12 +138,9 @@ function IssueList() {
                 <Link to={to} className="flex h-full min-w-0 flex-1 items-center gap-3 pl-1.5">
                   <span className="min-w-0 flex-1 truncate">{issue.title}</span>
                   {issue.labels.map((label) => (
-                    <span
-                      key={label.id}
-                      className="flex h-5 items-center rounded-full border border-border px-2 text-xs text-muted-foreground"
-                    >
+                    <Badge key={label.id} variant="outline" className="text-muted-foreground">
                       {label.name}
-                    </span>
+                    </Badge>
                   ))}
                   {issue.dueDate && (
                     <span

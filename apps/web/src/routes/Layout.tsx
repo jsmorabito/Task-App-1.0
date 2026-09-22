@@ -56,18 +56,19 @@ export function Layout() {
           </Button>
         </div>
 
-        <button
+        <Button
+          variant="outline"
           onClick={() => setPaletteOpen(true)}
-          className="flex h-7 items-center justify-between rounded-md border border-border px-2 text-sm text-muted-foreground hover:border-muted-foreground hover:text-foreground"
+          className="justify-between text-muted-foreground hover:text-foreground"
         >
           <span className="flex items-center gap-2">
-            <Search size={13} /> Search
+            <Search /> Search
           </span>
           <KbdGroup>
             <Kbd>{modKeyLabel()}</Kbd>
             <Kbd>K</Kbd>
           </KbdGroup>
-        </button>
+        </Button>
 
         <nav className="flex flex-col gap-0.5">
           <NavLink to="/" end className={navCls}>

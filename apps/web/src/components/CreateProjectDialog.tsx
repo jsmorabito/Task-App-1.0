@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import type { ProjectStatus } from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
+import { InlineInput, InlineTextarea } from './InlineField';
 import { ProjectStatusPicker } from './IssuePickers';
 
 export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
@@ -51,19 +52,19 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
           }}
         >
-          <input
+          <InlineInput
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Project name"
-            className="w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
+            className="text-base"
           />
-          <textarea
+          <InlineTextarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Description (Markdown)"
             rows={4}
-            className="mt-2 w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            className="mt-2 resize-none text-sm"
           />
 
           <div className="mt-3 grid grid-cols-2 gap-2">

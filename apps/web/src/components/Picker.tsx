@@ -9,6 +9,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export type PickerOption<V extends string | number> = {
   value: V;
@@ -91,7 +92,11 @@ export function Picker<V extends string | number>({
 }
 
 // Rest props are forwarded because `Picker` clones its trigger via `PopoverTrigger asChild`: the
-// open/close handlers and aria attributes arrive here and must reach the button.
+// open/close handlers and aria attributes arrive here and must reach the button. They land as
+// ordinary props on `Button` (this component doesn't itself use `asChild`), so `TooltipTrigger`'s
+// own `asChild` clone — one layer further in — composes cleanly with them: Radix merges the two
+// sets of injected handlers (hover/focus for the tooltip, click/aria-expanded for the popover)
+// rather than one clobbering the other.
 function IconTrigger({
   label,
   shortcut,
@@ -99,16 +104,14 @@ function IconTrigger({
   ...props
 }: { label: string; shortcut?: string; children: ReactNode } & ComponentProps<typeof Button>) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={shortcut ? `${label} (${shortcut})` : label}
-      {...props}
-    >
-      {children}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} {...props}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{shortcut ? `${label} (${shortcut})` : label}</TooltipContent>
+    </Tooltip>
   );
 }
 

@@ -7,6 +7,7 @@ import {
   type ThemePreference,
 } from '../lib/theme';
 import { Button } from '@/components/ui/button';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
 
@@ -40,19 +41,18 @@ function AppearanceSection() {
           : `Always ${preference}, regardless of your device.`}
       </p>
 
-      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
+      <RadioGroup
+        value={preference}
+        onValueChange={setThemePreference}
+        aria-label="Theme"
+        className="grid grid-cols-3 gap-3"
+      >
         {THEMES.map(({ value, label, hint, Icon }) => (
-          // A real radio input underneath gives arrow-key navigation and screen-reader semantics for free.
+          // The indicator dot is hidden; the whole card is the clickable target and carries the
+          // checked styling instead, via the same peer trick the dot itself uses internally.
           <label key={value} className="cursor-pointer">
-            <input
-              type="radio"
-              name="theme"
-              value={value}
-              checked={preference === value}
-              onChange={() => setThemePreference(value)}
-              className="peer sr-only"
-            />
-            <div className="flex flex-col items-center gap-1.5 rounded-lg border border-border bg-panel px-3 py-4 text-center transition-colors hover:border-muted-foreground peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+            <RadioGroupItem value={value} className="peer sr-only" />
+            <div className="flex flex-col items-center gap-1.5 rounded-lg border border-border bg-panel px-3 py-4 text-center transition-colors hover:border-muted-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:ring-1 peer-data-[state=checked]:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
               <Icon
                 size={20}
                 className={preference === value ? 'text-primary' : 'text-muted-foreground'}
@@ -62,7 +62,7 @@ function AppearanceSection() {
             </div>
           </label>
         ))}
-      </div>
+      </RadioGroup>
     </section>
   );
 }

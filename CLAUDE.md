@@ -174,13 +174,33 @@ clsx + tailwind-merge replacement) — there is no `lib/utils.ts`. Radius is one
 
 **Density (Linear-like), keep new UI on this grid:** body text is 13px — `--text-sm` is redefined to 13px/20px in
 `index.css`, so `text-sm` (and every shadcn component) follows; `text-xs` stays 12px. Controls are 28px (`Button`
-default, `Input`, `NativeSelect`), 24px `sm`, 20px `xs`, with 14px icons. Page headers are `h-10 px-4`; sidebar rows
+default, `Input`), 24px `sm`, 20px `xs`, with 14px icons. Page headers are `h-10 px-4`; sidebar rows
 `h-7`; list group headers `h-8`, list rows `h-9`; palette rows 28px. Gutters are `px-4`, not `px-6`. Section labels
 are sentence case, not uppercase. Dates in lists are short (`Sep 21`, full ISO in `title`). Dividers use `--border`
 (quiet); inputs use `--input` (more visible) — don't swap them.
-Prefer these over hand-rolled classes: `Button` (`variant`, `size`), `Input`, `Textarea`, `Dialog`, `Popover`,
-`Command*`. There are no native `<select>`s: use a picker. Dialogs that must control focus (the palette hands focus to the next dialog from `onCloseAutoFocus`) use
-`Dialog`/`DialogContent` directly rather than `CommandDialog`, which doesn't pass those props through.
+
+Prefer these over hand-rolled markup — there is no longer a raw `<button>`, `<select>`, pill `<span>`, `title=`
+tooltip, or peer-checked native radio anywhere in the app:
+
+- `Button` (`variant`, `size`), `Input`, `Textarea`, `Dialog`, `Popover`, `Command*`, `Badge`, `Tabs*`, `Tooltip*`,
+  `RadioGroup*`, `Kbd`/`KbdGroup`. There are no native `<select>`s: use a picker.
+- Dialogs that must control focus (the palette hands focus to the next dialog from `onCloseAutoFocus`) use
+  `Dialog`/`DialogContent` directly rather than `CommandDialog`, which doesn't pass those props through.
+- `Tooltip` needs `TooltipProvider` once at the root (`main.tsx`); it's not per-component.
+- `ViewSwitch` drives `Tabs` from the route, not internal state: each `TabsTrigger` wraps a `NavLink` via `asChild`,
+  with `value` derived from `pathname` — `onValueChange` navigating instead would lose right-click-to-open and
+  back/forward. `Tabs`/`Badge`/`Tooltip` all rely on Tailwind v4's built-in `data-active:`/`data-checked:`/etc.
+  variants, which match _either_ a literal boolean attribute _or_ the Radix `data-state=<name>` value — no
+  `@custom-variant` needed, unlike `dark:` (which does need one, since `data-theme` isn't a `data-state`).
+- The theme switcher is `RadioGroup` + `RadioGroupItem`, each item `sr-only` under a styled `<label>` card (same
+  hide-the-control, style-the-label trick the old native radio used) — `peer-data-[state=checked]:`, not
+  `peer-checked:`, since Radix exposes state via `data-state`, not a real `checked` property.
+- `InlineInput`/`InlineTextarea` (`components/InlineField.tsx`) are `Input`/`Textarea` with the chrome stripped, for
+  the borderless title/description fields on the four create/detail pages — don't reintroduce a raw
+  `<input>`/`<textarea>` for these. **Gotcha:** the base `Textarea` auto-grows (`field-sizing-content`), which makes
+  an _empty_ field collapse to ~1 line instead of opening at its `rows` — `InlineTextarea` pins `field-sizing: fixed`
+  back via an inline `style`, not a class, because a Tailwind arbitrary-property class (`[field-sizing:fixed]`) loses
+  the cascade to the base component's named utility class regardless of source order.
 
 **Pickers** (`components/Picker.tsx`, `components/IssuePickers.tsx`): Linear-style searchable popovers (Popover +
 Command). `Picker` takes a trigger as `children`; `PickerField` is `Picker` plus a built-in trigger showing the current
@@ -192,7 +212,11 @@ fuzzy default. Give a picker a `fallback` for a value that may not be in `option
 project field uses the issue's own `project`, so it is right even if the project list never loads. The trigger passed to `Picker` must forward its
 props and ref to a DOM node (`Button` does): `PopoverTrigger asChild` injects the click handler and aria attributes,
 and a wrapper component that drops them yields a button that silently does nothing (`IconTrigger` spreads its rest
-props for this reason). List rows are a `div` with two `<Link>`s and the pickers between them, because a picker is a
+props for this reason). `IconTrigger` also wraps its `Button` in a `Tooltip` (for the icon-only variant's hover
+hint) — that's a _second_ `asChild` layer, one further in (`TooltipTrigger asChild` around the same `Button`), and it
+composes cleanly with the first: Radix merges the two sets of injected handlers rather than one clobbering the
+other, so both the popover's click/aria-expanded and the tooltip's hover/focus behavior keep working. List rows are a
+`div` with two `<Link>`s and the pickers between them, because a picker is a
 button and can't nest inside a link. Radix Popover content has `role="dialog"`, so don't select the create dialog by
 that role. Not yet pickers: week-board cards (draggable; would need the drag sensors to yield to the trigger).
 

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
+import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
 import { useTRPC, type IssueListItem, type ProjectDetail } from '../lib/trpc';
 import { formatMonthDay } from '../lib/dates';
@@ -78,16 +79,16 @@ function ProjectView({
           </Link>
         </div>
 
-        <input
+        <InlineInput
           defaultValue={project.name}
           onBlur={(e) => {
             const name = e.target.value.trim();
             if (name && name !== project.name) patch({ name });
           }}
-          className="w-full bg-transparent text-xl font-semibold tracking-tight outline-none"
+          className="text-xl font-semibold tracking-tight"
         />
 
-        <textarea
+        <InlineTextarea
           defaultValue={project.description ?? ''}
           onBlur={(e) =>
             e.target.value !== (project.description ?? '') &&
@@ -95,7 +96,7 @@ function ProjectView({
           }
           placeholder="Add a description (Markdown)…"
           rows={6}
-          className="mt-3 w-full resize-y rounded-md bg-transparent text-sm leading-relaxed outline-none placeholder:text-muted-foreground focus:bg-panel"
+          className="mt-3 rounded-md text-sm leading-relaxed focus:bg-panel"
         />
 
         <div className="mt-6 border-t border-border pt-3">

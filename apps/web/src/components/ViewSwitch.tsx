@@ -1,19 +1,32 @@
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-const tabCls = ({ isActive }: { isActive: boolean }) =>
-  `flex h-5 items-center rounded px-2 text-xs ${isActive ? 'bg-raised text-foreground' : 'text-muted-foreground hover:text-foreground'}`;
-
-/** List / Week toggle shown in the header of both issue views, scoped to the current team. */
+/**
+ * List / Week toggle shown in the header of both issue views, scoped to the current team.
+ * Radix Tabs normally owns its own `value`; here the route is the source of truth, so `value` is
+ * derived from the current path and each trigger wraps a `NavLink` via `asChild` instead of
+ * `Tabs` navigating on `onValueChange` — that keeps browser back/forward and right-click-to-open
+ * working, which a plain `onValueChange` handler calling `navigate()` would break.
+ */
 export function ViewSwitch({ teamKey }: { teamKey?: string }) {
   const base = teamKey ? `/team/${teamKey}` : '';
+  const { pathname } = useLocation();
+  const value = pathname.endsWith('/week') ? 'week' : 'list';
+
   return (
-    <nav className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
-      <NavLink to={base || '/'} end className={tabCls}>
-        List
-      </NavLink>
-      <NavLink to={`${base}/week`} end className={tabCls}>
-        Week
-      </NavLink>
-    </nav>
+    <Tabs value={value}>
+      <TabsList>
+        <TabsTrigger value="list" asChild>
+          <NavLink to={base || '/'} end>
+            List
+          </NavLink>
+        </TabsTrigger>
+        <TabsTrigger value="week" asChild>
+          <NavLink to={`${base}/week`} end>
+            Week
+          </NavLink>
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
   );
 }

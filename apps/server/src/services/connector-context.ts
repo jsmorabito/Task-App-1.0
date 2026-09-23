@@ -99,14 +99,14 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
       async create(input) {
         const { status, ...rest } = input;
         return toConnectorIssue(
-          await createIssue(createIssueInput.parse({ ...rest, state: status })),
+          await createIssue(createIssueInput.parse({ ...rest, state: status }), connectorId),
         );
       },
 
       async update(ref, patch) {
         const { status, ...rest } = patch;
         return toConnectorIssue(
-          await updateIssue(ref, updateIssueInput.parse({ ...rest, state: status })),
+          await updateIssue(ref, updateIssueInput.parse({ ...rest, state: status }), connectorId),
         );
       },
 

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
+import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import {
   MilestonePicker,
@@ -16,7 +17,11 @@ import {
   StatusPicker,
 } from '../components/IssuePickers';
 import { useTabTitle } from '../lib/tabs';
-import { useTRPC, type IssueDetail } from '../lib/trpc';
+import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
+import { useIsPhone } from '../lib/useViewport';
+import { IssuePhoneView } from './IssuePhoneView';
+
+export type IssuePatch = RouterInputs['issue']['update']['patch'];
 
 export function IssueDetailPage() {
   const trpc = useTRPC();
@@ -42,6 +47,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const isPhone = useIsPhone();
   const [comment, setComment] = useState('');
   const [newLabel, setNewLabel] = useState('');
   useTabTitle(`${issue.identifier} ${issue.title}`);
@@ -70,9 +76,22 @@ function IssueView({ issue }: { issue: IssueDetail }) {
     }),
   );
 
-  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
-    update.mutate({ ref: issue.id, patch: p });
+  const patch = (p: IssuePatch) => update.mutate({ ref: issue.id, patch: p });
   const labelNames = issue.labels.map((l) => l.name);
+  const confirmDelete = () =>
+    confirm(`Delete ${issue.identifier}?`) && remove.mutate({ ref: issue.id });
+
+  if (isPhone) {
+    return (
+      <IssuePhoneView
+        issue={issue}
+        patch={patch}
+        onDelete={confirmDelete}
+        onComment={(body) => addComment.mutateAsync({ ref: issue.id, body })}
+        commenting={addComment.isPending}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
@@ -123,18 +142,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         )}
 
         <div className="mt-6 border-t border-border pt-3">
-          <h2 className="mb-2 text-xs font-medium text-muted-foreground">Activity</h2>
-          {issue.comments.map((c) => (
-            <div
-              key={c.id}
-              className="mb-2 rounded-md border border-border bg-panel px-3 py-2 text-sm"
-            >
-              <div className="mb-1 text-xs text-muted-foreground">
-                {c.source === 'user' ? 'You' : c.source} · {c.createdAt.toLocaleString()}
-              </div>
-              <p className="whitespace-pre-wrap">{c.body}</p>
-            </div>
-          ))}
+          <h2 className="mb-3 text-xs font-medium text-muted-foreground">Activity</h2>
+          <IssueActivity issue={issue} />
           <Textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
@@ -244,11 +253,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           </Field>
         )}
 
-        <Button
-          variant="destructive"
-          onClick={() => confirm(`Delete ${issue.identifier}?`) && remove.mutate({ ref: issue.id })}
-          className="mt-4"
-        >
+        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
           <Trash2 /> Delete issue
         </Button>
       </aside>

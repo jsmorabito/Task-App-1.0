@@ -1,0 +1,85 @@
+import { desc, eq } from 'drizzle-orm';
+import { schema, type Executor } from '../db';
+import { diffSnapshots, sameValue, type HistoryEntry, type IssueSnapshot } from './history-diff';
+
+const { issues, issueHistory } = schema;
+
+/**
+ * A burst of edits to one field by the same source (typing a title, Obsidian autosaving a note
+ * every ~2s, clicking through statuses) becomes one entry, like Linear's: the newest entry is
+ * updated in place if it is this recent.
+ */
+const COALESCE_MS = 5 * 60_000;
+
+/** The issue's current values, as the history records them. */
+export async function snapshotIssue(ex: Executor, issueId: string): Promise<IssueSnapshot> {
+  const row = await ex.query.issues.findFirst({
+    where: eq(issues.id, issueId),
+    with: { state: true, project: true, milestone: true, labels: { with: { label: true } } },
+  });
+  if (!row) throw new Error(`Issue ${issueId} vanished mid-transaction`);
+  return {
+    title: row.title,
+    description: row.description,
+    status: { name: row.state.name, type: row.state.type },
+    priority: row.priority,
+    dueDate: row.dueDate,
+    project: row.project && { name: row.project.name },
+    milestone: row.milestone && { name: row.milestone.name },
+    labels: row.labels.map((l) => l.label.name).toSorted(),
+  };
+}
+
+/** Writes what changed between `before` and the issue's state now. Call inside the write's transaction. */
+export async function recordChanges(
+  ex: Executor,
+  issueId: string,
+  before: IssueSnapshot,
+  source: string,
+) {
+  const after = await snapshotIssue(ex, issueId);
+  for (const entry of diffSnapshots(before, after)) await record(ex, issueId, entry, source);
+}
+
+export async function recordCreated(ex: Executor, issueId: string, source: string) {
+  await ex.insert(issueHistory).values({ issueId, field: 'created', source });
+}
+
+async function record(ex: Executor, issueId: string, entry: HistoryEntry, source: string) {
+  const now = new Date();
+  // Labels carry a delta, not a value, so they aren't merged.
+  if (entry.field !== 'labels') {
+    const [last] = await ex
+      .select()
+      .from(issueHistory)
+      .where(eq(issueHistory.issueId, issueId))
+      .orderBy(desc(issueHistory.createdAt))
+      .limit(1);
+    if (
+      last &&
+      last.field === entry.field &&
+      last.source === source &&
+      now.getTime() - last.createdAt.getTime() < COALESCE_MS
+    ) {
+      // Changed back to where the burst started (and not a description, which has no value):
+      // nothing happened after all.
+      if (entry.field !== 'description' && sameValue(last.from, entry.to)) {
+        await ex.delete(issueHistory).where(eq(issueHistory.id, last.id));
+      } else {
+        await ex
+          .update(issueHistory)
+          .set({ to: entry.to, createdAt: now })
+          .where(eq(issueHistory.id, last.id));
+      }
+      return;
+    }
+  }
+  await ex.insert(issueHistory).values({
+    issueId,
+    field: entry.field,
+    from: entry.from,
+    to: entry.to,
+    source,
+    createdAt: now,
+  });
+}

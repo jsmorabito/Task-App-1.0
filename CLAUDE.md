@@ -74,6 +74,17 @@ incremented inside the create transaction. `priority` follows Linear: 0 none, 1 
 `issues.description` is Markdown (it is what will sync with Obsidian).
 Anywhere an issue is referenced (`ref`) it may be a uuid **or** an identifier — `resolveIssueId()` handles both.
 
+### Activity history (`services/history.ts`, `history-diff.ts`, web `components/IssueActivity.tsx`)
+
+`issue_history` records each change to an issue (created, status, title, description, priority, due date, project,
+milestone, labels) with a `source` like `comments.source` (`user`, `mcp`, or a connector id — `createIssue`/`updateIssue`
+take it as a last argument). Writers snapshot the issue before the write and `recordChanges()` diffs it after, inside
+the same transaction, so every path (tRPC, MCP, connectors, the week board's `placeIssues`, `upsertFromExternal`) is
+covered without per-field bookkeeping. `from`/`to` are display snapshots (a status's name, not its id) so the timeline
+survives renames and deletes. A burst of edits to one field by one source within 5 minutes updates the newest entry
+instead of adding one (Obsidian autosaves every ~2s), and a burst that ends where it started deletes it. The diff is
+pure and unit-tested (`history-diff.test.ts`). Issues from before the table have no `created` row; the UI synthesizes one.
+
 ### Connectors (`packages/connectors`)
 
 A connector implements `pull()` and/or `webhook()` and receives a `ConnectorContext` — it never touches the
@@ -291,6 +302,11 @@ palette, teams, Settings). Tabs light up by path pattern (`/team/:key` → Issue
 `NavLink` prefix matching. The bar hides while a text field has focus (stand-in for the on-screen keyboard), and
 `<main>` gets bottom padding on phones so it never covers the last row. `viewport-fit=cover` in `index.html` makes
 `env(safe-area-inset-bottom)` non-zero.
+
+The issue page on phones is `routes/IssuePhoneView.tsx` (same mutations, `useIsPhone()` in `IssueDetailPage`), after
+Linear's iOS app: round back / "…" buttons, big title, the properties as `chip`-variant pickers (`PickerField`
+`variant="chip"`, `components/Chip.tsx`) in one rounded panel, an activity timeline, and a floating comment composer
+positioned against the visual viewport. The activity timeline (`IssueActivity`) is shared with the desktop page. `BottomTabBar` returns null on `/issue/*` so the composer takes its spot.
 
 On phones `CreateIssueDialog` renders `CreateIssueSheet` instead (same state, `useIsPhone()` in `lib/useViewport.ts`):
 a Linear-style full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row

@@ -206,6 +206,30 @@ export const comments = pgTable(
   (t) => [index('comments_issue_idx').on(t.issueId)],
 );
 
+/**
+ * One change to an issue, for its activity timeline (Linear's "changed status from Backlog to Todo").
+ * Values are display snapshots taken at write time (a status's name, a project's name), so the
+ * history still reads right after a status is renamed or a project deleted. Written only by
+ * `services/history.ts`, see there for the shape of `from`/`to` per field.
+ */
+export const issueHistory = pgTable(
+  'issue_history',
+  {
+    id: id(),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    // 'created', 'title', 'description', 'status', 'priority', 'dueDate', 'project', 'milestone', 'labels'.
+    field: text('field').notNull(),
+    from: jsonb('from'),
+    to: jsonb('to'),
+    // Who: 'user', 'mcp', or a connector id — like `comments.source`.
+    source: text('source').notNull().default('user'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('issue_history_issue_idx').on(t.issueId, t.createdAt)],
+);
+
 // Ties an issue to the thing it came from (an email thread, a news item, a workout).
 // (source, external_id) is the dedupe key, so re-running a connector never duplicates.
 export const externalLinks = pgTable(
@@ -269,6 +293,7 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
   children: many(issues, { relationName: 'parent' }),
   labels: many(issueLabels),
   comments: many(comments),
+  history: many(issueHistory),
   links: many(externalLinks),
 }));
 
@@ -279,6 +304,10 @@ export const issueLabelsRelations = relations(issueLabels, ({ one }) => ({
 
 export const commentsRelations = relations(comments, ({ one }) => ({
   issue: one(issues, { fields: [comments.issueId], references: [issues.id] }),
+}));
+
+export const issueHistoryRelations = relations(issueHistory, ({ one }) => ({
+  issue: one(issues, { fields: [issueHistory.issueId], references: [issues.id] }),
 }));
 
 export const externalLinksRelations = relations(externalLinks, ({ one }) => ({

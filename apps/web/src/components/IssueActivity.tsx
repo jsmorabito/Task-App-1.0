@@ -1,0 +1,224 @@
+import type { ReactNode } from 'react';
+import { formatMonthDay } from '../lib/dates';
+import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
+import type { IssueDetail } from '../lib/trpc';
+import { PriorityIcon, StatusIcon } from './Icons';
+
+type HistoryRow = IssueDetail['history'][number];
+type CommentRow = IssueDetail['comments'][number];
+
+type Item =
+  | { kind: 'history'; id: string; at: Date; row: HistoryRow }
+  | { kind: 'created'; id: string; at: Date; source: string }
+  | { kind: 'comment'; id: string; at: Date; row: CommentRow };
+
+/**
+ * The issue's activity, Linear-style: property changes as one-line events on a rail, comments as
+ * bubbles, oldest first. Sized for both layouts (`text-base` on phones, `text-sm` from `md`).
+ */
+export function IssueActivity({ issue }: { issue: IssueDetail }) {
+  const items: Item[] = [
+    ...issue.history.map((row): Item => {
+      if (row.field === 'created') {
+        return { kind: 'created', id: row.id, at: row.createdAt, source: row.source };
+      }
+      return { kind: 'history', id: row.id, at: row.createdAt, row };
+    }),
+    ...issue.comments.map((row): Item => ({ kind: 'comment', id: row.id, at: row.createdAt, row })),
+  ];
+  // Issues from before the history existed have no "created" entry.
+  if (!items.some((i) => i.kind === 'created')) {
+    items.push({ kind: 'created', id: 'created', at: issue.createdAt, source: 'user' });
+  }
+  items.sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  return (
+    <ol className="flex flex-col text-base md:text-sm">
+      {items.map((item, i) => (
+        <Event key={item.id} item={item} last={i === items.length - 1} />
+      ))}
+    </ol>
+  );
+}
+
+function Event({ item, last }: { item: Item; last: boolean }) {
+  const icon = item.kind === 'history' ? historyIcon(item.row) : null;
+  return (
+    <li className="relative flex gap-3 pb-4 md:gap-2.5 md:pb-3">
+      {/* The line down to the next event, behind the icon. */}
+      {!last && <span className="absolute top-6 bottom-0 left-[6.5px] w-px bg-border md:top-5" />}
+      <span className="flex h-6 w-3.5 shrink-0 items-center justify-center md:h-5">
+        {icon ?? (
+          <span className="size-2 rounded-full border-[1.5px] border-muted-foreground bg-background" />
+        )}
+      </span>
+      <div className="min-w-0 flex-1 leading-6 md:leading-5">
+        {item.kind === 'comment' ? (
+          <>
+            <Meta source={item.row.source} at={item.at} />
+            <p className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 whitespace-pre-wrap md:rounded-lg md:px-3 md:py-2">
+              {item.row.body}
+            </p>
+          </>
+        ) : (
+          <p className="text-muted-foreground">
+            <Actor source={item.kind === 'created' ? item.source : item.row.source} />{' '}
+            {item.kind === 'created' ? 'created the issue' : describe(item.row)}
+            <span aria-hidden> · </span>
+            <When at={item.at} />
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Meta({ source, at }: { source: string; at: Date }) {
+  return (
+    <div className="text-muted-foreground">
+      <Actor source={source} /> <span aria-hidden>·</span> <When at={at} />
+    </div>
+  );
+}
+
+/** 'user' is the owner; others are 'mcp' (Claude) or a connector id. */
+function Actor({ source }: { source: string }) {
+  const name =
+    source === 'user'
+      ? 'You'
+      : source === 'mcp'
+        ? 'Claude'
+        : source.charAt(0).toUpperCase() + source.slice(1);
+  return <span className="font-medium text-foreground">{name}</span>;
+}
+
+const B = ({ children }: { children: ReactNode }) => (
+  <span className="font-medium text-foreground">{children}</span>
+);
+
+const isStateType = (t: unknown): t is StateType =>
+  typeof t === 'string' && (STATE_TYPE_ORDER as readonly string[]).includes(t);
+
+function historyIcon(row: HistoryRow): ReactNode {
+  if (row.field === 'status') {
+    const type = (row.to as { type?: unknown } | null)?.type;
+    return isStateType(type) ? <StatusIcon type={type} /> : null;
+  }
+  if (row.field === 'priority' && typeof row.to === 'number') {
+    return <PriorityIcon priority={row.to} />;
+  }
+  return null;
+}
+
+const nameOf = (v: unknown) =>
+  v && typeof v === 'object' && 'name' in v ? String((v as { name: unknown }).name) : null;
+const priorityLabel = (v: unknown) => PRIORITIES.find((p) => p.value === v)?.label ?? String(v);
+const dateLabel = (v: unknown) => (typeof v === 'string' ? formatMonthDay(v) : null);
+
+/** The sentence after the actor, e.g. "changed status from Backlog to Todo". */
+function describe({ field, from, to }: HistoryRow): ReactNode {
+  switch (field) {
+    case 'status':
+      return (
+        <>
+          changed status from <B>{nameOf(from)}</B> to <B>{nameOf(to)}</B>
+        </>
+      );
+    case 'priority':
+      if (!to) return 'removed the priority';
+      return from ? (
+        <>
+          changed priority from <B>{priorityLabel(from)}</B> to <B>{priorityLabel(to)}</B>
+        </>
+      ) : (
+        <>
+          set priority to <B>{priorityLabel(to)}</B>
+        </>
+      );
+    case 'dueDate':
+      if (!to) return 'removed the due date';
+      return from ? (
+        <>
+          changed the due date from <B>{dateLabel(from)}</B> to <B>{dateLabel(to)}</B>
+        </>
+      ) : (
+        <>
+          set the due date to <B>{dateLabel(to)}</B>
+        </>
+      );
+    case 'project':
+    case 'milestone': {
+      const [f, t] = [nameOf(from), nameOf(to)];
+      if (!t) {
+        return (
+          <>
+            removed the {field} <B>{f}</B>
+          </>
+        );
+      }
+      return f ? (
+        <>
+          moved from {field} <B>{f}</B> to <B>{t}</B>
+        </>
+      ) : (
+        <>
+          added to {field} <B>{t}</B>
+        </>
+      );
+    }
+    case 'labels': {
+      const { added = [], removed = [] } = (to ?? {}) as { added?: string[]; removed?: string[] };
+      const list = (names: string[]) =>
+        names.map((n, i) => (
+          <span key={n}>
+            {i > 0 && ', '}
+            <B>{n}</B>
+          </span>
+        ));
+      return (
+        <>
+          {added.length > 0 && (
+            <>
+              added {added.length > 1 ? 'labels' : 'label'} {list(added)}
+            </>
+          )}
+          {added.length > 0 && removed.length > 0 && ' and '}
+          {removed.length > 0 && (
+            <>
+              removed {removed.length > 1 ? 'labels' : 'label'} {list(removed)}
+            </>
+          )}
+        </>
+      );
+    }
+    case 'title':
+      return (
+        <>
+          changed the title to <B>{String(to)}</B>
+        </>
+      );
+    case 'description':
+      return 'updated the description';
+    default:
+      return `changed ${field}`;
+  }
+}
+
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+/** "just now", "5 minutes ago", "yesterday", then a date — like Linear's timeline. */
+function When({ at }: { at: Date }) {
+  const seconds = (Date.now() - at.getTime()) / 1000;
+  const text =
+    seconds < 60
+      ? 'just now'
+      : seconds < 3600
+        ? relative.format(-Math.floor(seconds / 60), 'minute')
+        : seconds < 86_400
+          ? relative.format(-Math.floor(seconds / 3600), 'hour')
+          : seconds < 7 * 86_400
+            ? relative.format(-Math.floor(seconds / 86_400), 'day')
+            : fullDate.format(at);
+  return <time dateTime={at.toISOString()}>{text}</time>;
+}

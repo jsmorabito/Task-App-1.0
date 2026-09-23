@@ -293,8 +293,11 @@ palette, teams, Settings). Tabs light up by path pattern (`/team/:key` → Issue
 
 On phones `CreateIssueDialog` renders `CreateIssueSheet` instead (same state, `useIsPhone()` in `lib/useViewport.ts`):
 a Linear-style full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row
-of property chips. The sheet is sized to `window.visualViewport` (`useVisualViewport`) because iOS doesn't resize the
-layout viewport for the keyboard, so anything at `bottom: 0` would sit behind it. The due-date chip is covered by a
+of property chips. The sheet runs to `bottom: 0` (behind the keyboard, so its color continues under it, like Linear)
+and is padded up by `useVisualViewport().bottomInset`: iOS doesn't resize the layout viewport for the keyboard. Measure
+the layout viewport with `documentElement.clientHeight`, not `innerHeight` (iOS shrinks that with the keyboard too). iOS
+paints the status bar itself from the page, never from a translucent overlay, so `useDimmedStatusBar` (`lib/statusBar.ts`)
+sets `theme-color` and a solid band under the notch to the backdrop-dimmed background while the sheet is open. The due-date chip is covered by a
 transparent native `<input type="date">` so the tap opens the phone's own picker. Text inputs on phones must be ≥16px
 (`text-base md:text-sm`, like `Input`/`CommandInput`), or iOS zooms the page on focus.
 

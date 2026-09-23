@@ -7,6 +7,7 @@ import { DialogOverlay } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { formatMonthDay } from '../lib/dates';
+import { useDimmedStatusBar } from '../lib/statusBar';
 import type { StateType } from '../lib/meta';
 import { useVisualViewport } from '../lib/useViewport';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
@@ -54,6 +55,7 @@ export function CreateIssueSheet({
   onClose: () => void;
 }) {
   const viewport = useVisualViewport();
+  const statusBarColor = useDimmedStatusBar();
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
 
   const team = f.team.options.find((o) => o.value === f.team.value);
@@ -66,15 +68,23 @@ export function CreateIssueSheet({
     <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
         <DialogOverlay />
+        {/* Solid, so Safari tints the status bar with it (see `useDimmedStatusBar`). */}
+        <div
+          aria-hidden
+          style={{ background: statusBarColor }}
+          className="fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top)]"
+        />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          // Follows the visual viewport, so the chip row rides on top of the keyboard (iOS leaves
-          // the layout viewport, and with it `bottom: 0`, behind the keyboard).
+          // Runs down to the bottom of the layout viewport, behind the keyboard and its accessory
+          // bar (iOS doesn't shrink the layout viewport for them), so the sheet's color continues
+          // under them; the padding lifts the content to the visible bottom, keeping the chip row
+          // right on top of the keyboard.
           style={{
             top: `calc(${viewport.top}px + env(safe-area-inset-top) + 0.5rem)`,
-            height: `calc(${viewport.height}px - env(safe-area-inset-top) - 0.5rem)`,
+            paddingBottom: viewport.bottomInset,
           }}
-          className="fixed inset-x-0 z-50 flex flex-col rounded-t-3xl bg-popover text-popover-foreground ring-1 ring-foreground/10 duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom"
+          className="fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-3xl bg-popover text-popover-foreground ring-1 ring-foreground/10 duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom"
         >
           <DialogPrimitive.Title className="sr-only">Create issue</DialogPrimitive.Title>
           <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">

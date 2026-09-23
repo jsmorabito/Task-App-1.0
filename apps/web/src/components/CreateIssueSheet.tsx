@@ -1,7 +1,7 @@
 import { cn } from 'cn';
 import { ArrowUp, Box, CalendarDays, Sparkles, Tag, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useRef, type ComponentProps, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -55,6 +55,19 @@ export function CreateIssueSheet({
   const viewport = useVisualViewport();
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
 
+  // iOS paints what lies beyond the page (behind the keyboard, which scrolls the page up, and
+  // past the bottom of a Home Screen app) in the root element's background, not with anything the
+  // page draws there. While the sheet is up, make that the sheet's color so it runs on under the
+  // keyboard like Linear's.
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.backgroundColor;
+    root.style.backgroundColor = 'var(--popover)';
+    return () => {
+      root.style.backgroundColor = previous;
+    };
+  }, []);
+
   const team = f.team.options.find((o) => o.value === f.team.value);
   const status = f.status.options.find((o) => o.value === f.status.value);
   const project = f.project.options.find((o) => o.value === f.project.value);
@@ -64,21 +77,20 @@ export function CreateIssueSheet({
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
-        {/* Opaque, in the page background, not the usual dimming scrim: on iOS the status bar
-            and the area behind the keyboard are painted by the system in the page background and
-            can't be dimmed, so the sheet floats as a card on that one continuous color. */}
+        {/* Opaque, in the page background, not the usual dimming scrim: a Home Screen app's
+            status bar is painted by iOS in the page background, fixed at launch, and can't be
+            dimmed, so the sheet sits on that same color. */}
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-background duration-150 data-open:animate-in data-open:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          // Sized to the visual viewport, so it ends just above the keyboard (iOS leaves the
-          // layout viewport, and with it `bottom: 0`, behind the keyboard).
+          // Sized to the visual viewport, so it ends at the top of the keyboard (iOS leaves the
+          // layout viewport, and with it `bottom: 0`, behind the keyboard); the root background
+          // (above) carries its color on under the keyboard.
           style={{
             top: `calc(${viewport.top}px + env(safe-area-inset-top) + 0.5rem)`,
-            height: viewport.keyboardOpen
-              ? `calc(${viewport.height}px - env(safe-area-inset-top) - 1rem)`
-              : `calc(${viewport.height}px - env(safe-area-inset-top) - 0.5rem - max(0.5rem, env(safe-area-inset-bottom)))`,
+            height: `calc(${viewport.height}px - env(safe-area-inset-top) - 0.5rem)`,
           }}
-          className="fixed inset-x-2 z-50 flex flex-col overflow-hidden rounded-3xl border border-border bg-popover text-popover-foreground duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom"
+          className="fixed inset-x-0 z-50 flex flex-col overflow-hidden rounded-t-3xl border-x border-t border-border bg-popover text-popover-foreground duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom"
         >
           <DialogPrimitive.Title className="sr-only">Create issue</DialogPrimitive.Title>
           <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
@@ -152,7 +164,13 @@ export function CreateIssueSheet({
 
             {error && <p className="px-5 pb-2 text-sm text-destructive">{error}</p>}
 
-            <div className="flex shrink-0 gap-2 overflow-x-auto px-4 pt-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div
+              className={cn(
+                'flex shrink-0 gap-2 overflow-x-auto px-4 pt-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+                // With the keyboard down, clear the home indicator.
+                !viewport.keyboardOpen && 'pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+              )}
+            >
               {status && (
                 <Picker
                   value={f.status.value}

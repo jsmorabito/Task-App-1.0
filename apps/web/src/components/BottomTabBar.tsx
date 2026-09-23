@@ -109,6 +109,10 @@ export function BottomTabBar({
   const { pathname } = useLocation();
   const keyboardVisible = useKeyboardVisible();
 
+  // The issue page is a pushed screen with its own back button and a floating comment composer
+  // in this spot (`IssuePhoneView`), like Linear's.
+  if (pathname.startsWith('/issue/')) return null;
+
   const settingsActive = pathname === '/settings';
   const ToggleIcon = settingsActive ? Settings : ChevronsUpDown;
 

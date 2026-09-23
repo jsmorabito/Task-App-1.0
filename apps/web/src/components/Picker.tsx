@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Chip } from './Chip';
 
 export type PickerOption<V extends string | number> = {
   value: V;
@@ -120,6 +121,8 @@ function IconTrigger({
  * - `field` (default): a full-width button with icon and label, for forms.
  * - `icon`: just the icon, for dense rows. `label` names it for assistive tech and the tooltip
  *   ("Status: Todo"); `shortcut` is appended to the tooltip.
+ * - `chip`: a pill with icon and label, for the phone issue page. An unset value (`''` or `0`)
+ *   shows `label` ("Priority") dimmed instead of "No priority", like Linear's iOS app.
  */
 export function PickerField<V extends string | number>({
   value,
@@ -143,7 +146,7 @@ export function PickerField<V extends string | number>({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
-  variant?: 'field' | 'icon';
+  variant?: 'field' | 'icon' | 'chip';
   label?: string;
   shortcut?: string;
 }) {
@@ -157,7 +160,12 @@ export function PickerField<V extends string | number>({
       open={open}
       onOpenChange={onOpenChange}
     >
-      {variant === 'icon' ? (
+      {variant === 'chip' ? (
+        <Chip variant="secondary" empty={!value} disabled={disabled} className="max-w-full">
+          {selected?.icon}
+          <span className="truncate">{value || !label ? selected?.label : label}</span>
+        </Chip>
+      ) : variant === 'icon' ? (
         <IconTrigger
           label={label ? `${label}: ${selected?.label ?? ''}` : (selected?.label ?? '')}
           shortcut={shortcut}

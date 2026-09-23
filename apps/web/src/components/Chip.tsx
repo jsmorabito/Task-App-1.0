@@ -1,0 +1,58 @@
+import { cn } from 'cn';
+import { CalendarDays } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { formatMonthDay } from '../lib/dates';
+
+/**
+ * A pill-shaped property button for the phone layouts (the create sheet, the issue page), after
+ * Linear's iOS app. `empty` dims it, for an unset property that shows its name instead. Forwards
+ * its props and ref: `PopoverTrigger asChild` clones it.
+ */
+export function Chip({
+  empty,
+  className,
+  ...props
+}: { empty?: boolean; children: ReactNode } & ComponentProps<typeof Button>) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className={cn(
+        "h-9 shrink-0 gap-2 rounded-full px-3.5 text-base font-normal [&_svg:not([class*='size-'])]:size-4",
+        empty && 'text-muted-foreground',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/**
+ * The native date picker (a wheel on iOS) is the best one on a phone, so the chip is covered by a
+ * transparent `<input type="date">` that takes the tap. Clearing is the picker's own "Reset".
+ */
+export function DateChip({
+  value,
+  onChange,
+  variant,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  variant?: ComponentProps<typeof Button>['variant'];
+}) {
+  return (
+    <div className="relative shrink-0">
+      <Chip empty={!value} variant={variant} tabIndex={-1} aria-hidden>
+        <CalendarDays /> {value ? formatMonthDay(value) : 'Due date'}
+      </Chip>
+      <input
+        type="date"
+        aria-label="Due date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      />
+    </div>
+  );
+}

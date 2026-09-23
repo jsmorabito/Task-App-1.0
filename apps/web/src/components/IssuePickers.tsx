@@ -6,8 +6,11 @@ import { useTRPC } from '../lib/trpc';
 import { MilestoneIcon, PriorityIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { PickerField, type PickerOption } from './Picker';
 
-/** `field`: a full-width button with the label, for forms. `icon`: just the icon, for list rows. */
-type Variant = 'icon' | 'field';
+/**
+ * `field`: a full-width button with the label, for forms. `icon`: just the icon, for list rows.
+ * `chip`: a pill, for the phone issue page.
+ */
+type Variant = 'icon' | 'field' | 'chip';
 
 type OpenProps = {
   /** Controlled mode, so a keyboard shortcut can open the picker. */

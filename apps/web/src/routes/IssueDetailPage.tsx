@@ -16,7 +16,11 @@ import {
   StatusPicker,
 } from '../components/IssuePickers';
 import { useTabTitle } from '../lib/tabs';
-import { useTRPC, type IssueDetail } from '../lib/trpc';
+import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
+import { useIsPhone } from '../lib/useViewport';
+import { IssuePhoneView } from './IssuePhoneView';
+
+export type IssuePatch = RouterInputs['issue']['update']['patch'];
 
 export function IssueDetailPage() {
   const trpc = useTRPC();
@@ -42,6 +46,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const isPhone = useIsPhone();
   const [comment, setComment] = useState('');
   const [newLabel, setNewLabel] = useState('');
   useTabTitle(`${issue.identifier} ${issue.title}`);
@@ -70,9 +75,22 @@ function IssueView({ issue }: { issue: IssueDetail }) {
     }),
   );
 
-  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
-    update.mutate({ ref: issue.id, patch: p });
+  const patch = (p: IssuePatch) => update.mutate({ ref: issue.id, patch: p });
   const labelNames = issue.labels.map((l) => l.name);
+  const confirmDelete = () =>
+    confirm(`Delete ${issue.identifier}?`) && remove.mutate({ ref: issue.id });
+
+  if (isPhone) {
+    return (
+      <IssuePhoneView
+        issue={issue}
+        patch={patch}
+        onDelete={confirmDelete}
+        onComment={(body) => addComment.mutateAsync({ ref: issue.id, body })}
+        commenting={addComment.isPending}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
@@ -244,11 +262,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           </Field>
         )}
 
-        <Button
-          variant="destructive"
-          onClick={() => confirm(`Delete ${issue.identifier}?`) && remove.mutate({ ref: issue.id })}
-          className="mt-4"
-        >
+        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
           <Trash2 /> Delete issue
         </Button>
       </aside>

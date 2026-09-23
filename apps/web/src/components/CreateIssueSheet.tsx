@@ -1,13 +1,12 @@
-import { cn } from 'cn';
-import { ArrowUp, Box, CalendarDays, Sparkles, Tag, X } from 'lucide-react';
+import { ArrowUp, Box, Sparkles, Tag, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useRef, type ComponentProps, type FormEvent, type ReactNode } from 'react';
+import { useRef, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { formatMonthDay } from '../lib/dates';
 import type { StateType } from '../lib/meta';
 import { useVisualViewport } from '../lib/useViewport';
+import { Chip, DateChip } from './Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineTextarea } from './InlineField';
 import { Picker, type PickerOption } from './Picker';
@@ -214,47 +213,6 @@ export function CreateIssueSheet({
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
-  );
-}
-
-/** A pill-shaped property button. Forwards its props: `PopoverTrigger asChild` clones it. */
-function Chip({
-  empty,
-  className,
-  ...props
-}: { empty?: boolean; children: ReactNode } & ComponentProps<typeof Button>) {
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      className={cn(
-        "h-9 shrink-0 gap-2 rounded-full px-3.5 text-base font-normal [&_svg:not([class*='size-'])]:size-4",
-        empty && 'text-muted-foreground',
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-/**
- * The native date picker (a wheel on iOS) is the best one on a phone, so the chip is covered by a
- * transparent `<input type="date">` that takes the tap. Clearing is the picker's own "Reset".
- */
-function DateChip({ value, onChange }: Field<string>) {
-  return (
-    <div className="relative shrink-0">
-      <Chip empty={!value} tabIndex={-1} aria-hidden>
-        <CalendarDays /> {value ? formatMonthDay(value) : 'Due date'}
-      </Chip>
-      <input
-        type="date"
-        aria-label="Due date"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
-      />
-    </div>
   );
 }
 

@@ -1,13 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Settings } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { NavLink, Outlet, useParams } from 'react-router';
+import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { BottomTabBar } from '../components/BottomTabBar';
 import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
+import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { TabBar } from '../components/TabBar';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
@@ -29,6 +31,7 @@ export function Layout() {
   const unread = useInboxUnreadCount();
   const [creating, setCreating] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
+  const [creatingTeam, setCreatingTeam] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
@@ -44,7 +47,7 @@ export function Layout() {
   useModHotkey(
     'k',
     useCallback(() => setPaletteOpen((open) => !open), []),
-    !creating && !creatingProject && !shortcutsOpen,
+    !creating && !creatingProject && !creatingTeam && !shortcutsOpen,
   );
 
   return (
@@ -90,7 +93,28 @@ export function Layout() {
         </nav>
 
         <div>
-          <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">Teams</div>
+          <div className="flex h-7 items-center justify-between pr-0.5 pl-2">
+            <Link
+              to="/teams"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              Teams
+            </Link>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => setCreatingTeam(true)}
+                  aria-label="New team"
+                  className="text-muted-foreground"
+                >
+                  <Plus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>New team</TooltipContent>
+            </Tooltip>
+          </div>
           <nav className="flex flex-col gap-0.5">
             {teams?.map((team) => (
               <NavLink key={team.id} to={`/team/${team.key}`} className={navCls}>
@@ -133,6 +157,7 @@ export function Layout() {
         onOpenChange={setPaletteOpen}
         onCreateIssue={() => setCreating(true)}
         onCreateProject={() => setCreatingProject(true)}
+        onCreateTeam={() => setCreatingTeam(true)}
         onShowShortcuts={() => setShortcutsOpen(true)}
       />
 
@@ -142,6 +167,7 @@ export function Layout() {
         <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />
       )}
       {creatingProject && <CreateProjectDialog onClose={() => setCreatingProject(false)} />}
+      {creatingTeam && <CreateTeamDialog onClose={() => setCreatingTeam(false)} />}
     </div>
   );
 }

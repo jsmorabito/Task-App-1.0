@@ -310,11 +310,18 @@ unread; archiving hides activity up to `archived_at`, so the next event brings t
 Opening a row marks it read; `E` archives, `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
 
+### Teams page (`routes/TeamListPage.tsx`, `components/CreateTeamDialog.tsx`)
+
+`/teams` lists every team and creates new ones (so do the sidebar's "Teams" heading + "+", and the palette's
+"New team"). The dialog suggests the key from the name (initials, else the first three letters) until the key is
+edited. `createTeam()` rejects a key already in use with a `BadRequestError`, not a unique-violation 500. On phones
+the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
+
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 
 Below `md` the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,
 icon-only pill copied from Trainer's: Inbox, All issues (lucide `Copy`), New issue, Projects, and a Menu
-(`DropdownMenu`: Search → the palette, teams, Settings). All issues opens on the list (`/`); the list and the week
+(`DropdownMenu`: Search → the palette, All teams → `/teams`, each team, Settings). All issues opens on the list (`/`); the list and the week
 board are one tab, switched by the header's `ViewSwitch`. Tabs light up by path pattern (`/`, `/week`, `/team/:key`
 and `/team/:key/week` → All issues), not `NavLink` prefix matching. The bar hides while a text field has focus (stand-in for the on-screen keyboard), and
 `<main>` gets bottom padding on phones so it never covers the last row. `viewport-fit=cover` in `index.html` makes

@@ -77,8 +77,10 @@ export function BottomTabBar({
   // in this spot (`IssuePhoneView`), like Linear's.
   if (pathname.startsWith('/issue/')) return null;
 
-  const settingsActive = pathname === '/settings';
-  const ToggleIcon = settingsActive ? Settings : ChevronsUpDown;
+  // Menu destinations that light the toggle up and lend it their icon.
+  const menuActive = pathname === '/settings' ? 'Settings' : pathname === '/teams' ? 'Teams' : null;
+  const ToggleIcon =
+    menuActive === 'Settings' ? Settings : menuActive === 'Teams' ? Users : ChevronsUpDown;
 
   return (
     <nav
@@ -107,11 +109,11 @@ export function BottomTabBar({
           <Button
             variant="ghost"
             className={linkCls}
-            data-active={settingsActive || undefined}
-            aria-label={settingsActive ? 'Menu, Settings' : 'Menu'}
+            data-active={!!menuActive || undefined}
+            aria-label={menuActive ? `Menu, ${menuActive}` : 'Menu'}
           >
             <ToggleIcon size={22} />
-            {settingsActive && (
+            {menuActive && (
               <ChevronsUpDown
                 size={11}
                 aria-hidden
@@ -124,9 +126,14 @@ export function BottomTabBar({
           <DropdownMenuItem onSelect={onSearch}>
             <Search /> Search
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to="/teams">
+              <Users /> All teams
+            </Link>
+          </DropdownMenuItem>
           {teams && teams.length > 0 && (
             <>
-              <DropdownMenuSeparator />
               <DropdownMenuLabel>Teams</DropdownMenuLabel>
               {teams.map((team) => (
                 <DropdownMenuItem key={team.id} asChild>

@@ -10,6 +10,7 @@ import {
   Plus,
   Settings,
   Sun,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -77,12 +78,14 @@ export function CommandPalette({
   onOpenChange,
   onCreateIssue,
   onCreateProject,
+  onCreateTeam,
   onShowShortcuts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreateIssue: () => void;
   onCreateProject: () => void;
+  onCreateTeam: () => void;
   onShowShortcuts: () => void;
 }) {
   const trpc = useTRPC();
@@ -124,6 +127,7 @@ export function CommandPalette({
       { id: 'nav-all', label: 'All issues', Icon: ListTodo, run: go('/') },
       { id: 'nav-projects', label: 'Projects', Icon: Box, run: go('/projects') },
       { id: 'nav-week', label: 'Week board', Icon: CalendarDays, run: go('/week') },
+      { id: 'nav-teams', label: 'Teams', Icon: Users, run: go('/teams') },
       ...(teams ?? []).flatMap<Cmd>((team) => [
         {
           id: `nav-team-${team.key}`,
@@ -162,6 +166,14 @@ export function CommandPalette({
       Icon: Box,
       opensDialog: true,
       run: onCreateProject,
+    },
+    {
+      id: 'create-team',
+      label: 'New team',
+      keywords: ['new', 'add', 'team'],
+      Icon: Users,
+      opensDialog: true,
+      run: onCreateTeam,
     },
     {
       id: 'show-shortcuts',

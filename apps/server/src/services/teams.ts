@@ -17,8 +17,12 @@ export async function createTeam(input: { key: string; name: string }) {
   if (!/^[A-Z][A-Z0-9]{0,4}$/.test(key)) {
     throw new BadRequestError('Team key must be 1-5 letters/digits and start with a letter');
   }
+  const name = input.name.trim();
+  if (!name) throw new BadRequestError('Team name is required');
   return db.transaction(async (tx) => {
-    const [team] = await tx.insert(teams).values({ key, name: input.name.trim() }).returning();
+    const [taken] = await tx.select({ id: teams.id }).from(teams).where(eq(teams.key, key));
+    if (taken) throw new BadRequestError(`Team key "${key}" is already in use`);
+    const [team] = await tx.insert(teams).values({ key, name }).returning();
     await tx
       .insert(workflowStates)
       .values(DEFAULT_STATES.map((s, position) => ({ ...s, position, teamId: team!.id })));

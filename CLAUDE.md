@@ -293,17 +293,17 @@ palette, teams, Settings). Tabs light up by path pattern (`/team/:key` → Issue
 
 On phones `CreateIssueDialog` renders `CreateIssueSheet` instead (same state, `useIsPhone()` in `lib/useViewport.ts`):
 a Linear-style full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row
-of property chips. The sheet runs to `bottom: 0` (behind the keyboard, so its color continues under it, like Linear)
-and is padded up by `useVisualViewport().bottomInset`: iOS doesn't resize the layout viewport for the keyboard. Measure
-the layout viewport with `documentElement.clientHeight`, not `innerHeight` (iOS shrinks that with the keyboard too). iOS may
-instead scroll the page up by the keyboard's height, uncovering the canvas below the layout viewport (painted in the
-undimmed page background), so the sheet also paints past its bottom edge (`after:`). In the dark theme the Home
-Screen app uses `apple-mobile-web-app-status-bar-style: black-translucent` so the page draws under the status bar and a
-dialog's backdrop dims it; `#root` pads down by `env(safe-area-inset-top)`. Its status bar text is always white, so the
-light theme switches the tag to `default` (set in `index.html`'s theme script and `lib/theme.ts`, keep them in sync);
-if iOS kept the translucent style anyway, `body::before` puts a `--status-bar` strip (dark in light theme) behind it. With the default style iOS
-paints the bar opaque in a color fixed at launch. In Safari, `useDimmedStatusBar` (`lib/statusBar.ts`) sets
-`theme-color` and a solid band under the notch to the dimmed background while the sheet is open. The due-date chip is covered by a
+of property chips. It is a card with rounded corners, sized to `window.visualViewport` (`useVisualViewport`) so it
+ends just above the keyboard: iOS doesn't resize the layout viewport for the keyboard, so `bottom: 0` would sit behind
+it. Measure the layout viewport with `documentElement.clientHeight`, not `innerHeight` (iOS shrinks that with the
+keyboard too). Its backdrop is opaque `bg-background`, not the dimming scrim: iOS paints the status bar (Home Screen
+app) and the area it uncovers behind the keyboard itself, in the page background, and never dims them — so the sheet
+floats on that one color instead (a dimmed backdrop showed as bands of two colors; theme-color, a band under the notch
+and painting past the sheet's bottom were all tried on a device and didn't help). In the dark theme the Home
+Screen app uses `apple-mobile-web-app-status-bar-style: black-translucent` so the page draws under the status bar;
+`#root` pads down by `env(safe-area-inset-top)`. Its status bar text is always white, so the light theme switches the
+tag to `default` (set in `index.html`'s theme script and `lib/theme.ts`, keep them in sync); if iOS kept the
+translucent style anyway, `body::before` puts a `--status-bar` strip (dark in light theme) behind it. The due-date chip is covered by a
 transparent native `<input type="date">` so the tap opens the phone's own picker. Text inputs on phones must be ≥16px
 (`text-base md:text-sm`, like `Input`/`CommandInput`), or iOS zooms the page on focus.
 

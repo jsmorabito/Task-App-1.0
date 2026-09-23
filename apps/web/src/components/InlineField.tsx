@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
  * supply disabled and aria-invalid styling.
  */
 const inlineCls =
-  'h-auto min-h-0 rounded-none border-none bg-transparent px-0 shadow-none focus-visible:ring-0';
+  'h-auto min-h-0 rounded-none border-none bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent';
 
 export function InlineInput({ className, ...props }: React.ComponentProps<typeof Input>) {
   return <Input className={cn(inlineCls, className)} {...props} />;

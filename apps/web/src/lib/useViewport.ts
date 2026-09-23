@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'react';
+
+/** Below Tailwind's `md` breakpoint (48rem): the phone layout (see `BottomTabBar`). */
+const PHONE_QUERY = '(max-width: 47.99rem)';
+
+export function useIsPhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mql = window.matchMedia(PHONE_QUERY);
+    const onChange = () => setPhone(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return phone;
+}
+
+export type VisualViewport = { top: number; height: number; keyboardOpen: boolean };
+
+function read(): VisualViewport {
+  const vv = window.visualViewport;
+  if (!vv) return { top: 0, height: window.innerHeight, keyboardOpen: false };
+  return {
+    top: vv.offsetTop,
+    height: vv.height,
+    // The on-screen keyboard is the only thing that shrinks the visual viewport this much.
+    keyboardOpen: window.innerHeight - vv.height > 120,
+  };
+}
+
+/**
+ * The part of the page that is actually visible. iOS doesn't resize the layout viewport for the
+ * on-screen keyboard, so a `bottom: 0` element ends up behind it; sizing to this keeps it above.
+ */
+export function useVisualViewport() {
+  const [viewport, setViewport] = useState(read);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => setViewport(read());
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
+  return viewport;
+}

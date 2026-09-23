@@ -20,6 +20,7 @@ function safeDecodeURIComponent(value: string): string {
 function defaultTitle(path: string): string {
   const pathname = path.split('?')[0];
   if (pathname === '/') return 'All issues';
+  if (pathname === '/inbox') return 'Inbox';
   if (pathname === '/week') return 'Week';
   if (pathname === '/projects') return 'Projects';
   if (pathname === '/settings') return 'Settings';

@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router';
 import { AuthGate } from './components/AuthGate';
+import { InboxPage } from './routes/InboxPage';
 import { IssueDetailPage } from './routes/IssueDetailPage';
 import { IssueListPage } from './routes/IssueListPage';
 import { ProjectDetailPage } from './routes/ProjectDetailPage';
@@ -16,6 +17,7 @@ export function App() {
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<IssueListPage />} />
+            <Route path="inbox" element={<InboxPage />} />
             <Route path="week" element={<WeekBoardPage />} />
             <Route path="team/:teamKey" element={<IssueListPage />} />
             <Route path="team/:teamKey/week" element={<WeekBoardPage />} />

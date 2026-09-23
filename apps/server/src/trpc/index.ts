@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { parseQuickAdd } from '../llm';
 import { calendarFeed } from '../services/calendar';
 import { connectorRouter } from './routers/connector';
+import { inboxRouter } from './routers/inbox';
 import { issueRouter } from './routers/issue';
 import { milestoneRouter } from './routers/milestone';
 import { projectRouter } from './routers/project';
@@ -15,6 +16,7 @@ export const appRouter = router({
   project: projectRouter,
   milestone: milestoneRouter,
   issue: issueRouter,
+  inbox: inboxRouter,
   connector: connectorRouter,
   /** Settings shows the subscribe URL; the session guards it like everything else. */
   calendar: router({ feed: procedure.query(() => calendarFeed()) }),

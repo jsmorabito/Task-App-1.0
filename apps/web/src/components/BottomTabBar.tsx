@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import {
-  CalendarDays,
   ChevronsUpDown,
+  Copy,
   FolderKanban,
   Inbox,
   Plus,
@@ -23,23 +23,24 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useTRPC } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
+import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 
 type Tab = { to: string; label: string; icon: LucideIcon; match: (pathname: string) => boolean };
 
-// `/team/:key` is a team's issue list and `/team/:key/week` its board, so the team routes light
-// up Issues or Week rather than a tab of their own (teams live in the Menu).
+// All issues opens on the list; the list and the week board are one tab (the header's List / Week
+// switch moves between them), so `/week` and a team's routes light it up too. Teams live in the Menu.
 const TABS: Tab[] = [
   {
-    to: '/',
-    label: 'Issues',
+    to: '/inbox',
+    label: 'Inbox',
     icon: Inbox,
-    match: (p) => p === '/' || p.startsWith('/issue/') || /^\/team\/[^/]+$/.test(p),
+    match: (p) => p === '/inbox',
   },
   {
-    to: '/week',
-    label: 'Week',
-    icon: CalendarDays,
-    match: (p) => p === '/week' || /^\/team\/[^/]+\/week$/.test(p),
+    to: '/',
+    label: 'All issues',
+    icon: Copy,
+    match: (p) => p === '/' || p === '/week' || /^\/team\/[^/]+(\/week)?$/.test(p),
   },
   {
     to: '/projects',
@@ -55,7 +56,8 @@ const linkCls =
 /**
  * Phone navigation, after Trainer's: a floating, icon-only pill at the bottom of the screen, in
  * place of the sidebar and the browser-style tab strip (both hidden below `md`, see Layout). The
- * trailing Menu holds what the sidebar has beyond the three primary tabs; while one of its
+ * tabs are Inbox, All issues (list first; its header switches to the week board), New issue and
+ * Projects. The trailing Menu holds what the sidebar has beyond them; while one of its
  * destinations is current, the toggle shows that destination's icon with a small chevron badge.
  */
 export function BottomTabBar({
@@ -69,6 +71,7 @@ export function BottomTabBar({
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { pathname } = useLocation();
   const keyboardVisible = useFocusedTextField() !== null;
+  const unread = useInboxUnreadCount();
 
   // The issue page is a pushed screen with its own back button and a floating comment composer
   // in this spot (`IssuePhoneView`), like Linear's.
@@ -86,7 +89,12 @@ export function BottomTabBar({
       )}
     >
       {TABS.slice(0, 2).map((tab) => (
-        <TabLink key={tab.to} tab={tab} active={tab.match(pathname)} />
+        <TabLink
+          key={tab.to}
+          tab={tab}
+          active={tab.match(pathname)}
+          badge={tab.to === '/inbox' && unread > 0}
+        />
       ))}
       <Button variant="ghost" onClick={onCreateIssue} className={linkCls} aria-label="New issue">
         <Plus size={22} />
@@ -142,17 +150,23 @@ export function BottomTabBar({
   );
 }
 
-function TabLink({ tab, active }: { tab: Tab; active: boolean }) {
+function TabLink({ tab, active, badge }: { tab: Tab; active: boolean; badge?: boolean }) {
   const Icon = tab.icon;
   return (
     <Link
       to={tab.to}
       data-active={active || undefined}
       aria-current={active ? 'page' : undefined}
-      aria-label={tab.label}
+      aria-label={badge ? `${tab.label}, unread` : tab.label}
       className={linkCls}
     >
       <Icon size={22} />
+      {badge && (
+        <span
+          aria-hidden
+          className="absolute top-2 right-[calc(50%-15px)] size-2 rounded-full bg-primary ring-2 ring-background"
+        />
+      )}
     </Link>
   );
 }

@@ -230,6 +230,21 @@ export const issueHistory = pgTable(
   (t) => [index('issue_history_issue_idx').on(t.issueId, t.createdAt)],
 );
 
+/**
+ * The owner's read/archive marks for the inbox (`services/inbox.ts`), one row per issue that has
+ * had one. The inbox itself is derived from `issue_history` and `comments`; an issue with no row
+ * here is unread and not archived.
+ */
+export const inboxState = pgTable('inbox_state', {
+  issueId: uuid('issue_id')
+    .primaryKey()
+    .references(() => issues.id, { onDelete: 'cascade' }),
+  // Activity after this is unread.
+  readAt: timestamp('read_at', { withTimezone: true }),
+  // Activity up to this is out of the inbox; new activity brings the issue back.
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+});
+
 // Ties an issue to the thing it came from (an email thread, a news item, a workout).
 // (source, external_id) is the dedupe key, so re-running a connector never duplicates.
 export const externalLinks = pgTable(

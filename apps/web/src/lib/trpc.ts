@@ -9,6 +9,7 @@ export type RouterInputs = inferRouterInputs<AppRouter>;
 export type RouterOutputs = inferRouterOutputs<AppRouter>;
 export type IssueListItem = RouterOutputs['issue']['list'][number];
 export type IssueDetail = RouterOutputs['issue']['get'];
+export type InboxItem = RouterOutputs['inbox']['list'][number];
 export type ProjectListItem = RouterOutputs['project']['list'][number];
 export type ProjectDetail = RouterOutputs['project']['get'];
 export type MilestoneListItem = RouterOutputs['milestone']['list'][number];

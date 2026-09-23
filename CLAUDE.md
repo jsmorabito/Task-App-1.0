@@ -297,12 +297,23 @@ Drag-and-drop is `@dnd-kit/core`: `MouseSensor` (6px to start, so a click still 
 (250ms press-and-hold, so swiping still scrolls the board). No keyboard sensor yet. The drop position is computed from
 the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`), not from dnd-kit's sortable.
 
+### Inbox (`services/inbox.ts`, `routes/InboxPage.tsx`)
+
+Linear-style inbox at `/inbox`: one row per issue that something other than the owner created, changed or commented
+on (Claude over MCP, webhooks, connectors), newest event first. It is **derived** from `issue_history` + `comments`
+by `source`; its only table is `inbox_state` (per-issue `read_at` / `archived_at`). Activity after `read_at` is
+unread; archiving hides activity up to `archived_at`, so the next event brings the issue back. `OWN_SOURCES`
+(`user`, `obsidian`) never count — Obsidian is the owner editing a note, and would flood it on every autosave.
+Opening a row marks it read; `E` archives, `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
+inbox events come from other processes and there is no push channel to the browser yet.
+
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 
 Below `md` the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,
-icon-only pill copied from Trainer's: Issues, Week, New issue, Projects, and a Menu (`DropdownMenu`: Search → the
-palette, teams, Settings). Tabs light up by path pattern (`/team/:key` → Issues, `/team/:key/week` → Week), not
-`NavLink` prefix matching. The bar hides while a text field has focus (stand-in for the on-screen keyboard), and
+icon-only pill copied from Trainer's: Inbox, All issues (lucide `Copy`), New issue, Projects, and a Menu
+(`DropdownMenu`: Search → the palette, teams, Settings). All issues opens on the list (`/`); the list and the week
+board are one tab, switched by the header's `ViewSwitch`. Tabs light up by path pattern (`/`, `/week`, `/team/:key`
+and `/team/:key/week` → All issues), not `NavLink` prefix matching. The bar hides while a text field has focus (stand-in for the on-screen keyboard), and
 `<main>` gets bottom padding on phones so it never covers the last row. `viewport-fit=cover` in `index.html` makes
 `env(safe-area-inset-bottom)` non-zero.
 

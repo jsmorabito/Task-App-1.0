@@ -281,6 +281,7 @@ export function WeekBoardPage() {
                 column={column}
                 draggingId={draggingId}
                 insertAt={target?.column === column.key ? target.index : null}
+                dragging={draggingId !== null}
                 onAdd={() => setAdding({ date: column.date })}
               />
             ))}
@@ -307,11 +308,13 @@ function DayColumn({
   column,
   draggingId,
   insertAt,
+  dragging,
   onAdd,
 }: {
   column: Column;
   draggingId: string | null;
   insertAt: number | null;
+  dragging: boolean;
   onAdd: () => void;
 }) {
   const { setNodeRef } = useDroppable({ id: column.key, disabled: !column.droppable });
@@ -330,11 +333,13 @@ function DayColumn({
   }
   if (insertAt === seen) items.push(<DropLine key="drop-line" />);
 
+  const addLabel = column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task';
+
   return (
     <section
       ref={setNodeRef}
       data-column={column.key}
-      className={`flex w-60 shrink-0 flex-col rounded-lg border bg-panel ${
+      className={`group/column flex w-60 shrink-0 flex-col rounded-lg border bg-panel ${
         insertAt !== null ? 'border-primary' : 'border-border'
       } ${column.dim ? 'opacity-80' : ''}`}
     >
@@ -352,20 +357,11 @@ function DayColumn({
         {column.droppable && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={onAdd}
-                aria-label={
-                  column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'
-                }
-              >
+              <Button variant="ghost" size="icon-xs" onClick={onAdd} aria-label={addLabel}>
                 <Plus />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
-              {column.date ? `Add task for ${formatMonthDay(column.date)}` : 'Add task'}
-            </TooltipContent>
+            <TooltipContent>{addLabel}</TooltipContent>
           </Tooltip>
         )}
       </div>
@@ -375,6 +371,17 @@ function DayColumn({
         {finished.map((issue) => (
           <DraggableCard key={issue.id} issue={issue} dragging={false} />
         ))}
+        {/* Linear-style "+" card: shown on column hover (always on touch, which has no hover). */}
+        {column.droppable && !dragging && (
+          <Button
+            variant="ghost"
+            onClick={onAdd}
+            aria-label={addLabel}
+            className="h-8 w-full shrink-0 border-border bg-background/60 text-muted-foreground opacity-0 group-hover/column:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+          >
+            <Plus />
+          </Button>
+        )}
       </div>
     </section>
   );

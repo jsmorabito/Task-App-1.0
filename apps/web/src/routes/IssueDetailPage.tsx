@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
+import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import {
   MilestonePicker,
@@ -141,18 +142,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         )}
 
         <div className="mt-6 border-t border-border pt-3">
-          <h2 className="mb-2 text-xs font-medium text-muted-foreground">Activity</h2>
-          {issue.comments.map((c) => (
-            <div
-              key={c.id}
-              className="mb-2 rounded-md border border-border bg-panel px-3 py-2 text-sm"
-            >
-              <div className="mb-1 text-xs text-muted-foreground">
-                {c.source === 'user' ? 'You' : c.source} · {c.createdAt.toLocaleString()}
-              </div>
-              <p className="whitespace-pre-wrap">{c.body}</p>
-            </div>
-          ))}
+          <h2 className="mb-3 text-xs font-medium text-muted-foreground">Activity</h2>
+          <IssueActivity issue={issue} />
           <Textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}

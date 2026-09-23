@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
+import { recordChanges, recordCreated, snapshotIssue } from './history';
 import {
   createIssueInput,
   type CreateIssueInput,
@@ -37,6 +38,7 @@ const detailWith = {
   parent: { with: { team: true } },
   children: { with: { team: true, state: true } },
   comments: true,
+  history: true,
   links: true,
 } as const;
 
@@ -139,6 +141,7 @@ export async function getIssue(ref: string) {
       : null,
     children: row.children.map((c) => ({ ...c, identifier: `${c.team.key}-${c.number}` })),
     comments: row.comments.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    history: row.history.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
   };
 }
 
@@ -180,7 +183,7 @@ async function setIssueLabels(ex: Executor, issueId: string, teamId: string, nam
   await ex.insert(issueLabels).values(rows.map((r) => ({ issueId, labelId: r.id })));
 }
 
-async function createIssueTx(ex: Executor, input: CreateIssueInput) {
+async function createIssueTx(ex: Executor, input: CreateIssueInput, source: string) {
   const team = await resolveTeam(ex, input);
   const state = await resolveState(ex, team.id, input);
   const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;
@@ -215,19 +218,22 @@ async function createIssueTx(ex: Executor, input: CreateIssueInput) {
     .returning();
 
   if (input.labels?.length) await setIssueLabels(ex, issue!.id, team.id, input.labels);
+  await recordCreated(ex, issue!.id, source);
   await notifyIssue(ex, { type: 'upsert', id: issue!.id });
   return issue!;
 }
 
-export async function createIssue(input: CreateIssueInput) {
-  const issue = await db.transaction((tx) => createIssueTx(tx, input));
+/** `source` is who did it, for the activity history: 'user', 'mcp', or a connector id. */
+export async function createIssue(input: CreateIssueInput, source = 'user') {
+  const issue = await db.transaction((tx) => createIssueTx(tx, input, source));
   return getIssue(issue.id);
 }
 
-export async function updateIssue(ref: string, patch: UpdateIssueInput) {
+export async function updateIssue(ref: string, patch: UpdateIssueInput, source = 'user') {
   const id = await db.transaction(async (tx) => {
     const issueId = await resolveIssueId(tx, ref);
     const [current] = await tx.select().from(issues).where(eq(issues.id, issueId));
+    const before = await snapshotIssue(tx, issueId);
 
     const set: Partial<typeof issues.$inferInsert> = { updatedAt: new Date() };
     if (patch.title !== undefined) set.title = patch.title;
@@ -263,6 +269,7 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput) {
 
     await tx.update(issues).set(set).where(eq(issues.id, issueId));
     if (patch.labels) await setIssueLabels(tx, issueId, current!.teamId, patch.labels);
+    await recordChanges(tx, issueId, before, source);
     await notifyIssue(tx, { type: 'upsert', id: issueId });
     return issueId;
   });
@@ -286,10 +293,12 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
       if (!row) throw new NotFoundError(`Issue ${id} not found`);
       const sortOrder = i + 1;
       if (row.sortOrder === sortOrder && row.dueDate === dueDate) continue;
+      const before = row.dueDate === dueDate ? null : await snapshotIssue(tx, id);
       await tx
         .update(issues)
         .set({ dueDate, sortOrder, updatedAt: new Date() })
         .where(eq(issues.id, id));
+      if (before) await recordChanges(tx, id, before, 'user');
       await notifyIssue(tx, { type: 'upsert', id });
     }
   });
@@ -329,6 +338,7 @@ export async function upsertFromExternal(source: string, input: ExternalIssueInp
       .where(and(eq(externalLinks.source, source), eq(externalLinks.externalId, input.externalId)));
 
     if (link) {
+      const before = await snapshotIssue(tx, link.issueId);
       await tx
         .update(issues)
         .set({
@@ -343,11 +353,12 @@ export async function upsertFromExternal(source: string, input: ExternalIssueInp
           .set({ url: input.url ?? link.url, metadata: input.metadata ?? link.metadata })
           .where(eq(externalLinks.id, link.id));
       }
+      await recordChanges(tx, link.issueId, before, source);
       await notifyIssue(tx, { type: 'upsert', id: link.issueId });
       return { identifier: await identifierFor(tx, link.issueId), created: false };
     }
 
-    const issue = await createIssueTx(tx, create);
+    const issue = await createIssueTx(tx, create, source);
     await tx.insert(externalLinks).values({
       issueId: issue.id,
       source,

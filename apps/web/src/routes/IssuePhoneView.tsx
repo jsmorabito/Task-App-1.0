@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,6 +25,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Textarea } from '@/components/ui/textarea';
 import { Chip, DateChip } from '../components/Chip';
 import { StatusIcon } from '../components/Icons';
+import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import {
   MilestonePicker,
@@ -35,8 +36,6 @@ import {
 import type { IssueDetail } from '../lib/trpc';
 import { useVisualViewport } from '../lib/useViewport';
 import type { IssuePatch } from './IssueDetailPage';
-
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeStyle: 'short' });
 
 /**
  * The issue page on a phone, after Linear's iOS app: a back button and a "…" menu on top, the
@@ -190,45 +189,11 @@ export function IssuePhoneView({
 
       <section className="mt-8 border-t border-border px-4 pt-5">
         <h2 className="mb-4 text-lg font-medium">Activity</h2>
-        <ol className="flex flex-col">
-          <TimelineItem last={issue.comments.length === 0}>
-            <span className="text-muted-foreground">Created the issue</span>
-            <time
-              dateTime={issue.createdAt.toISOString()}
-              className="mt-0.5 block text-sm text-muted-foreground"
-            >
-              {dateTime.format(issue.createdAt)}
-            </time>
-          </TimelineItem>
-          {issue.comments.map((c, i) => (
-            <TimelineItem key={c.id} last={i === issue.comments.length - 1}>
-              <div className="text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">
-                  {c.source === 'user' ? 'You' : c.source}
-                </span>{' '}
-                · <time dateTime={c.createdAt.toISOString()}>{dateTime.format(c.createdAt)}</time>
-              </div>
-              <p className="mt-1.5 rounded-2xl bg-panel px-3.5 py-2.5 whitespace-pre-wrap">
-                {c.body}
-              </p>
-            </TimelineItem>
-          ))}
-        </ol>
+        <IssueActivity issue={issue} />
       </section>
 
       <CommentComposer onSubmit={onComment} pending={commenting} />
     </div>
-  );
-}
-
-function TimelineItem({ last, children }: { last: boolean; children: ReactNode }) {
-  return (
-    <li className="relative flex gap-3 pb-5 text-base">
-      {/* The dot, and the line down to the next one. */}
-      <span className="mt-2 size-2.5 shrink-0 rounded-full border-[1.5px] border-muted-foreground bg-background" />
-      {!last && <span className="absolute top-5 bottom-0 left-[4.5px] w-px bg-border" />}
-      <div className="min-w-0 flex-1">{children}</div>
-    </li>
   );
 }
 

@@ -77,7 +77,7 @@ export function createMcpServer() {
         'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Status by name (default Todo). Description is Markdown.',
       inputSchema: createIssueInput.shape,
     },
-    async (args) => json(await createIssue(args)),
+    async (args) => json(await createIssue(args, 'mcp')),
   );
 
   server.registerTool(
@@ -87,7 +87,7 @@ export function createMcpServer() {
         'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone.',
       inputSchema: { ref: issueRef, ...updateIssueInput.shape },
     },
-    async ({ ref, ...patch }) => json(await updateIssue(ref, patch)),
+    async ({ ref, ...patch }) => json(await updateIssue(ref, patch, 'mcp')),
   );
 
   server.registerTool(

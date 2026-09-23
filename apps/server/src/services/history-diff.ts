@@ -1,0 +1,76 @@
+/**
+ * Pure part of the issue history: what changed between two snapshots of an issue. Kept apart from
+ * `history.ts` (which touches the database) so it can be unit-tested without one.
+ *
+ * `from`/`to` per field (display snapshots, never ids):
+ * - `title`: string → string
+ * - `description`: null → null (Linear only says "updated the description")
+ * - `status`: { name, type } → { name, type }
+ * - `priority`: number → number (0 none … 4 low)
+ * - `dueDate`: 'YYYY-MM-DD' | null
+ * - `project`, `milestone`: { name } | null
+ * - `labels`: null → { added: string[], removed: string[] }
+ * - `created`: null → null
+ */
+
+export type StateSnapshot = { name: string; type: string };
+export type NamedSnapshot = { name: string } | null;
+
+export type IssueSnapshot = {
+  title: string;
+  description: string | null;
+  status: StateSnapshot;
+  priority: number;
+  dueDate: string | null;
+  project: NamedSnapshot;
+  milestone: NamedSnapshot;
+  labels: string[];
+};
+
+export type HistoryField =
+  | 'created'
+  | 'title'
+  | 'description'
+  | 'status'
+  | 'priority'
+  | 'dueDate'
+  | 'project'
+  | 'milestone'
+  | 'labels';
+
+export type HistoryEntry = { field: HistoryField; from: unknown; to: unknown };
+
+/** In timeline order: the status first, like Linear, then the rest of the properties. */
+export function diffSnapshots(before: IssueSnapshot, after: IssueSnapshot): HistoryEntry[] {
+  const out: HistoryEntry[] = [];
+  if (before.status.name !== after.status.name || before.status.type !== after.status.type) {
+    out.push({ field: 'status', from: before.status, to: after.status });
+  }
+  if (before.title !== after.title) {
+    out.push({ field: 'title', from: before.title, to: after.title });
+  }
+  if ((before.description ?? '') !== (after.description ?? '')) {
+    out.push({ field: 'description', from: null, to: null });
+  }
+  if (before.priority !== after.priority) {
+    out.push({ field: 'priority', from: before.priority, to: after.priority });
+  }
+  if (before.dueDate !== after.dueDate) {
+    out.push({ field: 'dueDate', from: before.dueDate, to: after.dueDate });
+  }
+  if (before.project?.name !== after.project?.name) {
+    out.push({ field: 'project', from: before.project, to: after.project });
+  }
+  if (before.milestone?.name !== after.milestone?.name) {
+    out.push({ field: 'milestone', from: before.milestone, to: after.milestone });
+  }
+  const added = after.labels.filter((l) => !before.labels.includes(l));
+  const removed = before.labels.filter((l) => !after.labels.includes(l));
+  if (added.length || removed.length) {
+    out.push({ field: 'labels', from: null, to: { added, removed } });
+  }
+  return out;
+}
+
+/** Two values of one field are the same (so a coalesced change that was undone disappears). */
+export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

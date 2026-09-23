@@ -293,15 +293,15 @@ palette, teams, Settings). Tabs light up by path pattern (`/team/:key` → Issue
 
 On phones `CreateIssueDialog` renders `CreateIssueSheet` instead (same state, `useIsPhone()` in `lib/useViewport.ts`):
 a Linear-style full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row
-of property chips. It is sized to `window.visualViewport` (`useVisualViewport`), so it ends at the top of the
-keyboard: iOS doesn't resize the layout viewport for the keyboard, so `bottom: 0` would sit behind it. Measure the
-layout viewport with `documentElement.clientHeight`, not `innerHeight` (iOS shrinks that with the keyboard too). What
-iOS shows behind the keyboard (it scrolls the page up) is painted in the _root element's background_, never by
-anything the page draws there (a dimmed backdrop, `theme-color`, content painted past the sheet were all tried on a
-device), so while the sheet is open it sets `<html>`'s background to `--popover`. Its backdrop is opaque
-`bg-background`, not the dimming scrim, because a Home Screen app's status bar is painted by iOS in the page background,
-fixed at launch. Don't use `apple-mobile-web-app-status-bar-style: black-translucent` to draw under it: iOS then
-sizes the layout viewport short by the status bar's height, so everything at `bottom` floats ~47pt too high. The due-date chip is covered by a
+of property chips. It is a card with rounded corners, sized to `window.visualViewport` (`useVisualViewport`) so it
+ends just above the keyboard: iOS doesn't resize the layout viewport for the keyboard, so `bottom: 0` would sit behind
+it. Measure the layout viewport with `documentElement.clientHeight`, not `innerHeight` (iOS shrinks that with the
+keyboard too). Its backdrop is opaque `bg-background`, not the dimming scrim: in the Home Screen app iOS paints the
+status bar and the area behind the keyboard itself, in the page background, and nothing the page does reaches them —
+tried on a device: a dimmed backdrop, `theme-color`, a band under the notch, content painted past the sheet, `<html>`'s
+background. So the sheet floats on that one color instead of running under the keyboard like Linear's. Don't use
+`apple-mobile-web-app-status-bar-style: black-translucent` either: iOS then sizes the layout viewport short by the status
+bar's height, so everything at `bottom` floats ~47pt too high. The due-date chip is covered by a
 transparent native `<input type="date">` so the tap opens the phone's own picker. Text inputs on phones must be ≥16px
 (`text-base md:text-sm`, like `Input`/`CommandInput`), or iOS zooms the page on focus.
 

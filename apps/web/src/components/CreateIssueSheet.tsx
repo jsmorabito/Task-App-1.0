@@ -79,12 +79,14 @@ export function CreateIssueSheet({
           // Runs down to the bottom of the layout viewport, behind the keyboard and its accessory
           // bar (iOS doesn't shrink the layout viewport for them), so the sheet's color continues
           // under them; the padding lifts the content to the visible bottom, keeping the chip row
-          // right on top of the keyboard.
+          // right on top of the keyboard. iOS may instead scroll the page up by the keyboard's
+          // height, which uncovers the canvas *below* the layout viewport, so the sheet's color
+          // also continues past its bottom edge (`after:`).
           style={{
             top: `calc(${viewport.top}px + env(safe-area-inset-top) + 0.5rem)`,
             paddingBottom: viewport.bottomInset,
           }}
-          className="fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-3xl bg-popover text-popover-foreground ring-1 ring-foreground/10 duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom"
+          className="fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-3xl border-x border-t border-foreground/10 bg-popover text-popover-foreground duration-200 after:absolute after:inset-x-0 after:top-full after:h-screen after:bg-popover outline-none data-open:animate-in data-open:slide-in-from-bottom"
         >
           <DialogPrimitive.Title className="sr-only">Create issue</DialogPrimitive.Title>
           <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">

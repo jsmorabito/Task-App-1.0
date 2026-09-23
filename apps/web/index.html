@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Home Screen app, dark theme: let the page draw under the status bar (so a dialog's backdrop
+         dims it, like a native sheet) instead of iOS painting it opaque in a color fixed at launch.
+         `#root` pads itself down by the safe-area inset. `black-translucent` always draws the
+         status bar text white, so the light theme switches to `default` (opaque bar, dark text) in
+         the script below and in src/lib/theme.ts. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <!-- v2: bump this query string whenever logo.svg's artwork changes, since browsers cache
          favicons by URL and often ignore normal HTTP cache headers for them. -->
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2" />
@@ -25,6 +31,9 @@
           stored === 'dark' ||
           (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document
+          .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+          .setAttribute('content', dark ? 'black-translucent' : 'default');
       })();
     </script>
   </head>

@@ -24,7 +24,12 @@ function resolve(pref: ThemePreference): ResolvedTheme {
 }
 
 function apply() {
-  document.documentElement.dataset.theme = resolve(preference);
+  const theme = resolve(preference);
+  document.documentElement.dataset.theme = theme;
+  // Keep in sync with index.html: iOS reads this when the Home Screen app starts or is added.
+  document
+    .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+    ?.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
   listeners.forEach((listener) => listener());
 }
 

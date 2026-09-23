@@ -195,14 +195,6 @@ function CalendarSection() {
 
       {error && <p className="text-sm text-destructive">Couldn't load the feed: {error.message}</p>}
 
-      {data && !data.enabled && (
-        <p className="text-sm text-muted-foreground">
-          Off. Set <code className="font-mono text-xs">CALENDAR_TOKEN</code> (
-          <code className="font-mono text-xs">openssl rand -hex 32</code>) and restart the API to
-          turn it on.
-        </p>
-      )}
-
       {url && webcal && (
         <>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -226,7 +218,7 @@ function CalendarSection() {
           <p className="mt-2 text-xs text-muted-foreground">
             {local
               ? 'This is a localhost address, which only this computer can reach. Open Settings from the address your phone uses (e.g. your Tailscale name) to get a URL it can subscribe to.'
-              : 'The URL contains a secret: anyone with it can read your due tasks. Change CALENDAR_TOKEN to revoke it.'}
+              : 'The URL contains a secret: anyone with it can read your due tasks. To revoke it, set CALENDAR_TOKEN to a new value.'}
           </p>
         </>
       )}

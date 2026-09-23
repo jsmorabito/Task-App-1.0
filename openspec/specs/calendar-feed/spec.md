@@ -30,18 +30,24 @@ of the issue.
 
 ### Requirement: Feed access
 
-The feed SHALL require `?token=` equal to `CALENDAR_TOKEN` when that setting is present. Without it the feed
-SHALL be available only when sign-in is not enabled. A refused request SHALL get 404.
+The feed SHALL require a `?token=`: `CALENDAR_TOKEN` when that setting is present, otherwise a value derived
+from `SESSION_SECRET`, so the feed is available with no extra setting wherever sign-in is enabled. Only when
+neither is set (sign-in off) SHALL the feed be open. A refused request SHALL get 404.
 
 #### Scenario: Wrong or missing token
 
-- **WHEN** `CALENDAR_TOKEN` is set and a request has no token or a different one
+- **WHEN** a token is required and a request has no token or a different one
 - **THEN** the response is 404
 
 #### Scenario: Sign-in enabled, no calendar token
 
 - **WHEN** sign-in is enabled and `CALENDAR_TOKEN` is not set
-- **THEN** the feed is off (404) and Settings says how to turn it on
+- **THEN** the feed works with the derived token, and Settings shows the URL containing it
+
+#### Scenario: Revoke
+
+- **WHEN** `CALENDAR_TOKEN` is set to a new value
+- **THEN** URLs with the previous token get 404
 
 ### Requirement: Subscribe from Settings
 

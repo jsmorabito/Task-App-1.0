@@ -1,7 +1,7 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { and, asc, eq, isNotNull, notInArray } from 'drizzle-orm';
 import { db, schema } from '../db';
-import { authEnabled, env } from '../env';
+import { env } from '../env';
 import { renderCalendar, type CalendarEntry } from './ical';
 
 const { issues, teams, workflowStates } = schema;
@@ -9,26 +9,31 @@ const { issues, teams, workflowStates } = schema;
 export const CALENDAR_PATH = '/calendar.ics';
 
 /**
- * Who may read the feed. Calendar apps can't send a header or a cookie, so the credential is a
- * `?token=` in the URL — its own token, so a leaked calendar URL can't write issues or open /mcp.
- * Unset: open like the rest of a login-less local setup, but off once sign-in is enabled (which
- * production requires), so it can never be the one unauthenticated way to read tasks.
+ * The feed's `?token=`. Calendar apps can't send a header or a cookie, so the credential rides in
+ * the URL — and it isn't API_TOKEN, so a leaked calendar URL can't write issues or open /mcp.
+ * CALENDAR_TOKEN when set (change it to revoke subscriptions); otherwise derived from
+ * SESSION_SECRET, so the feed works with no extra setting wherever sign-in is on. Neither: sign-in
+ * is off too (env.ts requires SESSION_SECRET with it), and the feed is as open as the app.
  */
-export const calendarFeedEnabled = () => Boolean(env.CALENDAR_TOKEN) || !authEnabled;
+const calendarToken = () =>
+  env.CALENDAR_TOKEN ??
+  (env.SESSION_SECRET
+    ? createHmac('sha256', env.SESSION_SECRET).update('calendar-feed').digest('base64url')
+    : undefined);
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
 export function checkCalendarToken(given: string | undefined): boolean {
-  if (!env.CALENDAR_TOKEN) return !authEnabled;
+  const token = calendarToken();
+  if (!token) return true;
   // Hash both sides so the comparison is constant-time whatever the lengths.
-  return timingSafeEqual(digest(given ?? ''), digest(env.CALENDAR_TOKEN));
+  return timingSafeEqual(digest(given ?? ''), digest(token));
 }
 
 /** The feed's path and query, for Settings to turn into a subscribable URL. */
 export function calendarFeed() {
-  if (!calendarFeedEnabled()) return { enabled: false as const, path: null };
-  const query = env.CALENDAR_TOKEN ? `?token=${encodeURIComponent(env.CALENDAR_TOKEN)}` : '';
-  return { enabled: true as const, path: `${CALENDAR_PATH}${query}` };
+  const token = calendarToken();
+  return { path: `${CALENDAR_PATH}${token ? `?token=${encodeURIComponent(token)}` : ''}` };
 }
 
 /** Open issues with a due date, as calendar entries (completed and canceled ones drop off). */

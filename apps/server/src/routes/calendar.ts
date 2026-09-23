@@ -1,17 +1,12 @@
 import { Hono } from 'hono';
-import {
-  CALENDAR_PATH,
-  calendarFeedEnabled,
-  checkCalendarToken,
-  renderCalendarFeed,
-} from '../services/calendar';
+import { CALENDAR_PATH, checkCalendarToken, renderCalendarFeed } from '../services/calendar';
 
 export const calendarRoutes = new Hono();
 
 /** Due dates as a subscribable iCalendar feed (`webcal://…/calendar.ics?token=…`). */
 calendarRoutes.get(CALENDAR_PATH, async (c) => {
-  // 404 rather than 401 either way: don't advertise the feed to someone without the token.
-  if (!calendarFeedEnabled() || !checkCalendarToken(c.req.query('token'))) {
+  // 404 rather than 401: don't advertise the feed to someone without the token.
+  if (!checkCalendarToken(c.req.query('token'))) {
     return c.text('Not found', 404);
   }
 

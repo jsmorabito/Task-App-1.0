@@ -79,6 +79,9 @@ async function resolveIssueId(ex: Executor, ref: string) {
   return row.id;
 }
 
+/** `resolveIssueId` for other services: a uuid or identifier to the issue's uuid. */
+export const resolveIssueRef = (ref: string) => resolveIssueId(db, ref);
+
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export async function listIssues(filter: ListIssuesInput = {}) {
@@ -124,6 +127,13 @@ export async function listIssues(filter: ListIssuesInput = {}) {
     orderBy: [desc(issues.createdAt)],
     limit: filter.limit ?? 200,
   });
+  return rows.map(present);
+}
+
+/** Issues by uuid, in list shape (for the inbox); missing ids are skipped. */
+export async function getIssuesByIds(ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await db.query.issues.findMany({ where: inArray(issues.id, ids), with: listWith });
   return rows.map(present);
 }
 

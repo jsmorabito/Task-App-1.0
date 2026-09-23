@@ -10,6 +10,7 @@ import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { TabBar } from '../components/TabBar';
+import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { modKeyLabel, useModHotkey } from '../lib/useModHotkey';
@@ -25,6 +26,7 @@ export function Layout() {
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { teamKey } = useParams();
+  const unread = useInboxUnreadCount();
   const [creating, setCreating] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -73,6 +75,12 @@ export function Layout() {
         </Button>
 
         <nav className="flex flex-col gap-0.5">
+          <NavLink to="/inbox" className={navCls}>
+            Inbox
+            {!!unread && (
+              <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>
+            )}
+          </NavLink>
           <NavLink to="/" end className={navCls}>
             All issues
           </NavLink>

@@ -19,7 +19,7 @@ export const MOD = 'Mod';
 
 /**
  * What the `?` sheet lists. The bindings themselves live in `Layout.tsx` (global) and
- * `useListNavigation.ts` (issue list, week board): when you change one, change it here.
+ * `useListNavigation.ts` (issue list, week board, inbox) and `InboxPage.tsx` (E / U): when you change one, change it here.
  */
 export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   {
@@ -39,6 +39,15 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { label: 'Change status', keys: [['S']] },
       { label: 'Set priority', keys: [['P']] },
       { label: 'Clear the selection', keys: [['Esc']] },
+    ],
+  },
+  {
+    title: 'Inbox',
+    shortcuts: [
+      { label: 'Next / previous notification', keys: [['J'], ['K'], ['↓'], ['↑']] },
+      { label: 'Open the issue (marks it read)', keys: [['Enter'], ['O']] },
+      { label: 'Mark read / unread', keys: [['U']] },
+      { label: 'Archive', keys: [['E']] },
     ],
   },
   {

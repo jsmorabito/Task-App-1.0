@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Box,
   CalendarDays,
+  Inbox,
   ListTodo,
   Monitor,
   Moon,
@@ -113,6 +114,13 @@ export function CommandPalette({
   const navigation = useMemo<Cmd[]>(() => {
     const go = (to: string) => () => navigate(to);
     return [
+      {
+        id: 'nav-inbox',
+        label: 'Inbox',
+        keywords: ['notifications'],
+        Icon: Inbox,
+        run: go('/inbox'),
+      },
       { id: 'nav-all', label: 'All issues', Icon: ListTodo, run: go('/') },
       { id: 'nav-projects', label: 'Projects', Icon: Box, run: go('/projects') },
       { id: 'nav-week', label: 'Week board', Icon: CalendarDays, run: go('/week') },

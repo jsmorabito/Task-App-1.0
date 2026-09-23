@@ -82,7 +82,7 @@ function Meta({ source, at }: { source: string; at: Date }) {
 }
 
 /** 'user' is the owner; others are 'mcp' (Claude) or a connector id. */
-function Actor({ source }: { source: string }) {
+export function Actor({ source }: { source: string }) {
   const name =
     source === 'user'
       ? 'You'
@@ -99,7 +99,7 @@ const B = ({ children }: { children: ReactNode }) => (
 const isStateType = (t: unknown): t is StateType =>
   typeof t === 'string' && (STATE_TYPE_ORDER as readonly string[]).includes(t);
 
-function historyIcon(row: HistoryRow): ReactNode {
+export function historyIcon(row: Pick<HistoryRow, 'field' | 'to'>): ReactNode {
   if (row.field === 'status') {
     const type = (row.to as { type?: unknown } | null)?.type;
     return isStateType(type) ? <StatusIcon type={type} /> : null;
@@ -116,7 +116,11 @@ const priorityLabel = (v: unknown) => PRIORITIES.find((p) => p.value === v)?.lab
 const dateLabel = (v: unknown) => (typeof v === 'string' ? formatMonthDay(v) : null);
 
 /** The sentence after the actor, e.g. "changed status from Backlog to Todo". */
-function describe({ field, from, to }: HistoryRow): ReactNode {
+export function describe({
+  field,
+  from,
+  to,
+}: Pick<HistoryRow, 'field' | 'from' | 'to'>): ReactNode {
   switch (field) {
     case 'status':
       return (
@@ -208,7 +212,7 @@ const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 /** "just now", "5 minutes ago", "yesterday", then a date — like Linear's timeline. */
-function When({ at }: { at: Date }) {
+export function When({ at }: { at: Date }) {
   const seconds = (Date.now() - at.getTime()) / 1000;
   const text =
     seconds < 60

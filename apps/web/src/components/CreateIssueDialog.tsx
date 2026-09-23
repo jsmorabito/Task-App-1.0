@@ -4,8 +4,11 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { PRIORITIES } from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
-import { MilestoneIcon } from './Icons';
+import { useIsPhone } from '../lib/useViewport';
+import { CreateIssueSheet } from './CreateIssueSheet';
+import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineTextarea } from './InlineField';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField } from './Picker';
@@ -31,7 +34,10 @@ export function CreateIssueDialog({
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { data: projects } = useQuery(trpc.project.list.queryOptions());
 
+  const phone = useIsPhone();
   const [teamKey, setTeamKey] = useState(defaultTeamKey ?? '');
+  // '' = the server's default status for the team (its first "unstarted" one).
+  const [stateId, setStateId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState(0);
@@ -42,6 +48,17 @@ export function CreateIssueDialog({
   const { data: milestones } = useQuery(
     trpc.milestone.list.queryOptions({ projectId }, { enabled: !!projectId }),
   );
+
+  // No explicit choice means the server's default: the first team.
+  const team = teams?.find((t) => t.key === teamKey) ?? teams?.[0];
+  // Only the phone sheet has a status chip.
+  const { data: states } = useQuery(
+    trpc.state.list.queryOptions(
+      { teamId: team?.id ?? '' },
+      { enabled: phone && !!team, staleTime: 60_000 },
+    ),
+  );
+  const defaultState = states?.find((s) => s.type === 'unstarted') ?? states?.[0];
 
   const create = useMutation(
     trpc.issue.create.mutationOptions({
@@ -73,6 +90,7 @@ export function CreateIssueDialog({
     if (!title.trim() || create.isPending) return;
     create.mutate({
       teamKey: teamKey || undefined,
+      stateId: stateId || undefined,
       title,
       description: description || undefined,
       priority,
@@ -87,6 +105,81 @@ export function CreateIssueDialog({
   };
 
   const error = create.error ?? fill.error;
+  const fillWithAI = () => title.trim() && fill.mutate({ text: title });
+
+  const projectOptions = [
+    { value: '', label: 'No project', icon: <Box size={14} /> },
+    ...(projects ?? []).map((p) => ({ value: p.id, label: p.name, icon: <Box size={14} /> })),
+  ];
+  const milestoneOptions = [
+    { value: '', label: 'No milestone', icon: <MilestoneIcon /> },
+    ...(milestones ?? []).map((m) => ({
+      value: m.id,
+      label: m.name,
+      icon: <MilestoneIcon progress={m.progress} />,
+    })),
+  ];
+  const teamOptions = (teams ?? []).map((t) => ({
+    value: t.key,
+    label: t.name,
+    keywords: [t.key],
+    icon: <span className="font-mono text-xs text-muted-foreground">{t.key}</span>,
+  }));
+  const changeProject = (id: string) => {
+    setProjectId(id);
+    // A milestone only exists within its project.
+    setMilestoneId('');
+  };
+
+  if (phone) {
+    return (
+      <CreateIssueSheet
+        fields={{
+          title: { value: title, onChange: setTitle },
+          description: { value: description, onChange: setDescription },
+          team: {
+            value: team?.key ?? '',
+            options: teamOptions,
+            onChange: (key) => {
+              setTeamKey(key);
+              // Statuses are per team.
+              setStateId('');
+            },
+          },
+          status: {
+            value: stateId || defaultState?.id || '',
+            options: (states ?? []).map((s) => ({
+              value: s.id,
+              label: s.name,
+              type: s.type,
+              icon: <StatusIcon type={s.type} />,
+            })),
+            onChange: setStateId,
+          },
+          priority: {
+            value: priority,
+            options: PRIORITIES.map((p) => ({
+              value: p.value,
+              label: p.label,
+              icon: <PriorityIcon priority={p.value} />,
+            })),
+            onChange: setPriority,
+          },
+          dueDate: { value: dueDate, onChange: setDueDate },
+          labels: { value: labels, onChange: setLabels },
+          project: { value: projectId, options: projectOptions, onChange: changeProject },
+          milestone: { value: milestoneId, options: milestoneOptions, onChange: setMilestoneId },
+        }}
+        canSubmit={!!title.trim()}
+        pending={create.isPending}
+        error={error?.message}
+        onSubmit={submit}
+        onFill={fillWithAI}
+        filling={fill.isPending}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -130,32 +223,14 @@ export function CreateIssueDialog({
             />
             <PickerField
               value={projectId}
-              options={[
-                { value: '', label: 'No project', icon: <Box size={14} /> },
-                ...(projects ?? []).map((p) => ({
-                  value: p.id,
-                  label: p.name,
-                  icon: <Box size={14} />,
-                })),
-              ]}
-              onChange={(id) => {
-                setProjectId(id);
-                // A milestone only exists within its project.
-                setMilestoneId('');
-              }}
+              options={projectOptions}
+              onChange={changeProject}
               placeholder="Set project…"
             />
             {projectId && (
               <PickerField
                 value={milestoneId}
-                options={[
-                  { value: '', label: 'No milestone', icon: <MilestoneIcon /> },
-                  ...(milestones ?? []).map((m) => ({
-                    value: m.id,
-                    label: m.name,
-                    icon: <MilestoneIcon progress={m.progress} />,
-                  })),
-                ]}
+                options={milestoneOptions}
                 // While the list loads, a preset milestone has no option to show yet.
                 fallback={{ value: milestoneId, label: 'Milestone…', icon: <MilestoneIcon /> }}
                 onChange={setMilestoneId}
@@ -164,14 +239,8 @@ export function CreateIssueDialog({
             )}
             {teams && teams.length > 1 && (
               <PickerField
-                // No explicit choice means the server's default: the first team.
-                value={teamKey || teams[0]!.key}
-                options={teams.map((t) => ({
-                  value: t.key,
-                  label: t.name,
-                  keywords: [t.key],
-                  icon: <span className="font-mono text-xs text-muted-foreground">{t.key}</span>,
-                }))}
+                value={team!.key}
+                options={teamOptions}
                 onChange={setTeamKey}
                 placeholder="Choose team…"
               />
@@ -184,7 +253,7 @@ export function CreateIssueDialog({
             <Button
               type="button"
               variant="outline"
-              onClick={() => title.trim() && fill.mutate({ text: title })}
+              onClick={fillWithAI}
               disabled={!title.trim() || fill.isPending}
               title="Fill the fields from your text using the local LLM"
             >

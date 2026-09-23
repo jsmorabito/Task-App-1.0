@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { NavLink, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { BottomTabBar } from '../components/BottomTabBar';
 import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
@@ -46,7 +47,7 @@ export function Layout() {
 
   return (
     <div className="flex h-full">
-      <aside className="flex w-56 shrink-0 flex-col gap-3 border-r border-border bg-panel p-2">
+      <aside className="hidden w-56 shrink-0 flex-col gap-3 border-r border-border bg-panel p-2 md:flex">
         <div className="flex h-7 items-center justify-between px-2">
           <span className="flex items-center gap-2 font-semibold tracking-tight">
             <img src="/logo.svg" alt="" className="size-5 rounded-[5px]" />
@@ -105,11 +106,19 @@ export function Layout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <TabBar />
-        <main data-scroll-container className="min-w-0 flex-1 overflow-y-auto">
+        <div className="hidden md:contents">
+          <TabBar />
+        </div>
+        {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}
+        <main
+          data-scroll-container
+          className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"
+        >
           <Outlet />
         </main>
       </div>
+
+      <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => setPaletteOpen(true)} />
 
       <CommandPalette
         open={paletteOpen}

@@ -282,6 +282,15 @@ Drag-and-drop is `@dnd-kit/core`: `MouseSensor` (6px to start, so a click still 
 (250ms press-and-hold, so swiping still scrolls the board). No keyboard sensor yet. The drop position is computed from
 the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`), not from dnd-kit's sortable.
 
+### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
+
+Below `md` the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,
+icon-only pill copied from Trainer's: Issues, Week, New issue, Projects, and a Menu (`DropdownMenu`: Search → the
+palette, teams, Settings). Tabs light up by path pattern (`/team/:key` → Issues, `/team/:key/week` → Week), not
+`NavLink` prefix matching. The bar hides while a text field has focus (stand-in for the on-screen keyboard), and
+`<main>` gets bottom padding on phones so it never covers the last row. `viewport-fit=cover` in `index.html` makes
+`env(safe-area-inset-bottom)` non-zero.
+
 ### Command palette (`apps/web/src/components/CommandPalette.tsx`)
 
 Cmd/Ctrl+K (or the sidebar "Search" button) opens it; `Layout` owns `paletteOpen`, mounts it, and disables the hotkey

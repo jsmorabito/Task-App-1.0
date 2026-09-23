@@ -223,7 +223,10 @@ option, as `variant="field"` (full-width, for forms) or `variant="icon"` (icon-o
 `shortcut` feed its tooltip). `StatusPicker` and `PriorityPicker` each render one `PickerField`. `StatusPicker` fetches
 the team's statuses on first open with `queryClient.fetchQuery`, not `useQuery`: a list has a picker on every row, and an
 observer per row would all be notified on each cache update. Search is plain substring on label/keywords, not cmdk's
-fuzzy default. Give a picker a `fallback` for a value that may not be in `options` (loading, gone): the detail page's
+fuzzy default. On phones (`useIsPhone()`) `Picker` opens a Linear iOS-style modal card instead of the popover
+(`PickerModal`: `title` heading — `PickerField` passes its `label` —, close button, big rows, a check on the current
+value, no search field so the keyboard doesn't cover the list); the trigger becomes a `Dialog.Trigger asChild`, so the
+same forwarding rule applies. Give a picker a `fallback` for a value that may not be in `options` (loading, gone): the detail page's
 project field uses the issue's own `project`, so it is right even if the project list never loads. The trigger passed to `Picker` must forward its
 props and ref to a DOM node (`Button` does): `PopoverTrigger asChild` injects the click handler and aria attributes,
 and a wrapper component that drops them yields a button that silently does nothing (`IconTrigger` spreads its rest

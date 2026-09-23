@@ -228,7 +228,9 @@ fuzzy default. On phones (`useIsPhone()`) `Picker` opens a Linear iOS-style moda
 value; a search-to-filter pill only with `searchable` — project, milestone and team, the lists that grow — because it
 takes focus and brings up the keyboard; status and priority are quicker to tap without). The card is `PhoneModal` +
 `PhoneModalSearch`, exported for other phone pickers (`TeamIconPicker` uses them); a searchable one is pinned to the top
-(`anchor="top"`) so filtering moves only its bottom edge; the trigger becomes a `Dialog.Trigger asChild`, so the
+(`anchor="top"`) so filtering moves only its bottom edge; its scrolling part takes `phoneModalScrollProps` (a drag blurs the search field, closing the
+keyboard like an iOS list, since with the keyboard up iOS pans the page under the card instead of scrolling the list;
+`overscroll-contain`); the trigger becomes a `Dialog.Trigger asChild`, so the
 same forwarding rule applies. Give a picker a `fallback` for a value that may not be in `options` (loading, gone): the detail page's
 project field uses the issue's own `project`, so it is right even if the project list never loads. The trigger passed to `Picker` must forward its
 props and ref to a DOM node (`Button` does): `PopoverTrigger asChild` injects the click handler and aria attributes,

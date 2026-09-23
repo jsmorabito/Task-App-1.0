@@ -81,7 +81,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useIsPhone } from '../lib/useViewport';
-import { PhoneModal, PhoneModalSearch } from './Picker';
+import { PhoneModal, PhoneModalSearch, phoneModalScrollProps } from './Picker';
 
 /**
  * The suggested team icons, by lucide name (what `teams.icon` stores): shown first in the picker,
@@ -312,8 +312,10 @@ export function TeamIconPicker({
 
   const grid = (
     <div
+      onTouchMove={phone ? phoneModalScrollProps.onTouchMove : undefined}
       className={cn(
-        'grid min-h-0 overflow-y-auto',
+        'grid',
+        phoneModalScrollProps.className,
         phone ? 'grid-cols-6 gap-1 px-3 pt-2 pb-1' : 'max-h-60 grid-cols-8 gap-0.5',
       )}
     >

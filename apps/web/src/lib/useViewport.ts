@@ -31,8 +31,9 @@ function read(): VisualViewport {
   return {
     top: vv.offsetTop,
     bottomInset,
-    // The on-screen keyboard is the only thing that hides this much.
-    keyboardOpen: bottomInset > 120,
+    // The on-screen keyboard is the only thing that hides this much. Not `bottomInset`: iOS may
+    // instead scroll the visual viewport down so that it ends at the layout viewport's bottom.
+    keyboardOpen: layoutHeight - vv.height > 120,
   };
 }
 

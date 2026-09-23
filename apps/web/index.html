@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Home Screen app: let the page draw under the status bar (so a dialog's backdrop dims it,
+         like a native sheet) instead of iOS painting it opaque in a color fixed at launch. `#root`
+         pads itself down by the safe-area inset. iOS reads this when the icon is added. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <!-- v2: bump this query string whenever logo.svg's artwork changes, since browsers cache
          favicons by URL and often ignore normal HTTP cache headers for them. -->
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2" />

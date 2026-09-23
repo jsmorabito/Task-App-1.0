@@ -225,7 +225,10 @@ the team's statuses on first open with `queryClient.fetchQuery`, not `useQuery`:
 observer per row would all be notified on each cache update. Search is plain substring on label/keywords, not cmdk's
 fuzzy default. On phones (`useIsPhone()`) `Picker` opens a Linear iOS-style modal card instead of the popover
 (`PickerModal`: `title` heading — `PickerField` passes its `label` —, close button, big rows, a check on the current
-value, no search field so the keyboard doesn't cover the list); the trigger becomes a `Dialog.Trigger asChild`, so the
+value; a search-to-filter pill only with `searchable` — project, milestone and team, the lists that grow — because it
+takes focus and brings up the keyboard; status and priority are quicker to tap without). The card is `PhoneModal` +
+`PhoneModalSearch`, exported for other phone pickers (`TeamIconPicker` uses them); a searchable one is pinned to the top
+(`anchor="top"`) so filtering moves only its bottom edge; the trigger becomes a `Dialog.Trigger asChild`, so the
 same forwarding rule applies. Give a picker a `fallback` for a value that may not be in `options` (loading, gone): the detail page's
 project field uses the issue's own `project`, so it is right even if the project list never loads. The trigger passed to `Picker` must forward its
 props and ref to a DOM node (`Button` does): `PopoverTrigger asChild` injects the click handler and aria attributes,

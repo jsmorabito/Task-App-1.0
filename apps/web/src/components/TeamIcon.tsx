@@ -75,11 +75,13 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
+import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useIsPhone } from '../lib/useViewport';
+import { PhoneModal, PhoneModalSearch } from './Picker';
 
 /**
  * The icons a team can pick, by lucide name (what `teams.icon` stores). A curated set rather than
@@ -191,7 +193,8 @@ export function TeamIcon({
 }
 
 /**
- * A searchable grid of `TEAM_ICONS` in a popover. `children` is the trigger, and must forward its
+ * A searchable grid of `TEAM_ICONS`: a popover on desktop, a `PhoneModal` (heading, close button,
+ * search field) on phones, like the issue pickers. `children` is the trigger, and must forward its
  * props and ref to a DOM node (a `Button` does), like `Picker`'s. `null` = no icon (letter tile).
  */
 export function TeamIconPicker({
@@ -211,60 +214,96 @@ export function TeamIconPicker({
     return Object.keys(TEAM_ICONS).filter((name) => name.includes(q));
   }, [search]);
 
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (!next) setSearch('');
+  };
   const pick = (icon: string | null) => {
     onChange(icon);
-    setOpen(false);
+    changeOpen(false);
   };
 
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setSearch('');
-      }}
+  const grid = (
+    <div
+      className={cn(
+        'grid min-h-0 overflow-y-auto',
+        phone ? 'grid-cols-6 gap-1 px-3 pt-2 pb-1' : 'max-h-60 grid-cols-8 gap-0.5',
+      )}
     >
+      {names.map((name) => {
+        const Icon = TEAM_ICONS[name]!;
+        return (
+          <Button
+            key={name}
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={name.replace(/-/g, ' ')}
+            aria-pressed={value === name}
+            onClick={() => pick(name)}
+            className={cn(
+              'text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground',
+              phone && "aspect-square size-auto rounded-xl [&_svg:not([class*='size-'])]:size-6",
+            )}
+          >
+            <Icon />
+          </Button>
+        );
+      })}
+    </div>
+  );
+  const empty = names.length === 0 && (
+    <p className={cn('text-muted-foreground', phone ? 'px-5 py-3 text-lg' : 'px-1 py-2 text-sm')}>
+      No icons match.
+    </p>
+  );
+  const remove = value && (
+    <Button
+      type="button"
+      variant="ghost"
+      size={phone ? 'lg' : 'sm'}
+      onClick={() => pick(null)}
+      className={cn(phone && 'mx-3 mb-3 h-12 shrink-0 rounded-xl text-lg font-normal')}
+    >
+      Remove icon
+    </Button>
+  );
+
+  if (phone) {
+    return (
+      <DialogPrimitive.Root open={open} onOpenChange={changeOpen}>
+        <DialogPrimitive.Trigger asChild>{children}</DialogPrimitive.Trigger>
+        {open && (
+          <PhoneModal title="Team icon" anchor="top">
+            <PhoneModalSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="Search icons…"
+              onEnter={() => names[0] && pick(names[0])}
+            />
+            {grid}
+            {empty}
+            {remove}
+          </PhoneModal>
+        )}
+      </DialogPrimitive.Root>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-72 gap-2 p-2"
-        // Not on phones: focusing the search would open the keyboard over the grid.
-        onOpenAutoFocus={(e) => phone && e.preventDefault()}
-      >
+      <PopoverContent align="start" className="w-72 gap-2 p-2">
         <Input
-          autoFocus={!phone}
+          autoFocus
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search icons…"
           aria-label="Search icons"
         />
-        <div className="grid max-h-60 grid-cols-8 gap-0.5 overflow-y-auto">
-          {names.map((name) => {
-            const Icon = TEAM_ICONS[name]!;
-            return (
-              <Button
-                key={name}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={name.replace(/-/g, ' ')}
-                aria-pressed={value === name}
-                onClick={() => pick(name)}
-                className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
-              >
-                <Icon />
-              </Button>
-            );
-          })}
-        </div>
-        {names.length === 0 && (
-          <p className="px-1 py-2 text-sm text-muted-foreground">No icons match.</p>
-        )}
-        {value && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => pick(null)}>
-            Remove icon
-          </Button>
-        )}
+        {grid}
+        {empty}
+        {remove}
       </PopoverContent>
     </Popover>
   );

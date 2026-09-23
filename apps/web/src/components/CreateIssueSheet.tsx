@@ -101,6 +101,7 @@ export function CreateIssueSheet({
                     onChange={f.team.onChange}
                     title="Team"
                     placeholder="Choose team…"
+                    searchable
                     align="center"
                   >
                     <Button
@@ -186,6 +187,7 @@ export function CreateIssueSheet({
                 onChange={f.project.onChange}
                 title="Project"
                 placeholder="Set project…"
+                searchable
               >
                 <Chip empty={!f.project.value}>
                   <Box /> {f.project.value ? (project?.label ?? 'Project') : 'Project'}
@@ -198,6 +200,7 @@ export function CreateIssueSheet({
                   onChange={f.milestone.onChange}
                   title="Milestone"
                   placeholder="Set milestone…"
+                  searchable
                 >
                   <Chip empty={!f.milestone.value}>
                     <MilestoneIcon />

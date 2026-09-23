@@ -320,11 +320,15 @@ inbox events come from other processes and there is no push channel to the brows
 edited. `createTeam()` rejects a key already in use with a `BadRequestError`, not a unique-violation 500. On phones
 the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
 
-Team icons: `teams.icon` stores a lucide name (`flask-conical`); null = the key's first letter on a tile.
-`components/TeamIcon.tsx` has the curated `TEAM_ICONS` map (not all of lucide, which would bloat the bundle), `TeamIcon`
-(render anywhere a team appears — sidebar, phone menu, palette, the create-issue team picker) and `TeamIconPicker` (the
-create dialog, and the icon on each `/teams` row, which calls `team.update`). The server only checks the name's shape;
-a name that later leaves `TEAM_ICONS` falls back to the letter tile.
+Team icons: `teams.icon` stores a lucide name (`flask-conical`); null = the key's first letter on a tile. Any lucide
+icon can be picked. `TEAM_ICONS` (`components/TeamIcon.tsx`) is a bundled set of ~75 suggestions shown first; the full
+set (~1,850, 150 KB gzipped) is `lib/lucideIcons.ts`, only ever imported dynamically so it is its own chunk, fetched when
+the picker opens or a team uses a non-suggested icon (`useAllIcons`; the letter tile shows meanwhile). Names map to
+components with `toPascal` (exact for every lucide name); names picked from the full set are made with `toKebab`, which
+round-trips but differs from lucide's file name for ten icons (`arrow-up-01` vs `arrow-up-0-1`; both resolve). Look icons
+up with `teamIconFor` / `useTeamIcon`, never `TEAM_ICONS[name]` or `icons[name]` (own keys only: `constructor`).
+`TeamIcon` renders one anywhere a team appears; `TeamIconPicker` is the create dialog's and each `/teams` row's picker
+(`team.update`). The server only checks the name's shape; an unknown name falls back to the letter tile.
 
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 

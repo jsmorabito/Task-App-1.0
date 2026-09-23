@@ -12,22 +12,39 @@ const DEFAULT_STATES = [
   { name: 'Canceled', type: 'canceled', color: '#8a919e' },
 ] as const;
 
-export async function createTeam(input: { key: string; name: string }) {
+/** A lucide icon name in kebab case ("rocket", "flask-conical"); the web decides which it offers. */
+function normalizeIcon(icon: string | null | undefined) {
+  if (!icon) return null;
+  if (!/^[a-z][a-z0-9-]{0,39}$/.test(icon)) throw new BadRequestError('Invalid team icon');
+  return icon;
+}
+
+export async function createTeam(input: { key: string; name: string; icon?: string | null }) {
   const key = input.key.trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9]{0,4}$/.test(key)) {
     throw new BadRequestError('Team key must be 1-5 letters/digits and start with a letter');
   }
   const name = input.name.trim();
   if (!name) throw new BadRequestError('Team name is required');
+  const icon = normalizeIcon(input.icon);
   return db.transaction(async (tx) => {
     const [taken] = await tx.select({ id: teams.id }).from(teams).where(eq(teams.key, key));
     if (taken) throw new BadRequestError(`Team key "${key}" is already in use`);
-    const [team] = await tx.insert(teams).values({ key, name }).returning();
+    const [team] = await tx.insert(teams).values({ key, name, icon }).returning();
     await tx
       .insert(workflowStates)
       .values(DEFAULT_STATES.map((s, position) => ({ ...s, position, teamId: team!.id })));
     return team!;
   });
+}
+
+export async function updateTeam(input: { id: string; icon?: string | null }) {
+  const patch: Partial<typeof teams.$inferInsert> = {};
+  if (input.icon !== undefined) patch.icon = normalizeIcon(input.icon);
+  if (Object.keys(patch).length === 0) throw new BadRequestError('Nothing to update');
+  const [team] = await db.update(teams).set(patch).where(eq(teams.id, input.id)).returning();
+  if (!team) throw new BadRequestError('Unknown team');
+  return team;
 }
 
 export function listTeams() {

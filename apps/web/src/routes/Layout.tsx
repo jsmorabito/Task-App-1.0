@@ -12,13 +12,14 @@ import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { TabBar } from '../components/TabBar';
+import { TeamIcon } from '../components/TeamIcon';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { modKeyLabel, useModHotkey } from '../lib/useModHotkey';
 
 const navCls = ({ isActive }: { isActive: boolean }) =>
-  `flex h-7 items-center justify-between rounded-md px-2 text-sm ${
+  `flex h-7 items-center justify-between gap-2 rounded-md px-2 text-sm ${
     isActive
       ? 'bg-raised text-foreground'
       : 'text-muted-foreground hover:bg-raised hover:text-foreground'
@@ -118,7 +119,10 @@ export function Layout() {
           <nav className="flex flex-col gap-0.5">
             {teams?.map((team) => (
               <NavLink key={team.id} to={`/team/${team.key}`} className={navCls}>
-                <span>{team.name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
+                  <span className="truncate">{team.name}</span>
+                </span>
                 <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
               </NavLink>
             ))}

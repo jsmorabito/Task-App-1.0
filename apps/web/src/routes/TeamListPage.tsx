@@ -1,38 +1,50 @@
-import { useQuery } from '@tanstack/react-query';
-import { cn } from 'cn';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { RoundButton } from '../components/PhoneHeader';
-import { useTRPC } from '../lib/trpc';
+import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
+import { useTRPC, type RouterOutputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 
-/** A team's avatar: its key's first letter on a quiet tile (teams have no icon of their own yet). */
-function TeamTile({ teamKey, className }: { teamKey: string; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-md bg-muted font-semibold text-muted-foreground',
-        className,
-      )}
-    >
-      {teamKey[0]}
-    </span>
-  );
-}
+type Team = RouterOutputs['team']['list'][number];
 
 /**
- * `/teams`: every team, each opening its issue list, and where new teams are created. On phones
- * it follows Linear's iOS Teams screen: a big title with a round compose button, and tall rows.
+ * `/teams`: every team, each opening its issue list (a click on its icon changes the icon), and
+ * where new teams are created. On phones it follows Linear's iOS Teams screen: a big title with a
+ * round compose button, and tall rows.
  */
 export function TeamListPage() {
   const trpc = useTRPC();
   const phone = useIsPhone();
   const { data: teams, isPending, error } = useQuery(trpc.team.list.queryOptions());
   const [creating, setCreating] = useState(false);
+  const queryClient = useQueryClient();
+  const update = useMutation(
+    trpc.team.update.mutationOptions({
+      onSettled: () => queryClient.invalidateQueries(trpc.team.pathFilter()),
+    }),
+  );
+  // The row's icon is a button that changes it; the rest of the row opens the team. A button
+  // can't nest inside a link, so the row is a div with the two side by side (like issue rows).
+  const iconButton = (team: Team, size: 'sm' | 'lg') => (
+    <TeamIconPicker value={team.icon} onChange={(icon) => update.mutate({ id: team.id, icon })}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Change ${team.name} icon`}
+        className={size === 'lg' ? 'size-11 rounded-xl' : 'size-7'}
+      >
+        <TeamIcon
+          icon={team.icon}
+          teamKey={team.key}
+          className={size === 'lg' ? 'size-6 text-sm' : 'size-4 text-[10px]'}
+        />
+      </Button>
+    </TeamIconPicker>
+  );
 
   const status = (
     <>
@@ -40,6 +52,11 @@ export function TeamListPage() {
         <p className="p-4 text-sm text-destructive">Couldn't load teams: {error.message}</p>
       )}
       {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {update.error && (
+        <p className="p-4 text-sm text-destructive">
+          Couldn't change the icon: {update.error.message}
+        </p>
+      )}
     </>
   );
   const dialog = creating && <CreateTeamDialog onClose={() => setCreating(false)} />;
@@ -56,15 +73,16 @@ export function TeamListPage() {
         {status}
         <nav className="flex flex-col px-2 pt-2">
           {teams?.map((team) => (
-            <Link
-              key={team.id}
-              to={`/team/${team.key}`}
-              className="flex h-14 items-center gap-4 rounded-xl px-2 text-lg active:bg-accent"
-            >
-              <TeamTile teamKey={team.key} className="size-7 text-sm" />
-              <span className="min-w-0 flex-1 truncate">{team.name}</span>
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </Link>
+            <div key={team.id} className="flex h-14 items-center gap-1 rounded-xl">
+              {iconButton(team, 'lg')}
+              <Link
+                to={`/team/${team.key}`}
+                className="flex h-full min-w-0 flex-1 items-center gap-4 rounded-xl px-2 text-lg active:bg-accent"
+              >
+                <span className="min-w-0 flex-1 truncate">{team.name}</span>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </Link>
+            </div>
           ))}
         </nav>
         {dialog}
@@ -82,15 +100,19 @@ export function TeamListPage() {
       </header>
       {status}
       {teams?.map((team) => (
-        <Link
+        <div
           key={team.id}
-          to={`/team/${team.key}`}
-          className="flex h-9 items-center gap-3 border-b border-border/60 px-4 hover:bg-accent"
+          className="flex h-9 items-center gap-1 border-b border-border/60 pl-2.5 hover:bg-accent"
         >
-          <TeamTile teamKey={team.key} className="size-5 text-xs" />
-          <span className="min-w-0 flex-1 truncate">{team.name}</span>
-          <span className="shrink-0 font-mono text-xs text-muted-foreground">{team.key}</span>
-        </Link>
+          {iconButton(team, 'sm')}
+          <Link
+            to={`/team/${team.key}`}
+            className="flex h-full min-w-0 flex-1 items-center gap-3 pr-4 pl-1"
+          >
+            <span className="min-w-0 flex-1 truncate">{team.name}</span>
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">{team.key}</span>
+          </Link>
+        </div>
       ))}
       {dialog}
     </div>

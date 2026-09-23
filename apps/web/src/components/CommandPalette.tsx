@@ -27,6 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { setThemePreference, useThemePreference, type ThemePreference } from '../lib/theme';
 import { useTRPC } from '../lib/trpc';
 import { StatusIcon } from './Icons';
+import { TEAM_ICONS } from './TeamIcon';
 
 type Cmd = {
   id: string;
@@ -134,7 +135,7 @@ export function CommandPalette({
           label: `${team.name} issues`,
           hint: team.key,
           keywords: [team.key, 'team', 'list'],
-          Icon: ListTodo,
+          Icon: (team.icon && TEAM_ICONS[team.icon]) || ListTodo,
           run: go(`/team/${team.key}`),
         },
         {

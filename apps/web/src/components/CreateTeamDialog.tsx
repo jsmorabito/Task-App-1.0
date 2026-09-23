@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useTRPC } from '../lib/trpc';
+import { TeamIcon, TeamIconPicker } from './TeamIcon';
 
 /**
  * A key suggested from the team name, like Linear's: the initials of a multi-word name
@@ -26,6 +27,7 @@ export function CreateTeamDialog({ onClose }: { onClose: () => void }) {
   // null = follow the name; set once the user edits the key themselves.
   const [customKey, setCustomKey] = useState<string | null>(null);
   const key = customKey ?? suggestTeamKey(name);
+  const [icon, setIcon] = useState<string | null>(null);
 
   const create = useMutation(
     trpc.team.create.mutationOptions({
@@ -41,7 +43,7 @@ export function CreateTeamDialog({ onClose }: { onClose: () => void }) {
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (!valid || create.isPending) return;
-    create.mutate({ name, key });
+    create.mutate({ name, key, icon });
   };
 
   return (
@@ -56,15 +58,32 @@ export function CreateTeamDialog({ onClose }: { onClose: () => void }) {
           }}
           className="flex flex-col gap-3"
         >
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Team name</span>
-            <Input
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Engineering"
-            />
-          </label>
+          {/* Not a wrapping <label>: it would forward clicks on its text to the icon button. */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="team-name" className="text-xs text-muted-foreground">
+              Team name
+            </label>
+            <div className="flex gap-2">
+              <TeamIconPicker value={icon} onChange={setIcon}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Team icon"
+                  className="size-7"
+                >
+                  <TeamIcon icon={icon} teamKey={key || '?'} className="size-4 text-xs" />
+                </Button>
+              </TeamIconPicker>
+              <Input
+                id="team-name"
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Engineering"
+              />
+            </div>
+          </div>
           <label className="flex flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Identifier</span>
             <Input

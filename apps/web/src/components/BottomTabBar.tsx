@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useTRPC } from '../lib/trpc';
+import { TeamIcon } from './TeamIcon';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 
@@ -138,7 +139,8 @@ export function BottomTabBar({
               {teams.map((team) => (
                 <DropdownMenuItem key={team.id} asChild>
                   <Link to={`/team/${team.key}`}>
-                    <Users /> <span className="flex-1">{team.name}</span>
+                    <TeamIcon icon={team.icon} teamKey={team.key} className="size-4 text-[10px]" />
+                    <span className="flex-1">{team.name}</span>
                     <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
                   </Link>
                 </DropdownMenuItem>

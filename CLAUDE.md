@@ -317,6 +317,12 @@ inbox events come from other processes and there is no push channel to the brows
 edited. `createTeam()` rejects a key already in use with a `BadRequestError`, not a unique-violation 500. On phones
 the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
 
+Team icons: `teams.icon` stores a lucide name (`flask-conical`); null = the key's first letter on a tile.
+`components/TeamIcon.tsx` has the curated `TEAM_ICONS` map (not all of lucide, which would bloat the bundle), `TeamIcon`
+(render anywhere a team appears — sidebar, phone menu, palette, the create-issue team picker) and `TeamIconPicker` (the
+create dialog, and the icon on each `/teams` row, which calls `team.update`). The server only checks the name's shape;
+a name that later leaves `TEAM_ICONS` falls back to the letter tile.
+
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 
 Below `md` the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,

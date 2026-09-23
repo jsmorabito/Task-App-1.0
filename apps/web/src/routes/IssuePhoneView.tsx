@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import {
   ArrowUp,
   ChevronLeft,
@@ -10,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,6 +35,7 @@ import {
   StatusPicker,
 } from '../components/IssuePickers';
 import type { IssueDetail } from '../lib/trpc';
+import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useVisualViewport } from '../lib/useViewport';
 import type { IssuePatch } from './IssueDetailPage';
 
@@ -302,6 +304,11 @@ function CommentComposer({
 }) {
   const [body, setBody] = useState('');
   const viewport = useVisualViewport();
+  const formRef = useRef<HTMLFormElement>(null);
+  // Out of the way while the title, description or a label is being typed: it would float right
+  // above the keyboard, over what is being edited.
+  const focused = useFocusedTextField();
+  const away = focused !== null && !formRef.current?.contains(focused);
   const hidden = document.documentElement.clientHeight - viewport.top - viewport.height;
   const submit = () => {
     if (!body.trim() || pending) return;
@@ -313,6 +320,9 @@ function CommentComposer({
 
   return (
     <form
+      ref={formRef}
+      inert={away}
+      aria-hidden={away || undefined}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -322,7 +332,10 @@ function CommentComposer({
           ? `${hidden + 8}px`
           : 'calc(0.5rem + env(safe-area-inset-bottom))',
       }}
-      className="fixed inset-x-4 z-40 mx-auto flex max-w-[420px] items-end gap-1 rounded-3xl border border-border bg-background/70 p-1.5 shadow-lg backdrop-blur-xl backdrop-saturate-150 md:hidden print:hidden"
+      className={cn(
+        'fixed inset-x-4 z-40 mx-auto flex max-w-[420px] items-end gap-1 rounded-3xl border border-border bg-background/70 p-1.5 shadow-lg backdrop-blur-xl backdrop-saturate-150 transition-[translate,opacity] duration-200 md:hidden print:hidden',
+        away && 'pointer-events-none translate-y-4 opacity-0',
+      )}
     >
       <Plus aria-hidden className="m-2.5 size-5 shrink-0 text-muted-foreground" />
       <Textarea

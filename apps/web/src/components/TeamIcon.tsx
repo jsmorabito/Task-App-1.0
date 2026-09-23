@@ -165,6 +165,15 @@ export const TEAM_ICONS: Record<string, LucideIcon> = {
 };
 
 /**
+ * The component for a stored icon name, or undefined for none or an unknown one. Own keys only:
+ * a plain lookup would also find inherited properties (`constructor` → `Object`), which the
+ * server's shape check lets through and React can't render.
+ */
+export function teamIconFor(name: string | null | undefined): LucideIcon | undefined {
+  return name && Object.hasOwn(TEAM_ICONS, name) ? TEAM_ICONS[name] : undefined;
+}
+
+/**
  * A team's icon: its lucide icon, or (none chosen) its key's first letter on a quiet tile. Size it
  * with a `size-*` class; the letter scales with a `text-*` class.
  */
@@ -177,7 +186,7 @@ export function TeamIcon({
   teamKey: string;
   className?: string;
 }) {
-  const Icon = icon ? TEAM_ICONS[icon] : undefined;
+  const Icon = teamIconFor(icon);
   if (Icon) return <Icon aria-hidden className={cn('shrink-0 text-muted-foreground', className)} />;
   return (
     <span

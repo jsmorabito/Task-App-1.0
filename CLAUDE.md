@@ -121,6 +121,7 @@ login, so local dev is unchanged; with `NODE_ENV=production` the server _refuses
   unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why.
 - **Two credentials, two audiences.** Browser → session cookie (`/trpc`). Machines → `Authorization: Bearer API_TOKEN`
   (`/webhooks/*`, `/connectors*`, `/mcp`). A session doesn't open the webhooks and the token doesn't open `/trpc`.
+  A third, read-only one: `?token=CALENDAR_TOKEN` for `/calendar.ics` (calendar apps can't send headers).
 - Sessions are stateless, so they can't be revoked one by one: sign-out clears the cookie on that browser; to sign
   out everywhere, change `SESSION_SECRET`. Login is rate-limited (8 failures / 15 min, keyed by the last
   X-Forwarded-For hop). To support more than one person, replace `isAuthenticated`/`checkPassword`/`newSessionToken` —
@@ -322,6 +323,13 @@ spec: the OpenSpec capability `command-palette`.
   palette composes `Command` inside `Dialog.Root`.
 - **A command that opens another dialog must run from `onCloseAutoFocus`** (`opensDialog` flag): while the palette is
   mounted its focus trap pulls the new dialog's autofocus straight back.
+
+### Calendar feed (`services/ical.ts`, `services/calendar.ts`, `routes/calendar.ts`)
+
+`GET /calendar.ics?token=CALENDAR_TOKEN`: open issues with a due date as all-day iCalendar events (UID = issue
+uuid), which calendar apps subscribe to; Settings shows the URL. One-way and pulled — refresh timing is the calendar
+app's. Unset token = open only while sign-in is off. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
+test it there. Behavior spec: the OpenSpec capability `calendar-feed`.
 
 ### Local LLM (`src/llm.ts`)
 

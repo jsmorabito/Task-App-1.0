@@ -11,6 +11,7 @@ import { isAuthenticated } from './auth';
 import { runMigrations } from './db/migrate';
 import { env, isProduction } from './env';
 import { authRoutes } from './routes/auth';
+import { calendarRoutes } from './routes/calendar';
 import { connectorRoutes } from './routes/connectors';
 import { mcpRoutes } from './routes/mcp';
 import { startConnectors, stopConnectors } from './services/connector-runtime';
@@ -38,6 +39,7 @@ app.use(
 );
 app.route('/', connectorRoutes); // /webhooks/:id, /connectors — bearer API_TOKEN
 app.route('/', mcpRoutes); // /mcp — bearer API_TOKEN
+app.route('/', calendarRoutes); // /calendar.ics — ?token=CALENDAR_TOKEN
 
 // ── Web app ─────────────────────────────────────────────────────────────────────
 // In production the API also serves the built SPA, so the whole app is one process on one port.

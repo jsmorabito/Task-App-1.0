@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parseQuickAdd } from '../llm';
+import { calendarFeed } from '../services/calendar';
 import { connectorRouter } from './routers/connector';
 import { issueRouter } from './routers/issue';
 import { milestoneRouter } from './routers/milestone';
@@ -15,6 +16,8 @@ export const appRouter = router({
   milestone: milestoneRouter,
   issue: issueRouter,
   connector: connectorRouter,
+  /** Settings shows the subscribe URL; the session guards it like everything else. */
+  calendar: router({ feed: procedure.query(() => calendarFeed()) }),
   ai: router({
     parseQuickAdd: procedure
       .input(z.object({ text: z.string().trim().min(1) }))

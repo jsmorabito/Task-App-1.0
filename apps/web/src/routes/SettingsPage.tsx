@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import { Check, Copy, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import { useState } from 'react';
 import {
   setThemePreference,
   useResolvedTheme,
@@ -7,6 +8,7 @@ import {
   type ThemePreference,
 } from '../lib/theme';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
@@ -23,6 +25,7 @@ export function SettingsPage() {
       <h1 className="mb-8 text-xl font-semibold tracking-tight">Settings</h1>
       <AppearanceSection />
       <IntegrationsSection />
+      <CalendarSection />
       <AccountSection />
     </div>
   );
@@ -160,6 +163,73 @@ function IntegrationsSection() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function CalendarSection() {
+  const trpc = useTRPC();
+  const { data, error } = useQuery(trpc.calendar.feed.queryOptions());
+  const [copied, setCopied] = useState(false);
+
+  // The server knows the path and token; this page knows the origin the owner reached it on.
+  const url = data?.path ? new URL(data.path, window.location.origin) : null;
+  const webcal = url ? url.href.replace(/^https?:/, 'webcal:') : null;
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
+  const copy = async () => {
+    if (!url) return;
+    await navigator.clipboard.writeText(url.href);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Calendar</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Subscribe to this feed and open issues with a due date show up as all-day events in your
+        calendar. Completing or canceling an issue removes its event. Calendar apps check for
+        changes on their own schedule, from every few minutes (Apple) to every few hours (Google).
+      </p>
+
+      {error && <p className="text-sm text-destructive">Couldn't load the feed: {error.message}</p>}
+
+      {data && !data.enabled && (
+        <p className="text-sm text-muted-foreground">
+          Off. Set <code className="font-mono text-xs">CALENDAR_TOKEN</code> (
+          <code className="font-mono text-xs">openssl rand -hex 32</code>) and restart the API to
+          turn it on.
+        </p>
+      )}
+
+      {url && webcal && (
+        <>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              readOnly
+              value={url.href}
+              aria-label="Calendar feed URL"
+              className="font-mono md:text-xs"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={copy}>
+                {copied ? <Check /> : <Copy />}
+                {copied ? 'Copied' : 'Copy'}
+              </Button>
+              <Button asChild>
+                <a href={webcal}>Subscribe</a>
+              </Button>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {local
+              ? 'This is a localhost address, which only this computer can reach. Open Settings from the address your phone uses (e.g. your Tailscale name) to get a URL it can subscribe to.'
+              : 'The URL contains a secret: anyone with it can read your due tasks. Change CALENDAR_TOKEN to revoke it.'}
+          </p>
+        </>
+      )}
     </section>
   );
 }

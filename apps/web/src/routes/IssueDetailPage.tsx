@@ -110,7 +110,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             const title = e.target.value.trim();
             if (title && title !== issue.title) patch({ title });
           }}
-          className="text-xl font-semibold tracking-tight"
+          className="text-xl font-semibold tracking-tight md:text-xl"
         />
 
         <InlineTextarea

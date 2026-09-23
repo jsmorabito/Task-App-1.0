@@ -36,19 +36,22 @@ export function DateChip({
   value,
   onChange,
   variant,
+  label = 'Due date',
 }: {
   value: string;
   onChange: (value: string) => void;
   variant?: ComponentProps<typeof Button>['variant'];
+  /** Names the property: shown while it's unset, and the input's accessible name. */
+  label?: string;
 }) {
   return (
     <div className="relative shrink-0">
       <Chip empty={!value} variant={variant} tabIndex={-1} aria-hidden>
-        <CalendarDays /> {value ? formatMonthDay(value) : 'Due date'}
+        <CalendarDays /> {value ? formatMonthDay(value) : label}
       </Chip>
       <input
         type="date"
-        aria-label="Due date"
+        aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="absolute inset-0 size-full cursor-pointer opacity-0"

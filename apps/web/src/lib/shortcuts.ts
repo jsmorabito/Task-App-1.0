@@ -19,7 +19,7 @@ export const MOD = 'Mod';
 
 /**
  * What the `?` sheet lists. The bindings themselves live in `Layout.tsx` (global) and
- * `useListNavigation.ts` (issue list): when you change one, change it here.
+ * `useListNavigation.ts` (issue list, week board): when you change one, change it here.
  */
 export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   {
@@ -39,6 +39,16 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { label: 'Change status', keys: [['S']] },
       { label: 'Set priority', keys: [['P']] },
       { label: 'Clear the selection', keys: [['Esc']] },
+    ],
+  },
+  {
+    title: 'Week board',
+    shortcuts: [
+      { label: 'Next / previous card', keys: [['J'], ['K'], ['↓'], ['↑']] },
+      { label: 'Next / previous column', keys: [['L'], ['H'], ['→'], ['←']] },
+      { label: 'Open the issue', keys: [['Enter'], ['O']] },
+      { label: 'Change status', keys: [['S']] },
+      { label: 'Set priority', keys: [['P']] },
     ],
   },
 ];

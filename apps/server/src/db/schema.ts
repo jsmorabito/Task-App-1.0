@@ -42,6 +42,8 @@ export const teams = pgTable('teams', {
   // Short prefix for issue identifiers, e.g. "TSK" -> TSK-12.
   key: text('key').notNull().unique(),
   name: text('name').notNull(),
+  // A lucide icon name ("rocket"); null = the key's first letter on a tile.
+  icon: text('icon'),
   // Incremented inside the create-issue transaction to hand out issue numbers.
   issueCounter: integer('issue_counter').notNull().default(0),
   createdAt: createdAt(),

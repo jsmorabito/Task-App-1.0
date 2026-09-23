@@ -187,6 +187,7 @@ export function ProjectPicker({
       fallback={current}
       onChange={onChange}
       placeholder="Set project…"
+      searchable
       open={open}
       onOpenChange={(next) => {
         if (next) setOpenCount((n) => n + 1);
@@ -264,6 +265,7 @@ export function MilestonePicker({
       fallback={current}
       onChange={onChange}
       placeholder="Set milestone…"
+      searchable
       open={open}
       onOpenChange={(next) => {
         if (next) setOpenCount((n) => n + 1);

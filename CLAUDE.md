@@ -225,7 +225,10 @@ the team's statuses on first open with `queryClient.fetchQuery`, not `useQuery`:
 observer per row would all be notified on each cache update. Search is plain substring on label/keywords, not cmdk's
 fuzzy default. On phones (`useIsPhone()`) `Picker` opens a Linear iOS-style modal card instead of the popover
 (`PickerModal`: `title` heading — `PickerField` passes its `label` —, close button, big rows, a check on the current
-value, no search field so the keyboard doesn't cover the list); the trigger becomes a `Dialog.Trigger asChild`, so the
+value; a search-to-filter pill only with `searchable` — project, milestone and team, the lists that grow — because it
+takes focus and brings up the keyboard; status and priority are quicker to tap without). The card is `PhoneModal` +
+`PhoneModalSearch`, exported for other phone pickers (`TeamIconPicker` uses them); a searchable one is pinned to the top
+(`anchor="top"`) so filtering moves only its bottom edge; the trigger becomes a `Dialog.Trigger asChild`, so the
 same forwarding rule applies. Give a picker a `fallback` for a value that may not be in `options` (loading, gone): the detail page's
 project field uses the issue's own `project`, so it is right even if the project list never loads. The trigger passed to `Picker` must forward its
 props and ref to a DOM node (`Button` does): `PopoverTrigger asChild` injects the click handler and aria attributes,
@@ -310,11 +313,24 @@ unread; archiving hides activity up to `archived_at`, so the next event brings t
 Opening a row marks it read; `E` archives, `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
 
+### Teams page (`routes/TeamListPage.tsx`, `components/CreateTeamDialog.tsx`)
+
+`/teams` lists every team and creates new ones (so do the sidebar's "Teams" heading + "+", and the palette's
+"New team"). The dialog suggests the key from the name (initials, else the first three letters) until the key is
+edited. `createTeam()` rejects a key already in use with a `BadRequestError`, not a unique-violation 500. On phones
+the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
+
+Team icons: `teams.icon` stores a lucide name (`flask-conical`); null = the key's first letter on a tile.
+`components/TeamIcon.tsx` has the curated `TEAM_ICONS` map (not all of lucide, which would bloat the bundle), `TeamIcon`
+(render anywhere a team appears — sidebar, phone menu, palette, the create-issue team picker) and `TeamIconPicker` (the
+create dialog, and the icon on each `/teams` row, which calls `team.update`). The server only checks the name's shape;
+a name that later leaves `TEAM_ICONS` falls back to the letter tile.
+
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 
 Below `md` the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,
 icon-only pill copied from Trainer's: Inbox, All issues (lucide `Copy`), New issue, Projects, and a Menu
-(`DropdownMenu`: Search → the palette, teams, Settings). All issues opens on the list (`/`); the list and the week
+(`DropdownMenu`: Search → the palette, All teams → `/teams`, each team, Settings). All issues opens on the list (`/`); the list and the week
 board are one tab, switched by the header's `ViewSwitch`. Tabs light up by path pattern (`/`, `/week`, `/team/:key`
 and `/team/:key/week` → All issues), not `NavLink` prefix matching. The bar hides while a text field has focus (stand-in for the on-screen keyboard), and
 `<main>` gets bottom padding on phones so it never covers the last row. `viewport-fit=cover` in `index.html` makes

@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema } from '../../db';
-import { createTeam, listTeams } from '../../services/teams';
+import { createTeam, listTeams, updateTeam } from '../../services/teams';
 import { procedure, router } from '../trpc';
 
 const { workflowStates, labels } = schema;
@@ -9,8 +9,13 @@ const { workflowStates, labels } = schema;
 export const teamRouter = router({
   list: procedure.query(() => listTeams()),
   create: procedure
-    .input(z.object({ key: z.string(), name: z.string().trim().min(1) }))
+    .input(
+      z.object({ key: z.string(), name: z.string().trim().min(1), icon: z.string().nullish() }),
+    )
     .mutation(({ input }) => createTeam(input)),
+  update: procedure
+    .input(z.object({ id: z.uuid(), icon: z.string().nullish() }))
+    .mutation(({ input }) => updateTeam(input)),
 });
 
 export const stateRouter = router({

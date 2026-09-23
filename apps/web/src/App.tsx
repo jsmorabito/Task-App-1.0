@@ -5,6 +5,7 @@ import { IssueDetailPage } from './routes/IssueDetailPage';
 import { IssueListPage } from './routes/IssueListPage';
 import { ProjectDetailPage } from './routes/ProjectDetailPage';
 import { ProjectListPage } from './routes/ProjectListPage';
+import { TeamListPage } from './routes/TeamListPage';
 import { SettingsPage } from './routes/SettingsPage';
 import { WeekBoardPage } from './routes/WeekBoardPage';
 import { Layout } from './routes/Layout';
@@ -19,6 +20,7 @@ export function App() {
             <Route index element={<IssueListPage />} />
             <Route path="inbox" element={<InboxPage />} />
             <Route path="week" element={<WeekBoardPage />} />
+            <Route path="teams" element={<TeamListPage />} />
             <Route path="team/:teamKey" element={<IssueListPage />} />
             <Route path="team/:teamKey/week" element={<WeekBoardPage />} />
             <Route path="issue/:ref" element={<IssueDetailPage />} />

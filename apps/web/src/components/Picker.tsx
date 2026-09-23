@@ -1,6 +1,7 @@
-import { Check, X } from 'lucide-react';
+import { cn } from 'cn';
+import { Check, Search, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Command,
@@ -10,6 +11,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsPhone, useVisualViewport } from '../lib/useViewport';
@@ -39,6 +41,7 @@ export function Picker<V extends string | number>({
   onChange,
   title,
   placeholder = 'Search…',
+  searchable = false,
   align = 'start',
   open: openProp,
   onOpenChange,
@@ -50,6 +53,11 @@ export function Picker<V extends string | number>({
   /** The phone modal's heading, e.g. "Status". */
   title?: string;
   placeholder?: string;
+  /**
+   * Give the phone modal a search field, for lists that can grow (projects, teams). The desktop
+   * popover always has one; short fixed lists (status, priority) are quicker to tap without.
+   */
+  searchable?: boolean;
   align?: 'start' | 'center' | 'end';
   /** Controlled mode, so something else (a keyboard shortcut) can open it. Leave out to let it manage itself. */
   open?: boolean;
@@ -77,6 +85,7 @@ export function Picker<V extends string | number>({
             title={title ?? 'Select'}
             value={value}
             options={options}
+            placeholder={searchable ? placeholder : undefined}
             onSelect={(next) => {
               changeOpen(false);
               if (next !== value) onChange(next);
@@ -119,21 +128,27 @@ export function Picker<V extends string | number>({
   );
 }
 
+const matches = (option: { label: string; keywords?: string[] }, query: string) =>
+  [option.label, ...(option.keywords ?? [])]
+    .join(' ')
+    .toLowerCase()
+    .includes(query.trim().toLowerCase());
+
 /**
- * The phone version of the list: a rounded card centered in the visible part of the screen, with a
- * heading, a close button and large tap targets. No search field — focusing one would bring up the
- * keyboard and cover half the list; these lists are short enough to scroll.
+ * The phone modal card, after Linear's iOS app: a rounded card in the visible part of the screen
+ * (clear of the notch, the home indicator and an open keyboard), with a heading and a close
+ * button. Render it inside a `Dialog.Root`. `anchor="top"` pins it under the status bar instead of
+ * centering it, for content whose height changes while it is open (a filtered list), so only its
+ * bottom edge moves.
  */
-function PickerModal<V extends string | number>({
+export function PhoneModal({
   title,
-  value,
-  options,
-  onSelect,
+  anchor = 'center',
+  children,
 }: {
   title: string;
-  value: V;
-  options: PickerOption<V>[];
-  onSelect: (value: V) => void;
+  anchor?: 'center' | 'top';
+  children: ReactNode;
 }) {
   // Only mounted while open, so the list rows don't each hold visual-viewport listeners.
   const viewport = useVisualViewport();
@@ -144,13 +159,19 @@ function PickerModal<V extends string | number>({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-background/70 backdrop-blur-sm duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
       <DialogPrimitive.Content
         aria-describedby={undefined}
-        // Centered in the visual viewport between the safe areas, so it stays clear of the
-        // notch, the home indicator and an open keyboard.
+        // Placed in the visual viewport between the safe areas, so it stays clear of the notch,
+        // the home indicator and an open keyboard.
         style={{
-          top: `calc(${viewport.top}px + (${viewport.height}px + env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2)`,
+          top:
+            anchor === 'top'
+              ? `calc(${viewport.top}px + env(safe-area-inset-top) + 1rem)`
+              : `calc(${viewport.top}px + (${viewport.height}px + env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2)`,
           maxHeight: `calc(${viewport.height}px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem)`,
         }}
-        className="fixed inset-x-4 z-50 flex -translate-y-1/2 flex-col overflow-hidden rounded-3xl border border-border bg-popover text-popover-foreground shadow-lg duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+        className={cn(
+          'fixed inset-x-4 z-50 flex flex-col overflow-hidden rounded-3xl border border-border bg-popover text-popover-foreground shadow-lg duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          anchor === 'center' && '-translate-y-1/2',
+        )}
       >
         <header className="flex shrink-0 items-center gap-2 pt-3 pr-3 pl-5">
           <DialogPrimitive.Title className="min-w-0 flex-1 truncate text-lg font-semibold">
@@ -168,28 +189,107 @@ function PickerModal<V extends string | number>({
             </Button>
           </DialogPrimitive.Close>
         </header>
-        <div role="listbox" aria-label={title} className="min-h-0 overflow-y-auto px-2 pt-1 pb-2">
-          {options.map((option) => {
-            const selected = option.value === value;
-            return (
-              <Button
-                key={option.value}
-                type="button"
-                variant="ghost"
-                role="option"
-                aria-selected={selected}
-                onClick={() => onSelect(option.value)}
-                className="h-12 w-full justify-start gap-3 rounded-xl px-3 text-lg font-normal [&_svg:not([class*='size-'])]:size-5"
-              >
-                {option.icon}
-                <span className="min-w-0 flex-1 truncate text-left">{option.label}</span>
-                {selected && <Check />}
-              </Button>
-            );
-          })}
-        </div>
+        {children}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
+  );
+}
+
+/**
+ * The search-to-filter field of a `PhoneModal`, a pill like Linear's. It takes focus when the modal
+ * opens, as Linear's does; the modal is sized to the visual viewport, so the keyboard shortens it
+ * rather than covering it. Enter calls `onEnter` (pick the first match).
+ */
+export function PhoneModalSearch({
+  value,
+  onChange,
+  placeholder,
+  onEnter,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  onEnter?: () => void;
+}) {
+  return (
+    <div className="relative mx-3 mt-3 shrink-0">
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        autoFocus
+        enterKeyHint="go"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+          if (e.key === 'Enter' && onEnter) {
+            e.preventDefault();
+            onEnter();
+          }
+        }}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="h-12 rounded-full border-0 bg-muted pl-12 text-lg focus-visible:ring-0 md:text-lg dark:bg-muted"
+      />
+    </div>
+  );
+}
+
+/**
+ * The phone version of the list: a `PhoneModal` with large tap targets. With a `placeholder` it
+ * has a search field that filters the list (see `Picker`'s `searchable`); without one, none, so
+ * the keyboard never covers a short list.
+ */
+function PickerModal<V extends string | number>({
+  title,
+  value,
+  options,
+  placeholder,
+  onSelect,
+}: {
+  title: string;
+  value: V;
+  options: PickerOption<V>[];
+  placeholder?: string;
+  onSelect: (value: V) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const shown = query ? options.filter((o) => matches(o, query)) : options;
+  return (
+    <PhoneModal title={title} anchor={placeholder ? 'top' : 'center'}>
+      {placeholder && (
+        <PhoneModalSearch
+          value={query}
+          onChange={setQuery}
+          placeholder={placeholder}
+          onEnter={() => shown[0] && onSelect(shown[0].value)}
+        />
+      )}
+      <div role="listbox" aria-label={title} className="min-h-0 overflow-y-auto px-2 pt-1 pb-2">
+        {shown.map((option) => {
+          const selected = option.value === value;
+          return (
+            <Button
+              key={option.value}
+              type="button"
+              variant="ghost"
+              role="option"
+              aria-selected={selected}
+              onClick={() => onSelect(option.value)}
+              className="h-12 w-full justify-start gap-3 rounded-xl px-3 text-lg font-normal [&_svg:not([class*='size-'])]:size-5"
+            >
+              {option.icon}
+              <span className="min-w-0 flex-1 truncate text-left">{option.label}</span>
+              {selected && <Check />}
+            </Button>
+          );
+        })}
+        {shown.length === 0 && (
+          <p className="px-3 py-3 text-lg text-muted-foreground">No results.</p>
+        )}
+      </div>
+    </PhoneModal>
   );
 }
 
@@ -231,6 +331,7 @@ export function PickerField<V extends string | number>({
   fallback,
   onChange,
   placeholder,
+  searchable,
   open,
   onOpenChange,
   disabled,
@@ -244,6 +345,8 @@ export function PickerField<V extends string | number>({
   fallback?: PickerOption<V>;
   onChange: (value: V) => void;
   placeholder?: string;
+  /** See `Picker`. */
+  searchable?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
@@ -259,6 +362,7 @@ export function PickerField<V extends string | number>({
       onChange={onChange}
       title={label}
       placeholder={placeholder}
+      searchable={searchable}
       open={open}
       onOpenChange={onOpenChange}
     >

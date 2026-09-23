@@ -12,6 +12,7 @@ import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineTextarea } from './InlineField';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField } from './Picker';
+import { TeamIcon } from './TeamIcon';
 
 export function CreateIssueDialog({
   defaultTeamKey,
@@ -123,7 +124,7 @@ export function CreateIssueDialog({
     value: t.key,
     label: t.name,
     keywords: [t.key],
-    icon: <span className="font-mono text-xs text-muted-foreground">{t.key}</span>,
+    icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
   }));
   const changeProject = (id: string) => {
     setProjectId(id);

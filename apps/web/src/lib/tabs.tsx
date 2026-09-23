@@ -23,6 +23,7 @@ function defaultTitle(path: string): string {
   if (pathname === '/inbox') return 'Inbox';
   if (pathname === '/week') return 'Week';
   if (pathname === '/projects') return 'Projects';
+  if (pathname === '/teams') return 'Teams';
   if (pathname === '/settings') return 'Settings';
   const teamWeek = pathname.match(/^\/team\/([^/]+)\/week$/);
   if (teamWeek) return `${safeDecodeURIComponent(teamWeek[1])} week`;

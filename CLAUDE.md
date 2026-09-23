@@ -328,7 +328,8 @@ spec: the OpenSpec capability `command-palette`.
 
 `GET /calendar.ics?token=CALENDAR_TOKEN`: open issues with a due date as all-day iCalendar events (UID = issue
 uuid), which calendar apps subscribe to; Settings shows the URL. One-way and pulled — refresh timing is the calendar
-app's. Unset token = open only while sign-in is off. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
+app's. Unset `CALENDAR_TOKEN` = an HMAC of `SESSION_SECRET` (so hosted it works with no extra setting), or no
+token at all when sign-in is off. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
 test it there. Behavior spec: the OpenSpec capability `calendar-feed`.
 
 ### Local LLM (`src/llm.ts`)

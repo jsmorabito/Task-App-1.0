@@ -37,9 +37,6 @@ services:
         generateValue: true
       - key: API_TOKEN
         generateValue: true
-      # The due-date calendar feed's URL token; Settings shows the full subscribe URL.
-      - key: CALENDAR_TOKEN
-        generateValue: true
       # Your sign-in. Create it with `pnpm auth:hash` and paste the value when the Blueprint asks.
       - key: OWNER_PASSWORD_HASH
         sync: false

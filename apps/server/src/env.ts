@@ -27,7 +27,7 @@ const schema = z.object({
   WEB_ORIGIN: z.string().default('http://localhost:3100'),
   API_TOKEN: optional,
   // The ?token= of the due-date calendar feed (/calendar.ics). Separate from API_TOKEN because it
-  // travels in a URL that calendar apps store. Unset: feed open locally, off once sign-in is on.
+  // travels in a URL that calendar apps store. Unset: derived from SESSION_SECRET (services/calendar.ts).
   CALENDAR_TOKEN: optional,
   // Sign-in for the web app. Unset = no login (fine on localhost); required in production.
   // OWNER_PASSWORD_HASH comes from `pnpm auth:hash`; SESSION_SECRET is any long random string.

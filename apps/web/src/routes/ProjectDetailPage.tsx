@@ -19,17 +19,26 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
-import { GripVertical, Plus, Trash2 } from 'lucide-react';
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { CalendarDays, GripVertical, Link2, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { DateChip } from '../components/Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from '../components/Icons';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
+import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { useTabTitle } from '../lib/tabs';
 import {
   useTRPC,
@@ -39,6 +48,7 @@ import {
   type ProjectDetail,
 } from '../lib/trpc';
 import { formatMonthDay } from '../lib/dates';
+import { useIsPhone } from '../lib/useViewport';
 
 export function ProjectDetailPage() {
   const trpc = useTRPC();
@@ -83,6 +93,7 @@ function ProjectView({
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const phone = useIsPhone();
   const [creatingIssue, setCreatingIssue] = useState<Creating>(null);
   useTabTitle(project.name);
 
@@ -125,6 +136,151 @@ function ProjectView({
   }, [issues, milestones]);
   const grouped = !!milestones?.length;
 
+  const title = (
+    <InlineInput
+      defaultValue={project.name}
+      onBlur={(e) => {
+        const name = e.target.value.trim();
+        if (name && name !== project.name) patch({ name });
+      }}
+      enterKeyHint={phone ? 'done' : undefined}
+      onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
+      className={
+        phone
+          ? 'mt-1 text-2xl font-semibold tracking-tight md:text-2xl'
+          : 'text-xl font-semibold tracking-tight md:text-xl'
+      }
+    />
+  );
+
+  const description = (
+    <InlineTextarea
+      defaultValue={project.description ?? ''}
+      onBlur={(e) =>
+        e.target.value !== (project.description ?? '') &&
+        patch({ description: e.target.value || null })
+      }
+      placeholder={phone ? 'Add description…' : 'Add a description (Markdown)…'}
+      rows={phone ? 3 : 6}
+      // On phones it grows with its content, like a document, instead of scrolling in the page.
+      style={phone ? { fieldSizing: 'content' } : undefined}
+      className={
+        phone
+          ? 'mt-4 resize-none text-base leading-relaxed md:text-base'
+          : 'mt-3 rounded-md text-sm leading-relaxed focus:bg-panel'
+      }
+    />
+  );
+
+  const issueList = (
+    <>
+      {issues?.length === 0 && !grouped && (
+        <p className={cn('text-muted-foreground', phone ? 'text-base' : 'text-sm')}>
+          No issues in this project yet.
+        </p>
+      )}
+      {issues &&
+        groups.map(({ milestone, items }) =>
+          // Empty milestones still get a header (and its "+"); an empty "No milestone" doesn't.
+          !grouped || milestone || items.length ? (
+            <section key={milestone?.id ?? ''} className={cn(phone && grouped && 'mb-3')}>
+              {grouped && (
+                <div
+                  className={cn(
+                    'flex items-center gap-2 bg-panel font-medium',
+                    phone ? 'h-10 rounded-xl pr-1 pl-3 text-base' : 'h-8 rounded-md px-2 text-sm',
+                  )}
+                >
+                  <MilestoneIcon progress={milestone?.progress} />
+                  <span className="min-w-0 truncate">{milestone?.name ?? 'No milestone'}</span>
+                  <span className="text-muted-foreground">{items.length}</span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size={phone ? 'icon' : 'icon-xs'}
+                        variant="ghost"
+                        className={cn('ml-auto', phone && 'size-8 rounded-full')}
+                        aria-label={`New issue in ${milestone?.name ?? 'no milestone'}`}
+                        onClick={() => setCreatingIssue({ milestoneId: milestone?.id ?? '' })}
+                      >
+                        <Plus />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>New issue</TooltipContent>
+                  </Tooltip>
+                </div>
+              )}
+              {items.map((issue) => (
+                <IssueRow key={issue.id} issue={issue} phone={phone} />
+              ))}
+            </section>
+          ) : null,
+        )}
+    </>
+  );
+
+  const createDialog = creatingIssue && (
+    <CreateIssueDialog
+      defaultProjectId={project.id}
+      defaultMilestoneId={creatingIssue.milestoneId || undefined}
+      onClose={() => setCreatingIssue(null)}
+    />
+  );
+  const confirmDelete = () =>
+    confirm(`Delete ${project.name}?`) && remove.mutate({ id: project.id });
+
+  // The phone layout follows the phone issue page (`IssuePhoneView`): round back / "…" buttons, a
+  // big title, the properties as chips in one rounded panel, then roomy sections.
+  if (phone) {
+    return (
+      <div className="pb-8">
+        <PhoneHeader fallback="/projects">
+          <ProjectMenu onDelete={confirmDelete} />
+        </PhoneHeader>
+
+        <div className="px-4">
+          <div className="mt-1 text-sm text-muted-foreground">Project</div>
+          {title}
+        </div>
+
+        <div className="mx-2 mt-3 flex flex-wrap gap-2 rounded-3xl bg-panel p-2">
+          <ProjectStatusPicker
+            variant="chip"
+            value={project.status}
+            onChange={(status) => patch({ status })}
+          />
+          <DateChip
+            variant="secondary"
+            label="Target date"
+            value={project.targetDate ?? ''}
+            onChange={(targetDate) => patch({ targetDate: targetDate || null })}
+          />
+        </div>
+
+        <div className="px-4">{description}</div>
+
+        <Milestones projectId={project.id} milestones={milestones} onChange={refresh} phone />
+
+        <PhoneSection
+          title="Issues"
+          action={
+            <RoundButton
+              aria-label="New issue"
+              onClick={() => setCreatingIssue({ milestoneId: '' })}
+              className="size-9 [&_svg:not([class*='size-'])]:size-5"
+            >
+              <Plus />
+            </RoundButton>
+          }
+        >
+          {issueList}
+        </PhoneSection>
+
+        {createDialog}
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
       <div className="min-w-0">
@@ -134,25 +290,8 @@ function ProjectView({
           </Link>
         </div>
 
-        <InlineInput
-          defaultValue={project.name}
-          onBlur={(e) => {
-            const name = e.target.value.trim();
-            if (name && name !== project.name) patch({ name });
-          }}
-          className="text-xl font-semibold tracking-tight"
-        />
-
-        <InlineTextarea
-          defaultValue={project.description ?? ''}
-          onBlur={(e) =>
-            e.target.value !== (project.description ?? '') &&
-            patch({ description: e.target.value || null })
-          }
-          placeholder="Add a description (Markdown)…"
-          rows={6}
-          className="mt-3 rounded-md text-sm leading-relaxed focus:bg-panel"
-        />
+        {title}
+        {description}
 
         <Milestones projectId={project.id} milestones={milestones} onChange={refresh} />
 
@@ -167,42 +306,7 @@ function ProjectView({
               New issue
             </Button>
           </div>
-
-          {issues?.length === 0 && !grouped && (
-            <p className="text-sm text-muted-foreground">No issues in this project yet.</p>
-          )}
-          {issues &&
-            groups.map(({ milestone, items }) =>
-              // Empty milestones still get a header (and its "+"); an empty "No milestone" doesn't.
-              !grouped || milestone || items.length ? (
-                <section key={milestone?.id ?? ''}>
-                  {grouped && (
-                    <div className="flex h-8 items-center gap-2 rounded-md bg-panel px-2 text-sm font-medium">
-                      <MilestoneIcon progress={milestone?.progress} />
-                      <span className="min-w-0 truncate">{milestone?.name ?? 'No milestone'}</span>
-                      <span className="text-muted-foreground">{items.length}</span>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon-xs"
-                            variant="ghost"
-                            className="ml-auto"
-                            aria-label={`New issue in ${milestone?.name ?? 'no milestone'}`}
-                            onClick={() => setCreatingIssue({ milestoneId: milestone?.id ?? '' })}
-                          >
-                            <Plus />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>New issue</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  )}
-                  {items.map((issue) => (
-                    <IssueRow key={issue.id} issue={issue} />
-                  ))}
-                </section>
-              ) : null,
-            )}
+          {issueList}
         </div>
       </div>
 
@@ -219,40 +323,87 @@ function ProjectView({
           />
         </Field>
 
-        <Button
-          variant="destructive"
-          onClick={() => confirm(`Delete ${project.name}?`) && remove.mutate({ id: project.id })}
-          className="mt-4"
-        >
+        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
           <Trash2 /> Delete project
         </Button>
       </aside>
 
-      {creatingIssue && (
-        <CreateIssueDialog
-          defaultProjectId={project.id}
-          defaultMilestoneId={creatingIssue.milestoneId || undefined}
-          onClose={() => setCreatingIssue(null)}
-        />
-      )}
+      {createDialog}
     </div>
   );
 }
 
-function IssueRow({ issue }: { issue: IssueListItem }) {
+/** A section of the phone project page: a divider, a big heading, and a round "+" beside it. */
+function PhoneSection({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mt-8 border-t border-border px-4 pt-5">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-lg font-medium">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function ProjectMenu({ onDelete }: { onDelete: () => void }) {
+  const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <RoundButton aria-label="More actions">
+          <MoreHorizontal />
+        </RoundButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuItem onSelect={copyLink}>
+          <Link2 /> Copy link
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+          <Trash2 /> Delete project
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function IssueRow({ issue, phone }: { issue: IssueListItem; phone?: boolean }) {
   return (
     <Link
       to={`/issue/${issue.identifier}`}
-      className="flex h-9 items-center gap-2 border-b border-border/60 hover:bg-accent"
+      className={cn(
+        'flex items-center gap-2 border-b border-border/60',
+        phone ? 'h-11 gap-2.5 text-base active:bg-accent' : 'h-9 hover:bg-accent',
+      )}
     >
-      <PriorityIcon priority={issue.priority} />
+      {!phone && <PriorityIcon priority={issue.priority} />}
       <StatusIcon type={issue.state.type} />
-      <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">
+      <span
+        className={cn(
+          'shrink-0 font-mono text-muted-foreground',
+          phone ? 'text-sm' : 'w-14 text-xs',
+        )}
+      >
         {issue.identifier}
       </span>
       <span className="min-w-0 flex-1 truncate">{issue.title}</span>
       {issue.dueDate && (
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground" title={issue.dueDate}>
+        <span
+          className={cn(
+            'shrink-0 tabular-nums text-muted-foreground',
+            phone ? 'text-sm' : 'text-xs',
+          )}
+          title={issue.dueDate}
+        >
           {formatMonthDay(issue.dueDate)}
         </span>
       )}
@@ -265,10 +416,13 @@ function Milestones({
   projectId,
   milestones,
   onChange,
+  phone,
 }: {
   projectId: string;
   milestones: MilestoneListItem[] | undefined;
   onChange: () => Promise<unknown>;
+  /** The phone page's look: a big heading, taller rows, controls always visible. */
+  phone?: boolean;
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -357,19 +511,15 @@ function Milestones({
     if (name.trim() && !create.isPending) create.mutate({ projectId, name });
   };
 
-  return (
-    <div className="mt-6 border-t border-border pt-3">
-      <div className="mb-2 flex h-6 items-center justify-between">
-        <h2 className="text-xs font-medium text-muted-foreground">Milestones</h2>
-        {!adding && (
-          <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
-            Add milestone
-          </Button>
-        )}
-      </div>
+  const stopAdding = () => {
+    setAdding(false);
+    setName('');
+  };
 
+  const body = (
+    <>
       {milestones?.length === 0 && !adding && (
-        <p className="text-sm text-muted-foreground">
+        <p className={cn('text-muted-foreground', phone ? 'text-base' : 'text-sm')}>
           Break the project into milestones to track its phases.
         </p>
       )}
@@ -392,6 +542,7 @@ function Milestones({
               <MilestoneRow
                 key={m.id}
                 milestone={m}
+                phone={phone}
                 onRename={(name) => update.mutate({ id: m.id, patch: { name } })}
                 onTargetDate={(targetDate) => update.mutate({ id: m.id, patch: { targetDate } })}
                 onDelete={() => remove.mutate({ id: m.id })}
@@ -408,25 +559,25 @@ function Milestones({
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape') return;
-              setAdding(false);
-              setName('');
-            }}
+            onKeyDown={(e) => e.key === 'Escape' && stopAdding()}
             placeholder="Milestone name"
-            className="flex-1"
+            enterKeyHint={phone ? 'done' : undefined}
+            className={cn('flex-1', phone && 'h-10')}
           />
-          <Button type="submit" size="sm" disabled={!name.trim() || create.isPending}>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!name.trim() || create.isPending}
+            className={cn(phone && 'h-10 px-4 text-base')}
+          >
             Add
           </Button>
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            onClick={() => {
-              setAdding(false);
-              setName('');
-            }}
+            onClick={stopAdding}
+            className={cn(phone && 'h-10 px-3 text-base')}
           >
             Done
           </Button>
@@ -439,17 +590,54 @@ function Milestones({
           Couldn't reorder: {reorderMutation.error.message}. The list has been refreshed; try again.
         </p>
       )}
+    </>
+  );
+
+  if (phone) {
+    return (
+      <PhoneSection
+        title="Milestones"
+        action={
+          !adding && (
+            <RoundButton
+              aria-label="Add milestone"
+              onClick={() => setAdding(true)}
+              className="size-9 [&_svg:not([class*='size-'])]:size-5"
+            >
+              <Plus />
+            </RoundButton>
+          )
+        }
+      >
+        {body}
+      </PhoneSection>
+    );
+  }
+
+  return (
+    <div className="mt-6 border-t border-border pt-3">
+      <div className="mb-2 flex h-6 items-center justify-between">
+        <h2 className="text-xs font-medium text-muted-foreground">Milestones</h2>
+        {!adding && (
+          <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
+            Add milestone
+          </Button>
+        )}
+      </div>
+      {body}
     </div>
   );
 }
 
 function MilestoneRow({
   milestone: m,
+  phone,
   onRename,
   onTargetDate,
   onDelete,
 }: {
   milestone: MilestoneListItem;
+  phone?: boolean;
   onRename: (name: string) => void;
   onTargetDate: (targetDate: string | null) => void;
   onDelete: () => void;
@@ -472,7 +660,8 @@ function MilestoneRow({
       // Vertical only: a list has nowhere to go sideways.
       style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}
       className={cn(
-        'group relative flex h-9 items-center gap-2 border-b border-border/60 bg-background',
+        'group relative flex items-center gap-2 border-b border-border/60 bg-background',
+        phone ? 'h-11' : 'h-9',
         isDragging && 'z-10 shadow-sm',
       )}
     >
@@ -484,8 +673,14 @@ function MilestoneRow({
         size="icon-xs"
         variant="ghost"
         aria-label={`Reorder ${m.name}`}
-        // In the page gutter (24px), left of the row, so the row's own layout is unchanged.
-        className="absolute top-1/2 -left-6 -translate-y-1/2 cursor-grab touch-none text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 active:cursor-grabbing"
+        className={cn(
+          'cursor-grab touch-none text-muted-foreground active:cursor-grabbing',
+          // Desktop: in the page gutter (24px), left of the row, so the row's own layout is
+          // unchanged. Phone: the gutter is too narrow, so it leads the row, always shown.
+          phone
+            ? '-ml-1 size-7 shrink-0'
+            : 'absolute top-1/2 -left-6 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+        )}
       >
         <GripVertical />
       </Button>
@@ -500,28 +695,39 @@ function MilestoneRow({
           if (next && next !== m.name) onRename(next);
           else e.target.value = m.name;
         }}
-        className="h-7 min-w-0 flex-1 text-sm"
+        enterKeyHint={phone ? 'done' : undefined}
+        onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
+        className={cn('min-w-0 flex-1', phone ? 'h-9 text-base md:text-base' : 'h-7 text-sm')}
       />
       <span
-        className="shrink-0 text-xs tabular-nums text-muted-foreground"
+        className={cn('shrink-0 tabular-nums text-muted-foreground', phone ? 'text-sm' : 'text-xs')}
         title={`${completed} of ${total} issues completed`}
       >
-        {percent}% · {completed}/{total}
+        {phone ? `${completed}/${total}` : `${percent}% · ${completed}/${total}`}
       </span>
-      <Input
-        type="date"
-        aria-label="Target date"
-        value={m.targetDate ?? ''}
-        onChange={(e) => onTargetDate(e.target.value || null)}
-        className="h-6 w-32 shrink-0 px-1.5 text-xs"
-      />
+      {phone ? (
+        <MilestoneDate value={m.targetDate ?? ''} onChange={onTargetDate} />
+      ) : (
+        <Input
+          type="date"
+          aria-label="Target date"
+          value={m.targetDate ?? ''}
+          onChange={(e) => onTargetDate(e.target.value || null)}
+          className="h-6 w-32 shrink-0 px-1.5 text-xs"
+        />
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             size="icon-xs"
             variant="ghost"
             aria-label={`Delete ${m.name}`}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            // Always shown on phones: there is no hover to reveal it.
+            className={cn(
+              phone
+                ? 'size-8 shrink-0 text-muted-foreground'
+                : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+            )}
             onClick={() =>
               confirm(`Delete milestone ${m.name}? Its issues stay in the project.`) && onDelete()
             }
@@ -531,6 +737,31 @@ function MilestoneRow({
         </TooltipTrigger>
         <TooltipContent>Delete milestone</TooltipContent>
       </Tooltip>
+    </div>
+  );
+}
+
+/**
+ * A milestone's target date on a phone: the short date (or a calendar icon when unset), covered by
+ * a transparent native date input that takes the tap, like `DateChip`.
+ */
+function MilestoneDate({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string | null) => void;
+}) {
+  return (
+    <div className="relative flex h-8 shrink-0 items-center rounded-full bg-secondary px-2.5 text-sm text-muted-foreground">
+      {value ? formatMonthDay(value) : <CalendarDays className="size-4" />}
+      <input
+        type="date"
+        aria-label="Target date"
+        value={value}
+        onChange={(e) => onChange(e.target.value || null)}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      />
     </div>
   );
 }

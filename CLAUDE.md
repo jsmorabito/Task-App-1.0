@@ -323,7 +323,9 @@ and `/team/:key/week` → All issues), not `NavLink` prefix matching. The bar hi
 The issue page on phones is `routes/IssuePhoneView.tsx` (same mutations, `useIsPhone()` in `IssueDetailPage`), after
 Linear's iOS app: round back / "…" buttons, big title, the properties as `chip`-variant pickers (`PickerField`
 `variant="chip"`, `components/Chip.tsx`) in one rounded panel, an activity timeline, and a floating comment composer
-positioned against the visual viewport (hidden while another text field has focus, via `useFocusedTextField`). The activity timeline (`IssueActivity`) is shared with the desktop page. `BottomTabBar` returns null on `/issue/*` so the composer takes its spot.
+positioned against the visual viewport (hidden while another text field has focus, via `useFocusedTextField`). The project page does the same on phones (`phone` branch in `ProjectDetailPage`): status and target date as chips,
+Milestones/Issues as big-heading sections with a round "+", 44px rows, milestone grip and delete always visible (no hover).
+`PhoneHeader` / `RoundButton` (`components/PhoneHeader.tsx`) are the shared back / "…" bar of both pages. The activity timeline (`IssueActivity`) is shared with the desktop page. `BottomTabBar` returns null on `/issue/*` so the composer takes its spot.
 
 On phones `CreateIssueDialog` renders `CreateIssueSheet` instead (same state, `useIsPhone()` in `lib/useViewport.ts`):
 a Linear-style full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row

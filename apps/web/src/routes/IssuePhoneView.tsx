@@ -1,7 +1,6 @@
 import { cn } from 'cn';
 import {
   ArrowUp,
-  ChevronLeft,
   Copy,
   ExternalLink,
   Link2,
@@ -12,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -34,6 +33,7 @@ import {
   ProjectPicker,
   StatusPicker,
 } from '../components/IssuePickers';
+import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import type { IssueDetail } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useVisualViewport } from '../lib/useViewport';
@@ -58,25 +58,11 @@ export function IssuePhoneView({
   onComment: (body: string) => Promise<unknown>;
   commenting: boolean;
 }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  // `default` is the first entry of the session (a shared link, a reload): nothing to go back to.
-  const back = () => (location.key === 'default' ? navigate('/') : navigate(-1));
-
   return (
     <div className="pb-8">
-      <header className="sticky top-0 z-10 flex items-center justify-between bg-background/80 px-4 pt-3 pb-2 backdrop-blur-xl">
-        <Button
-          variant="secondary"
-          size="icon"
-          onClick={back}
-          aria-label="Back"
-          className="size-11 rounded-full [&_svg:not([class*='size-'])]:size-6"
-        >
-          <ChevronLeft />
-        </Button>
+      <PhoneHeader fallback="/">
         <IssueMenu issue={issue} onDelete={onDelete} />
-      </header>
+      </PhoneHeader>
 
       <div className="px-4">
         <div className="mt-1 font-mono text-sm text-muted-foreground">{issue.identifier}</div>
@@ -204,14 +190,9 @@ function IssueMenu({ issue, onDelete }: { issue: IssueDetail; onDelete: () => vo
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="secondary"
-          size="icon"
-          aria-label="More actions"
-          className="size-11 rounded-full [&_svg:not([class*='size-'])]:size-6"
-        >
+        <RoundButton aria-label="More actions">
           <MoreHorizontal />
-        </Button>
+        </RoundButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
         <DropdownMenuItem onSelect={() => copy(issue.identifier)}>

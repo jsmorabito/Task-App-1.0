@@ -196,6 +196,26 @@ export function PhoneModal({
 }
 
 /**
+ * Close the on-screen keyboard (blur the focused text field). While it is up, iOS lets the page pan
+ * under a fixed card, and a drag in the card's list can move the page instead of the list.
+ */
+function dismissKeyboard() {
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.blur();
+}
+
+/**
+ * Props for the scrolling part of a `PhoneModal` (a picker's list, the icon grid): a drag closes
+ * the keyboard first, like an iOS list (`keyboardDismissMode = .onDrag`), so the gesture scrolls
+ * the list and the card gets its full height back; and scrolling never chains to the page at the
+ * list's ends.
+ */
+export const phoneModalScrollProps = {
+  className: 'min-h-0 overflow-y-auto overscroll-contain',
+  onTouchMove: dismissKeyboard,
+};
+
+/**
  * The search-to-filter field of a `PhoneModal`, a pill like Linear's. It takes focus when the modal
  * opens, as Linear's does; the modal is sized to the visual viewport, so the keyboard shortens it
  * rather than covering it. Enter calls `onEnter` (pick the first match).
@@ -266,7 +286,12 @@ function PickerModal<V extends string | number>({
           onEnter={() => shown[0] && onSelect(shown[0].value)}
         />
       )}
-      <div role="listbox" aria-label={title} className="min-h-0 overflow-y-auto px-2 pt-1 pb-2">
+      <div
+        role="listbox"
+        aria-label={title}
+        onTouchMove={phoneModalScrollProps.onTouchMove}
+        className={cn(phoneModalScrollProps.className, 'px-2 pt-1 pb-2')}
+      >
         {shown.map((option) => {
           const selected = option.value === value;
           return (

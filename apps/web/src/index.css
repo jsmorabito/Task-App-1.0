@@ -38,6 +38,8 @@
   --panel: #f7f8fa;
   --raised: #eceef2;
   --scrim: #00000080;
+  /* Behind the status bar when the page draws under it (see #root below). */
+  --status-bar: #0e0f12;
   --started: #c98a00;
   --completed: #2e9e5b;
   --urgent: #e8813a;
@@ -67,6 +69,7 @@
   --panel: #14161a;
   --raised: #1b1e24;
   --scrim: #00000099;
+  --status-bar: transparent;
   --started: #f5c542;
   --completed: #5bd17a;
   --urgent: #f2994a;
@@ -136,6 +139,21 @@ body,
 /* Clear the status bar where the page draws under it (Home Screen app, see index.html). */
 #root {
   padding-top: env(safe-area-inset-top);
+}
+
+/* iOS may keep the status bar style from when the app was added (or last launched), so the page can
+   sit under a translucent bar, whose text is always white, while the light theme is showing: keep
+   the clock legible on a dark strip. Zero height wherever the page doesn't draw under the bar. Under
+   dialogs (z-50), so a backdrop still dims it. */
+body::before {
+  content: '';
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  z-index: 40;
+  height: env(safe-area-inset-top);
+  background: var(--status-bar);
+  pointer-events: none;
 }
 
 body {

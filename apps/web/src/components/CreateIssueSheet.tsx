@@ -99,6 +99,7 @@ export function CreateIssueSheet({
                     value={f.team.value}
                     options={f.team.options}
                     onChange={f.team.onChange}
+                    title="Team"
                     placeholder="Choose team…"
                     align="center"
                   >
@@ -157,6 +158,7 @@ export function CreateIssueSheet({
                   value={f.status.value}
                   options={f.status.options}
                   onChange={f.status.onChange}
+                  title="Status"
                   placeholder="Change status…"
                 >
                   <Chip>
@@ -168,6 +170,7 @@ export function CreateIssueSheet({
                 value={f.priority.value}
                 options={f.priority.options}
                 onChange={f.priority.onChange}
+                title="Priority"
                 placeholder="Set priority…"
               >
                 <Chip empty={!f.priority.value}>
@@ -181,6 +184,7 @@ export function CreateIssueSheet({
                 value={f.project.value}
                 options={f.project.options}
                 onChange={f.project.onChange}
+                title="Project"
                 placeholder="Set project…"
               >
                 <Chip empty={!f.project.value}>
@@ -192,6 +196,7 @@ export function CreateIssueSheet({
                   value={f.milestone.value}
                   options={f.milestone.options}
                   onChange={f.milestone.onChange}
+                  title="Milestone"
                   placeholder="Set milestone…"
                 >
                   <Chip empty={!f.milestone.value}>

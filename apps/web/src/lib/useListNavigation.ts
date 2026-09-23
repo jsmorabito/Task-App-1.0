@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLocation } from 'react-router';
 import { shortcutsSuspended } from './shortcuts';
 
@@ -11,6 +11,7 @@ export type RowPicker = 'status' | 'priority';
  */
 const memory = new Map<string, { selectedId: string | null; scrollTop: number }>();
 const MEMORY_LIMIT = 50;
+const NO_IDS: string[] = [];
 
 /** How long after a keyboard action the list keeps the selected row in view (see `followUntil`). */
 const FOLLOW_MS = 3000;
@@ -50,20 +51,27 @@ const scrollContainer = () => document.querySelector<HTMLElement>('[data-scroll-
  * otherwise share one instance, carrying the selection across a fresh navigation and ignoring the
  * state saved for the entry being returned to.
  *
+ * `columns`, if given, makes it a board: `ids` is then ignored in favor of the columns' ids.
+ * `j`/`k` move within a column (stopping at its ends) and `h`/`←`, `l`/`→` move to the nearest
+ * non-empty column on that side, at the same position or its last card.
+ *
  * `memoryKey`, if given, replaces `location.key` as the restoration identity — used by
  * `IssueListPage` so switching between browser-style tabs (`lib/tabs.tsx`) restores a tab's own
  * scroll/selection, the same as Back/Forward would, even though tab-switching always assigns a
  * fresh `location.key`.
  */
 export function useListNavigation({
-  ids,
+  ids: listIds = NO_IDS,
+  columns,
   onOpen,
   memoryKey,
 }: {
-  ids: string[];
+  ids?: string[];
+  columns?: string[][];
   onOpen: (id: string) => void;
   memoryKey?: string;
 }) {
+  const ids = useMemo(() => columns?.flat() ?? listIds, [columns, listIds]);
   const { key: locationKey } = useLocation();
   const key = memoryKey ?? locationKey;
   const [remembered] = useState(() => memory.get(key));
@@ -134,24 +142,52 @@ export function useListNavigation({
       if (shortcutsSuspended(e.target)) return;
 
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      const move = (to: number) => {
+      const select = (id: string | null | undefined) => {
         e.preventDefault();
+        if (!id) return;
         follow();
         // A picker leaves focus on its row's button (Radix returns it there when it closes). Once
         // the selection moves on, that focus is stale: it would show a ring on the wrong row.
         const active = document.activeElement as HTMLElement | null;
         if (active?.closest('[data-row-id]')) active.blur();
-        setSelectedId(ids[Math.min(Math.max(to, 0), ids.length - 1)] ?? null);
+        setSelectedId(id);
+      };
+      const move = (to: number) => select(ids[Math.min(Math.max(to, 0), ids.length - 1)]);
+
+      // On a board, j/k stay in the selected card's column and h/l cross to a neighboring one.
+      const col = columns?.findIndex((c) => selected !== null && c.includes(selected)) ?? -1;
+      const moveInColumn = (by: number) => {
+        const cards = columns![col];
+        const at = cards.indexOf(selected!);
+        select(cards[Math.min(Math.max(at + by, 0), cards.length - 1)]);
+      };
+      const moveAcross = (by: number) => {
+        const at = columns![col].indexOf(selected!);
+        for (let c = col + by; c >= 0 && c < columns!.length; c += by) {
+          const cards = columns![c];
+          if (cards.length) return select(cards[Math.min(at, cards.length - 1)]);
+        }
+        e.preventDefault();
       };
 
       switch (key) {
         case 'j':
         case 'ArrowDown':
-          if (ids.length) move(index + 1);
+          if (col !== -1) moveInColumn(1);
+          else if (ids.length) move(index + 1);
           break;
         case 'k':
         case 'ArrowUp':
-          if (ids.length) move(index === -1 ? 0 : index - 1);
+          if (col !== -1) moveInColumn(-1);
+          else if (ids.length) move(index === -1 ? 0 : index - 1);
+          break;
+        case 'h':
+        case 'ArrowLeft':
+        case 'l':
+        case 'ArrowRight':
+          if (!columns) break;
+          if (col === -1) move(0);
+          else moveAcross(key === 'h' || key === 'ArrowLeft' ? -1 : 1);
           break;
         case 'Enter':
         case 'o': {
@@ -179,7 +215,7 @@ export function useListNavigation({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [ids, index, selected, onOpen]);
+  }, [ids, columns, index, selected, onOpen]);
 
   // Keep the selection in view: after a key press moves it, and when a change (a new status)
   // moves the row itself. `scroll-mt-*` on the row leaves room for the sticky header.
@@ -187,7 +223,7 @@ export function useListNavigation({
     if (selected === null || Date.now() > followUntil.current) return;
     document
       .querySelector(`[data-row-id="${CSS.escape(selected)}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, index]);
 
   return {

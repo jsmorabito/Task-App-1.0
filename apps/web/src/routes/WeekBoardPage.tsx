@@ -15,16 +15,19 @@ import {
 } from '@dnd-kit/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
+import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { ViewSwitch } from '../components/ViewSwitch';
 import { addDays, formatMonthDay, formatWeekday, isWeekend, todayISO } from '../lib/dates';
+import { useTabs } from '../lib/tabs';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
+import { useListNavigation } from '../lib/useListNavigation';
 
 const DAYS_SHOWN = 7;
 
@@ -97,9 +100,20 @@ function dropTargetOf(event: DragMoveEvent | DragEndEvent): DropTarget | null {
   };
 }
 
+/** Keyed like `IssueListPage`, for the same reason: `useListNavigation` reads its state on mount. */
 export function WeekBoardPage() {
+  const { key } = useLocation();
+  const { tabs, activeId } = useTabs();
+  const memoryKey = tabs.find((t) => t.id === activeId)?.locationKey ?? key;
+  return <WeekBoard key={memoryKey} memoryKey={memoryKey} />;
+}
+
+type Nav = ReturnType<typeof useListNavigation>;
+
+function WeekBoard({ memoryKey }: { memoryKey: string }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { teamKey } = useParams();
 
   const listInput = { teamKey, limit: 500 };
@@ -125,6 +139,12 @@ export function WeekBoardPage() {
       onError: (_err, _vars, ctx) => {
         if (ctx?.previous) queryClient.setQueryData(listKey, ctx.previous);
       },
+      onSettled: () => queryClient.invalidateQueries(trpc.issue.pathFilter()),
+    }),
+  );
+
+  const update = useMutation(
+    trpc.issue.update.mutationOptions({
       onSettled: () => queryClient.invalidateQueries(trpc.issue.pathFilter()),
     }),
   );
@@ -190,6 +210,22 @@ export function WeekBoardPage() {
   }, [issues, start, today]);
 
   const draggingIssue = issues?.find((i) => i.id === draggingId);
+
+  // Cards in display order, per column: j/k walk a column, h/l cross columns.
+  const navColumns = useMemo(() => columns.map((c) => c.issues.map((i) => i.id)), [columns]);
+  const openIssue = useCallback(
+    (id: string) => {
+      const issue = issues?.find((i) => i.id === id);
+      if (issue) navigate(`/issue/${issue.identifier}`);
+    },
+    [issues, navigate],
+  );
+  const nav = useListNavigation({ columns: navColumns, onOpen: openIssue, memoryKey });
+  const cardProps = {
+    nav,
+    onChange: (id: string, patch: { stateId?: string; priority?: number }) =>
+      update.mutate({ ref: id, patch }),
+  };
 
   const onDragEnd = (event: DragEndEvent) => {
     const drop = dropTargetOf(event);
@@ -257,6 +293,14 @@ export function WeekBoardPage() {
       {error && (
         <p className="p-4 text-sm text-destructive">Couldn't load issues: {error.message}</p>
       )}
+      {update.error && (
+        <div className="flex items-center gap-2 px-4 pt-4 text-sm text-destructive">
+          <p className="min-w-0 flex-1">Couldn't update issue: {update.error.message}</p>
+          <Button variant="ghost" size="xs" onClick={() => update.reset()}>
+            Dismiss
+          </Button>
+        </div>
+      )}
       {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
 
       {issues && (
@@ -282,6 +326,7 @@ export function WeekBoardPage() {
                 draggingId={draggingId}
                 insertAt={target?.column === column.key ? target.index : null}
                 dragging={draggingId !== null}
+                cardProps={cardProps}
                 onAdd={() => setAdding({ date: column.date })}
               />
             ))}
@@ -309,12 +354,14 @@ function DayColumn({
   draggingId,
   insertAt,
   dragging,
+  cardProps,
   onAdd,
 }: {
   column: Column;
   draggingId: string | null;
   insertAt: number | null;
   dragging: boolean;
+  cardProps: CardProps;
   onAdd: () => void;
 }) {
   const { setNodeRef } = useDroppable({ id: column.key, disabled: !column.droppable });
@@ -329,7 +376,14 @@ function DayColumn({
       if (insertAt === seen) items.push(<DropLine key="drop-line" />);
       seen++;
     }
-    items.push(<DraggableCard key={issue.id} issue={issue} dragging={draggingId === issue.id} />);
+    items.push(
+      <DraggableCard
+        key={issue.id}
+        issue={issue}
+        dragging={draggingId === issue.id}
+        {...cardProps}
+      />,
+    );
   }
   if (insertAt === seen) items.push(<DropLine key="drop-line" />);
 
@@ -369,7 +423,7 @@ function DayColumn({
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-1.5">
         {items}
         {finished.map((issue) => (
-          <DraggableCard key={issue.id} issue={issue} dragging={false} />
+          <DraggableCard key={issue.id} issue={issue} dragging={false} {...cardProps} />
         ))}
         {/* Linear-style "+" card: shown on column hover (always on touch, which has no hover). */}
         {column.droppable && !dragging && (
@@ -389,7 +443,17 @@ function DayColumn({
 
 const DropLine = () => <div className="h-0.5 shrink-0 rounded-full bg-primary" />;
 
-function DraggableCard({ issue, dragging }: { issue: IssueListItem; dragging: boolean }) {
+type CardProps = {
+  nav: Nav;
+  onChange: (id: string, patch: { stateId?: string; priority?: number }) => void;
+};
+
+function DraggableCard({
+  issue,
+  dragging,
+  nav,
+  onChange,
+}: { issue: IssueListItem; dragging: boolean } & CardProps) {
   const open = isOpen(issue);
   // Finished work stays put: it would vanish if dropped on Unscheduled, which lists open work.
   const { setNodeRef, listeners } = useDraggable({ id: issue.id, disabled: !open });
@@ -397,37 +461,111 @@ function DraggableCard({ issue, dragging }: { issue: IssueListItem; dragging: bo
     <div
       ref={setNodeRef}
       data-card-id={open ? issue.id : undefined}
+      {...nav.rowProps(issue.id)}
       {...listeners}
       className={`select-none [-webkit-touch-callout:none] ${open ? 'cursor-grab' : ''} ${
         dragging ? 'opacity-40' : ''
       }`}
     >
-      <CardBody issue={issue} />
+      <CardBody
+        issue={issue}
+        selected={nav.selected === issue.id}
+        status={
+          <StatusPicker
+            variant="icon"
+            teamId={issue.teamId}
+            stateId={issue.stateId}
+            state={issue.state}
+            onChange={(stateId) => onChange(issue.id, { stateId })}
+            shortcut="S"
+            {...nav.pickerProps(issue.id, 'status')}
+          />
+        }
+        priority={
+          <PriorityPicker
+            variant="icon"
+            value={issue.priority}
+            onChange={(priority) => onChange(issue.id, { priority })}
+            shortcut="P"
+            {...nav.pickerProps(issue.id, 'priority')}
+          />
+        }
+      />
     </div>
   );
 }
 
-function CardBody({ issue, lifted = false }: { issue: IssueListItem; lifted?: boolean }) {
+/**
+ * A picker on a card. It must not start a drag: the press (on the trigger, or on the popover, whose
+ * events bubble to the card through the portal) stops here, before the card's drag sensors.
+ * The negative margins keep the 24px button from making the card's 16px footer row taller.
+ */
+function CardControl({ children }: { children: ReactNode }) {
+  return (
+    <span
+      className="relative z-10 -my-1 flex"
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * The card. Not one big `<Link>`, because the pickers are buttons and can't nest in a link: the
+ * title is the link, stretched over the whole card (`after:inset-0`), with the pickers above it.
+ * The drag overlay passes no pickers and gets plain icons.
+ */
+function CardBody({
+  issue,
+  lifted = false,
+  selected = false,
+  status,
+  priority,
+}: {
+  issue: IssueListItem;
+  lifted?: boolean;
+  selected?: boolean;
+  status?: ReactNode;
+  priority?: ReactNode;
+}) {
   const open = isOpen(issue);
   return (
-    <Link
-      to={`/issue/${issue.identifier}`}
-      // The browser's own link-drag would fight the sensors.
-      draggable={false}
-      className={`flex flex-col gap-1 rounded-md border bg-background px-2.5 py-2 text-sm ${
-        lifted ? 'border-primary shadow-lg' : 'border-border hover:border-muted-foreground'
+    <div
+      className={`relative flex flex-col gap-1 rounded-md border bg-background px-2.5 py-2 text-sm ${
+        lifted ? 'border-primary shadow-lg' : selected ? 'border-muted-foreground' : 'border-border'
       }`}
     >
-      <span className={`line-clamp-3 ${open ? '' : 'text-muted-foreground line-through'}`}>
+      <Link
+        to={`/issue/${issue.identifier}`}
+        // The browser's own link-drag would fight the sensors.
+        draggable={false}
+        className={`line-clamp-3 after:absolute after:inset-0 after:rounded-md ${
+          open ? '' : 'text-muted-foreground line-through'
+        }`}
+      >
         {issue.title}
-      </span>
+      </Link>
       <span className="flex items-center gap-2 text-xs text-muted-foreground">
-        <StatusIcon type={issue.state.type} />
+        {status ? (
+          <CardControl>
+            <span className="-ml-1.5 flex">{status}</span>
+          </CardControl>
+        ) : (
+          <StatusIcon type={issue.state.type} />
+        )}
         <span className="font-mono">{issue.identifier}</span>
-        <span className="ml-auto">
-          <PriorityIcon priority={issue.priority} />
+        <span className="ml-auto flex">
+          {priority ? (
+            <CardControl>
+              <span className="-mr-1.5 flex">{priority}</span>
+            </CardControl>
+          ) : (
+            <PriorityIcon priority={issue.priority} />
+          )}
         </span>
       </span>
-    </Link>
+    </div>
   );
 }

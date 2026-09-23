@@ -233,9 +233,11 @@ composes cleanly with the first: Radix merges the two sets of injected handlers 
 other, so both the popover's click/aria-expanded and the tooltip's hover/focus behavior keep working. List rows are a
 `div` with two `<Link>`s and the pickers between them, because a picker is a
 button and can't nest inside a link. Radix Popover content has `role="dialog"`, so don't select the create dialog by
-that role. Not yet pickers: week-board cards (draggable; would need the drag sensors to yield to the trigger).
+that role. Week-board cards have status/priority pickers too: the card's title `Link` is stretched over the card
+(`after:inset-0`) with the pickers above it, and `CardControl` stops `mousedown`/`touchstart` so a press on a picker (or
+in its popover, whose events bubble through the portal) never reaches the card's drag sensors.
 
-**Keyboard navigation** (`lib/useListNavigation.ts`, used by `IssueListPage`): one row is _selected_ — `j`/`↓`,
+**Keyboard navigation** (`lib/useListNavigation.ts`, used by `IssueListPage` and the week board): one row is _selected_ — `j`/`↓`,
 `k`/`↑` move it, `Enter`/`o` open it, `s` / `p` open its status / priority picker, `Esc` clears it. The pointer moves the
 same selection (hover = select), so there is one highlight; rows carry `data-row-id` / `data-selected` via `rowProps`,
 and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invariants:
@@ -264,7 +266,8 @@ and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invar
 - **The `?` sheet** (`ShortcutsDialog`, opened by `?` or the palette's "Keyboard shortcuts") renders `SHORTCUT_GROUPS` in
   `lib/shortcuts.ts`. The bindings live in `Layout.tsx` and `useListNavigation.ts`, not there: when you add or change a
   shortcut, update the list too. ⌘K is disabled while the create dialog or the sheet is open.
-- Not on the week board: cards are draggable and carry their own sensors.
+- **Board mode:** pass `columns` (ids per column, in display order) instead of `ids`: `j`/`k` stay in a column, `h`/`l`
+  (and `←`/`→`) move to the nearest non-empty column. `WeekBoardPage` is keyed like `IssueListPage` for the same reason.
 - Render keys with the shadcn `Kbd` / `KbdGroup`, not a hand-styled `<kbd>`.
 
 React synthetic events bubble through portals: a popover inside a `<form>` sends its key presses to the form's

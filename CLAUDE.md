@@ -306,7 +306,7 @@ palette, teams, Settings). Tabs light up by path pattern (`/team/:key` → Issue
 The issue page on phones is `routes/IssuePhoneView.tsx` (same mutations, `useIsPhone()` in `IssueDetailPage`), after
 Linear's iOS app: round back / "…" buttons, big title, the properties as `chip`-variant pickers (`PickerField`
 `variant="chip"`, `components/Chip.tsx`) in one rounded panel, an activity timeline, and a floating comment composer
-positioned against the visual viewport. The activity timeline (`IssueActivity`) is shared with the desktop page. `BottomTabBar` returns null on `/issue/*` so the composer takes its spot.
+positioned against the visual viewport (hidden while another text field has focus, via `useFocusedTextField`). The activity timeline (`IssueActivity`) is shared with the desktop page. `BottomTabBar` returns null on `/issue/*` so the composer takes its spot.
 
 On phones `CreateIssueDialog` renders `CreateIssueSheet` instead (same state, `useIsPhone()` in `lib/useViewport.ts`):
 a Linear-style full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row

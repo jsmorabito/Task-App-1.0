@@ -11,7 +11,6 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useTRPC } from '../lib/trpc';
+import { useFocusedTextField } from '../lib/useFocusedTextField';
 
 type Tab = { to: string; label: string; icon: LucideIcon; match: (pathname: string) => boolean };
 
@@ -49,45 +49,6 @@ const TABS: Tab[] = [
   },
 ];
 
-// Input types that don't bring up the on-screen keyboard, so focusing them keeps the bar.
-const NON_TEXT_INPUT_TYPES = new Set([
-  'checkbox',
-  'radio',
-  'range',
-  'color',
-  'button',
-  'submit',
-  'reset',
-  'file',
-  'date',
-  'time',
-  'datetime-local',
-  'month',
-  'week',
-]);
-
-function isTextEntry(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
-  return el instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(el.type);
-}
-
-/** The web has no "keyboard shown" event; focus in a text field stands in for it. */
-function useKeyboardVisible() {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const onFocusIn = (e: FocusEvent) => isTextEntry(e.target) && setVisible(true);
-    const onFocusOut = (e: FocusEvent) => isTextEntry(e.target) && setVisible(false);
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('focusout', onFocusOut);
-    return () => {
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('focusout', onFocusOut);
-    };
-  }, []);
-  return visible;
-}
-
 const linkCls =
   "relative flex h-11 flex-1 items-center justify-center rounded-full text-muted-foreground outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring data-active:bg-primary/15 data-active:text-primary [&_svg:not([class*='size-'])]:size-[22px]";
 
@@ -107,7 +68,7 @@ export function BottomTabBar({
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { pathname } = useLocation();
-  const keyboardVisible = useKeyboardVisible();
+  const keyboardVisible = useFocusedTextField() !== null;
 
   // The issue page is a pushed screen with its own back button and a floating comment composer
   // in this spot (`IssuePhoneView`), like Linear's.

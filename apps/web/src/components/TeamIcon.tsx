@@ -76,7 +76,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -84,9 +84,9 @@ import { useIsPhone } from '../lib/useViewport';
 import { PhoneModal, PhoneModalSearch } from './Picker';
 
 /**
- * The icons a team can pick, by lucide name (what `teams.icon` stores). A curated set rather than
- * all of lucide, which would put ~1,500 icons in the bundle. An unknown name (removed from this
- * list later) falls back to the letter tile.
+ * The suggested team icons, by lucide name (what `teams.icon` stores): shown first in the picker,
+ * and bundled, so the common case renders without fetching anything. Any other lucide icon works
+ * too, from the full set (`loadAllIcons`).
  */
 export const TEAM_ICONS: Record<string, LucideIcon> = {
   leaf: Leaf,
@@ -164,13 +164,79 @@ export const TEAM_ICONS: Record<string, LucideIcon> = {
   sparkles: Sparkles,
 };
 
+type IconMap = Record<string, LucideIcon>;
+
+/** `flask-conical` → `FlaskConical`: exact for every lucide name. */
+const toPascal = (name: string) =>
+  name
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join('');
 /**
- * The component for a stored icon name, or undefined for none or an unknown one. Own keys only:
- * a plain lookup would also find inherited properties (`constructor` → `Object`), which the
- * server's shape check lets through and React can't render.
+ * `FlaskConical` → `flask-conical`, the name stored for an icon picked from the full set. It
+ * round-trips through `toPascal` for every icon; for ten (`ArrowUp01`, `Grid2x2`) it differs from
+ * lucide's own file name (`arrow-up-0-1`), which resolves too.
  */
-export function teamIconFor(name: string | null | undefined): LucideIcon | undefined {
-  return name && Object.hasOwn(TEAM_ICONS, name) ? TEAM_ICONS[name] : undefined;
+const toKebab = (name: string) =>
+  name.replace(/(?<!^)([A-Z])|(?<=[A-Za-z])([0-9]+)/g, '-$1$2').toLowerCase();
+
+// The full set: ~1,850 icons, one lazily loaded chunk shared by every `TeamIcon` and picker.
+let allIcons: IconMap | null = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function loadAllIcons() {
+  loading ??= import('../lib/lucideIcons')
+    .then((m) => {
+      allIcons = m.icons as unknown as IconMap;
+      listeners.forEach((notify) => notify());
+    })
+    .catch((error: unknown) => {
+      // Offline or a stale deploy: the letter tile stays, and the next mount tries again.
+      console.error('Loading the icon set failed', error);
+      loading = null;
+    });
+  return loading;
+}
+
+/** Whether `name` is an icon from outside `TEAM_ICONS`, so drawing it needs the full set. */
+export const needsAllIcons = (name: string | null | undefined) =>
+  !!name && !Object.hasOwn(TEAM_ICONS, name);
+
+/** The full icon set once loaded (null until then); `needed` starts loading it. */
+export function useAllIcons(needed: boolean) {
+  const icons = useSyncExternalStore(
+    (notify) => {
+      listeners.add(notify);
+      return () => listeners.delete(notify);
+    },
+    () => allIcons,
+  );
+  useEffect(() => {
+    if (needed) void loadAllIcons();
+  }, [needed]);
+  return icons;
+}
+
+/**
+ * The component for a stored icon name, or undefined for none, one not loaded yet, or an unknown
+ * one. Own keys only: a plain lookup would also find inherited properties (`constructor` →
+ * `Object`), which the server's shape check lets through and React can't render.
+ */
+export function teamIconFor(
+  name: string | null | undefined,
+  all: IconMap | null = allIcons,
+): LucideIcon | undefined {
+  if (!name) return undefined;
+  if (Object.hasOwn(TEAM_ICONS, name)) return TEAM_ICONS[name];
+  const pascal = toPascal(name);
+  return all && Object.hasOwn(all, pascal) ? all[pascal] : undefined;
+}
+
+/** `teamIconFor`, loading the full set when `name` isn't a suggested icon. */
+export function useTeamIcon(name: string | null | undefined) {
+  const all = useAllIcons(needsAllIcons(name));
+  return teamIconFor(name, all);
 }
 
 /**
@@ -186,7 +252,7 @@ export function TeamIcon({
   teamKey: string;
   className?: string;
 }) {
-  const Icon = teamIconFor(icon);
+  const Icon = useTeamIcon(icon);
   if (Icon) return <Icon aria-hidden className={cn('shrink-0 text-muted-foreground', className)} />;
   return (
     <span
@@ -202,7 +268,8 @@ export function TeamIcon({
 }
 
 /**
- * A searchable grid of `TEAM_ICONS`: a popover on desktop, a `PhoneModal` (heading, close button,
+ * A searchable grid of every lucide icon, the suggested ones (`TEAM_ICONS`) first; the full set
+ * loads when it first opens. A popover on desktop, a `PhoneModal` (heading, close button,
  * search field) on phones, like the issue pickers. `children` is the trigger, and must forward its
  * props and ref to a DOM node (a `Button` does), like `Picker`'s. `null` = no icon (letter tile).
  */
@@ -218,10 +285,21 @@ export function TeamIconPicker({
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const names = useMemo(() => {
+  const all = useAllIcons(open);
+  const icons = useMemo(() => {
+    const list: [string, LucideIcon][] = Object.entries(TEAM_ICONS);
+    if (all) {
+      const suggested = new Set(list.map(([, Icon]) => Icon));
+      for (const [pascal, Icon] of Object.entries(all)) {
+        if (!suggested.has(Icon)) list.push([toKebab(pascal), Icon]);
+      }
+    }
+    return list;
+  }, [all]);
+  const shown = useMemo(() => {
     const q = search.trim().toLowerCase().replace(/\s+/g, '-');
-    return Object.keys(TEAM_ICONS).filter((name) => name.includes(q));
-  }, [search]);
+    return q ? icons.filter(([name]) => name.includes(q)) : icons;
+  }, [icons, search]);
 
   const changeOpen = (next: boolean) => {
     setOpen(next);
@@ -239,8 +317,7 @@ export function TeamIconPicker({
         phone ? 'grid-cols-6 gap-1 px-3 pt-2 pb-1' : 'max-h-60 grid-cols-8 gap-0.5',
       )}
     >
-      {names.map((name) => {
-        const Icon = TEAM_ICONS[name]!;
+      {shown.map(([name, Icon]) => {
         return (
           <Button
             key={name}
@@ -261,9 +338,9 @@ export function TeamIconPicker({
       })}
     </div>
   );
-  const empty = names.length === 0 && (
+  const empty = shown.length === 0 && (
     <p className={cn('text-muted-foreground', phone ? 'px-5 py-3 text-lg' : 'px-1 py-2 text-sm')}>
-      No icons match.
+      {all ? 'No icons match.' : 'Loading icons…'}
     </p>
   );
   const remove = value && (
@@ -288,7 +365,7 @@ export function TeamIconPicker({
               value={search}
               onChange={setSearch}
               placeholder="Search icons…"
-              onEnter={() => names[0] && pick(names[0])}
+              onEnter={() => shown[0] && pick(shown[0][0])}
             />
             {grid}
             {empty}

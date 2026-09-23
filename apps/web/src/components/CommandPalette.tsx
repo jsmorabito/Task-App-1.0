@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { setThemePreference, useThemePreference, type ThemePreference } from '../lib/theme';
 import { useTRPC } from '../lib/trpc';
 import { StatusIcon } from './Icons';
-import { teamIconFor } from './TeamIcon';
+import { needsAllIcons, teamIconFor, useAllIcons } from './TeamIcon';
 
 type Cmd = {
   id: string;
@@ -101,6 +101,7 @@ export function CommandPalette({
   const returnFocusTo = useRef<HTMLElement | null>(null);
 
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
+  const allIcons = useAllIcons(open && !!teams?.some((team) => needsAllIcons(team.icon)));
   // Fetched on first open, then served from the query cache. The palette only lists issues once
   // the user has typed something, so this never renders more than the matches.
   const issues = useQuery(trpc.issue.list.queryOptions({ limit: 500 }, { enabled: open }));
@@ -135,7 +136,7 @@ export function CommandPalette({
           label: `${team.name} issues`,
           hint: team.key,
           keywords: [team.key, 'team', 'list'],
-          Icon: teamIconFor(team.icon) ?? ListTodo,
+          Icon: teamIconFor(team.icon, allIcons) ?? ListTodo,
           run: go(`/team/${team.key}`),
         },
         {
@@ -149,7 +150,7 @@ export function CommandPalette({
       ]),
       { id: 'nav-settings', label: 'Settings', Icon: Settings, run: go('/settings') },
     ];
-  }, [teams, navigate]);
+  }, [teams, allIcons, navigate]);
 
   const actions: Cmd[] = [
     {

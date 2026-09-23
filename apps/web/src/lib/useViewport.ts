@@ -14,22 +14,31 @@ export function useIsPhone() {
   return phone;
 }
 
-export type VisualViewport = { top: number; height: number; keyboardOpen: boolean };
+export type VisualViewport = {
+  /** How far the visual viewport is scrolled down inside the layout viewport. */
+  top: number;
+  /** How much of the layout viewport's bottom is hidden (keyboard, its accessory bar). */
+  bottomInset: number;
+  keyboardOpen: boolean;
+};
 
 function read(): VisualViewport {
   const vv = window.visualViewport;
-  if (!vv) return { top: 0, height: window.innerHeight, keyboardOpen: false };
+  if (!vv) return { top: 0, bottomInset: 0, keyboardOpen: false };
+  // The layout viewport. Not `innerHeight`: iOS Safari shrinks that with the keyboard too.
+  const layoutHeight = document.documentElement.clientHeight;
+  const bottomInset = Math.max(0, layoutHeight - vv.offsetTop - vv.height);
   return {
     top: vv.offsetTop,
-    height: vv.height,
-    // The on-screen keyboard is the only thing that shrinks the visual viewport this much.
-    keyboardOpen: window.innerHeight - vv.height > 120,
+    bottomInset,
+    // The on-screen keyboard is the only thing that hides this much.
+    keyboardOpen: bottomInset > 120,
   };
 }
 
 /**
  * The part of the page that is actually visible. iOS doesn't resize the layout viewport for the
- * on-screen keyboard, so a `bottom: 0` element ends up behind it; sizing to this keeps it above.
+ * on-screen keyboard, so a `bottom: 0` element ends up behind it; `bottomInset` says by how much.
  */
 export function useVisualViewport() {
   const [viewport, setViewport] = useState(read);

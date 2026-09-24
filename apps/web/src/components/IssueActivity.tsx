@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatMonthDay } from '../lib/dates';
+import { formatMonthDay, formatTime } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
 import type { IssueDetail } from '../lib/trpc';
 import { PriorityIcon, StatusIcon } from './Icons';
@@ -114,6 +114,7 @@ const nameOf = (v: unknown) =>
   v && typeof v === 'object' && 'name' in v ? String((v as { name: unknown }).name) : null;
 const priorityLabel = (v: unknown) => PRIORITIES.find((p) => p.value === v)?.label ?? String(v);
 const dateLabel = (v: unknown) => (typeof v === 'string' ? formatMonthDay(v) : null);
+const timeLabel = (v: unknown) => (typeof v === 'string' ? formatTime(v) : null);
 
 /** The sentence after the actor, e.g. "changed status from Backlog to Todo". */
 export function describe({
@@ -148,6 +149,17 @@ export function describe({
       ) : (
         <>
           set the due date to <B>{dateLabel(to)}</B>
+        </>
+      );
+    case 'dueTime':
+      if (!to) return 'removed the due time';
+      return from ? (
+        <>
+          changed the due time from <B>{timeLabel(from)}</B> to <B>{timeLabel(to)}</B>
+        </>
+      ) : (
+        <>
+          set the due time to <B>{timeLabel(to)}</B>
         </>
       );
     case 'project':

@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 export const priority = z.number().int().min(0).max(4);
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+// 24-hour local wall-clock time, no timezone — only meaningful alongside a dueDate.
+const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm');
 /** An issue uuid or its identifier, e.g. "TSK-12". */
 export const issueRef = z.string().min(1);
 const labelNames = z.array(z.string().trim().min(1));
@@ -27,6 +29,7 @@ export const createIssueInput = z.object({
   milestoneId: z.uuid().optional(),
   parentRef: issueRef.optional(),
   dueDate: dateString.optional(),
+  dueTime: timeString.optional(),
   estimate: z.number().int().optional(),
   labels: labelNames.optional(),
 });
@@ -44,6 +47,9 @@ export const updateIssueInput = z.object({
   // this clears a milestone that no longer fits.
   milestoneId: z.uuid().nullable().optional(),
   dueDate: dateString.nullable().optional(),
+  // Cleared automatically when dueDate is cleared. Setting it requires dueDate to be set already
+  // or in the same patch — the service layer rejects a time with no date.
+  dueTime: timeString.nullable().optional(),
   estimate: z.number().int().nullable().optional(),
   // Replaces the issue's labels.
   labels: labelNames.optional(),

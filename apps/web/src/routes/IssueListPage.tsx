@@ -7,7 +7,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { ViewSwitch } from '../components/ViewSwitch';
-import { formatMonthDay } from '../lib/dates';
+import { formatMonthDay, formatTime } from '../lib/dates';
 import { STATE_TYPE_ORDER } from '../lib/meta';
 import { useTabs } from '../lib/tabs';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
@@ -151,7 +151,11 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
                   {issue.dueDate && (
                     <span
                       className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground"
-                      title={issue.dueDate}
+                      title={
+                        issue.dueTime
+                          ? `${issue.dueDate} ${formatTime(issue.dueTime)}`
+                          : issue.dueDate
+                      }
                     >
                       {formatMonthDay(issue.dueDate)}
                     </span>

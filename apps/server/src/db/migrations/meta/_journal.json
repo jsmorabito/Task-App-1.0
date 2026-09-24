@@ -50,6 +50,13 @@
       "when": 1790201205559,
       "tag": "0006_team_icon",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790268543822,
+      "tag": "0007_busy_swordsman",
+      "breakpoints": true
     }
   ]
 }

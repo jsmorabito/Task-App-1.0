@@ -221,6 +221,8 @@ async function createIssueTx(ex: Executor, input: CreateIssueInput, source: stri
       milestoneId: input.milestoneId,
       parentId,
       dueDate: input.dueDate,
+      // Meaningless without a dueDate.
+      dueTime: input.dueDate ? input.dueTime : undefined,
       estimate: input.estimate,
       completedAt: state.type === 'completed' ? now : null,
       canceledAt: state.type === 'canceled' ? now : null,
@@ -264,6 +266,15 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput, source =
       // Rescheduled outside the week board: drop to the bottom of the new day rather than
       // carrying a position that only meant something in the old column.
       if (patch.dueDate !== current!.dueDate) set.sortOrder = 0;
+      // A time only means something alongside a date.
+      if (patch.dueDate === null) set.dueTime = null;
+    }
+    if (patch.dueTime !== undefined) {
+      const dueDateAfter = patch.dueDate !== undefined ? patch.dueDate : current!.dueDate;
+      if (patch.dueTime !== null && !dueDateAfter) {
+        throw new BadRequestError('Set a due date before a due time');
+      }
+      set.dueTime = patch.dueTime;
     }
     if (patch.estimate !== undefined) set.estimate = patch.estimate;
 
@@ -306,7 +317,13 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
       const before = row.dueDate === dueDate ? null : await snapshotIssue(tx, id);
       await tx
         .update(issues)
-        .set({ dueDate, sortOrder, updatedAt: new Date() })
+        // Moved to Unscheduled (dueDate cleared): a time no longer means anything either.
+        .set({
+          dueDate,
+          ...(dueDate === null && { dueTime: null }),
+          sortOrder,
+          updatedAt: new Date(),
+        })
         .where(eq(issues.id, id));
       if (before) await recordChanges(tx, id, before, 'user');
       await notifyIssue(tx, { type: 'upsert', id });

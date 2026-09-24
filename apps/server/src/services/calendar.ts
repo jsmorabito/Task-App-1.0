@@ -46,6 +46,7 @@ export async function listCalendarEntries(): Promise<CalendarEntry[]> {
       title: issues.title,
       description: issues.description,
       dueDate: issues.dueDate,
+      dueTime: issues.dueTime,
       updatedAt: issues.updatedAt,
     })
     .from(issues)

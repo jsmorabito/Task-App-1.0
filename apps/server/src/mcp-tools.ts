@@ -37,6 +37,7 @@ const summarize = (i: Awaited<ReturnType<typeof listIssues>>[number]) => ({
   status: i.state.name,
   priority: i.priority,
   dueDate: i.dueDate,
+  dueTime: i.dueTime,
   labels: i.labels.map((l) => l.name),
   project: i.project?.name ?? null,
   milestone: i.milestone?.name ?? null,
@@ -84,7 +85,7 @@ export function createMcpServer() {
     'update_issue',
     {
       description:
-        'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone.',
+        'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/dueTime/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone. Clearing dueDate also clears dueTime; setting dueTime requires a dueDate (existing or in the same call).',
       inputSchema: { ref: issueRef, ...updateIssueInput.shape },
     },
     async ({ ref, ...patch }) => json(await updateIssue(ref, patch, 'mcp')),

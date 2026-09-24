@@ -24,6 +24,7 @@ export async function snapshotIssue(ex: Executor, issueId: string): Promise<Issu
     status: { name: row.state.name, type: row.state.type },
     priority: row.priority,
     dueDate: row.dueDate,
+    dueTime: row.dueTime,
     project: row.project && { name: row.project.name },
     milestone: row.milestone && { name: row.milestone.name },
     labels: row.labels.map((l) => l.label.name).toSorted(),

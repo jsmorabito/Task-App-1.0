@@ -148,6 +148,9 @@ export const issues = pgTable(
     parentId: uuid('parent_id').references((): AnyPgColumn => issues.id, { onDelete: 'set null' }),
     estimate: integer('estimate'),
     dueDate: date('due_date'),
+    // Local wall-clock 'HH:mm', no timezone — like `dueDate`, meaningless without it (cleared
+    // whenever dueDate is). Only changes the calendar feed's event from all-day to timed.
+    dueTime: text('due_time'),
     // Manual order within a day on the week board. 0 = never placed (sorts after placed issues);
     // `placeIssues()` numbers a whole column 1..n, and a due-date change resets it to 0.
     sortOrder: real('sort_order').notNull().default(0),
@@ -221,7 +224,8 @@ export const issueHistory = pgTable(
     issueId: uuid('issue_id')
       .notNull()
       .references(() => issues.id, { onDelete: 'cascade' }),
-    // 'created', 'title', 'description', 'status', 'priority', 'dueDate', 'project', 'milestone', 'labels'.
+    // 'created', 'title', 'description', 'status', 'priority', 'dueDate', 'dueTime', 'project',
+    // 'milestone', 'labels'.
     field: text('field').notNull(),
     from: jsonb('from'),
     to: jsonb('to'),

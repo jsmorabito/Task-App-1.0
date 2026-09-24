@@ -11,13 +11,14 @@ import { formatMonthDay } from '../lib/dates';
  */
 export function Chip({
   empty,
+  variant = 'outline',
   className,
   ...props
 }: { empty?: boolean; children: ReactNode } & ComponentProps<typeof Button>) {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant={variant}
       className={cn(
         "h-9 shrink-0 gap-2 rounded-full px-3.5 text-base font-normal [&_svg:not([class*='size-'])]:size-4",
         empty && 'text-muted-foreground',

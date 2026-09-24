@@ -176,11 +176,28 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         </Field>
 
         <Field label="Due date">
-          <Input
-            type="date"
-            value={issue.dueDate ?? ''}
-            onChange={(e) => patch({ dueDate: e.target.value || null })}
-          />
+          <div className="flex gap-2">
+            <Input
+              type="date"
+              value={issue.dueDate ?? ''}
+              onChange={(e) =>
+                // A time only means something alongside a date.
+                patch(
+                  e.target.value ? { dueDate: e.target.value } : { dueDate: null, dueTime: null },
+                )
+              }
+              className="min-w-0 flex-1"
+            />
+            {issue.dueDate && (
+              <Input
+                type="time"
+                value={issue.dueTime ?? ''}
+                onChange={(e) => patch({ dueTime: e.target.value || null })}
+                className="w-28 shrink-0"
+                aria-label="Due time"
+              />
+            )}
+          </div>
         </Field>
 
         <Field label="Project">

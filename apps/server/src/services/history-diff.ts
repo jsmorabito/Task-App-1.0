@@ -8,6 +8,7 @@
  * - `status`: { name, type } → { name, type }
  * - `priority`: number → number (0 none … 4 low)
  * - `dueDate`: 'YYYY-MM-DD' | null
+ * - `dueTime`: 'HH:mm' | null
  * - `project`, `milestone`: { name } | null
  * - `labels`: null → { added: string[], removed: string[] }
  * - `created`: null → null
@@ -22,6 +23,7 @@ export type IssueSnapshot = {
   status: StateSnapshot;
   priority: number;
   dueDate: string | null;
+  dueTime: string | null;
   project: NamedSnapshot;
   milestone: NamedSnapshot;
   labels: string[];
@@ -34,6 +36,7 @@ export type HistoryField =
   | 'status'
   | 'priority'
   | 'dueDate'
+  | 'dueTime'
   | 'project'
   | 'milestone'
   | 'labels';
@@ -57,6 +60,10 @@ export function diffSnapshots(before: IssueSnapshot, after: IssueSnapshot): Hist
   }
   if (before.dueDate !== after.dueDate) {
     out.push({ field: 'dueDate', from: before.dueDate, to: after.dueDate });
+  }
+  // Suppressed when the due date itself was cleared: "removed the due date" already says it.
+  if (before.dueTime !== after.dueTime && after.dueDate !== null) {
+    out.push({ field: 'dueTime', from: before.dueTime, to: after.dueTime });
   }
   if (before.project?.name !== after.project?.name) {
     out.push({ field: 'project', from: before.project, to: after.project });

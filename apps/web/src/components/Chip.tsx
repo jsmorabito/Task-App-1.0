@@ -1,8 +1,8 @@
 import { cn } from 'cn';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Clock } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { formatMonthDay } from '../lib/dates';
+import { formatMonthDay, formatTime } from '../lib/dates';
 
 /**
  * A pill-shaped property button for the phone layouts (the create sheet, the issue page), after
@@ -11,13 +11,14 @@ import { formatMonthDay } from '../lib/dates';
  */
 export function Chip({
   empty,
+  variant = 'outline',
   className,
   ...props
 }: { empty?: boolean; children: ReactNode } & ComponentProps<typeof Button>) {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant={variant}
       className={cn(
         "h-9 shrink-0 gap-2 rounded-full px-3.5 text-base font-normal [&_svg:not([class*='size-'])]:size-4",
         empty && 'text-muted-foreground',
@@ -54,7 +55,38 @@ export function DateChip({
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
+        className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
+      />
+    </div>
+  );
+}
+
+/**
+ * A due time, shown next to `DateChip` only once a date is set (a time alone means nothing). Same
+ * transparent-native-input trick, with `<input type="time">`.
+ */
+export function TimeChip({
+  value,
+  onChange,
+  variant,
+  label = 'Time',
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  variant?: ComponentProps<typeof Button>['variant'];
+  label?: string;
+}) {
+  return (
+    <div className="relative shrink-0">
+      <Chip empty={!value} variant={variant} tabIndex={-1} aria-hidden>
+        <Clock /> {value ? formatTime(value) : label}
+      </Chip>
+      <input
+        type="time"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
       />
     </div>
   );

@@ -23,7 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
-import { Chip, DateChip } from '../components/Chip';
+import { Chip, DateChip, TimeChip } from '../components/Chip';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
@@ -96,6 +96,13 @@ export function IssuePhoneView({
           value={issue.dueDate ?? ''}
           onChange={(dueDate) => patch({ dueDate: dueDate || null })}
         />
+        {issue.dueDate && (
+          <TimeChip
+            variant="secondary"
+            value={issue.dueTime ?? ''}
+            onChange={(dueTime) => patch({ dueTime: dueTime || null })}
+          />
+        )}
         <LabelsChip
           labels={issue.labels.map((l) => l.name)}
           onChange={(labels) => patch({ labels })}

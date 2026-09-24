@@ -43,6 +43,7 @@ export function CreateIssueDialog({
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState(0);
   const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
+  const [dueTime, setDueTime] = useState('');
   const [projectId, setProjectId] = useState(defaultProjectId ?? '');
   const [milestoneId, setMilestoneId] = useState(defaultMilestoneId ?? '');
   const [labels, setLabels] = useState('');
@@ -60,6 +61,12 @@ export function CreateIssueDialog({
     ),
   );
   const defaultState = states?.find((s) => s.type === 'unstarted') ?? states?.[0];
+
+  // A time only means something alongside a date.
+  const changeDueDate = (value: string) => {
+    setDueDate(value);
+    if (!value) setDueTime('');
+  };
 
   const create = useMutation(
     trpc.issue.create.mutationOptions({
@@ -80,7 +87,8 @@ export function CreateIssueDialog({
         setTitle(r.title);
         setDescription(r.description ?? '');
         setPriority(r.priority);
-        setDueDate(r.dueDate ?? '');
+        changeDueDate(r.dueDate ?? '');
+        setDueTime(r.dueTime ?? '');
         setLabels(r.labels.join(', '));
       },
     }),
@@ -96,6 +104,7 @@ export function CreateIssueDialog({
       description: description || undefined,
       priority,
       dueDate: dueDate || undefined,
+      dueTime: (dueDate && dueTime) || undefined,
       projectId: projectId || undefined,
       milestoneId: milestoneId || undefined,
       labels: labels
@@ -166,7 +175,8 @@ export function CreateIssueDialog({
             })),
             onChange: setPriority,
           },
-          dueDate: { value: dueDate, onChange: setDueDate },
+          dueDate: { value: dueDate, onChange: changeDueDate },
+          dueTime: { value: dueTime, onChange: setDueTime },
           labels: { value: labels, onChange: setLabels },
           project: { value: projectId, options: projectOptions, onChange: changeProject },
           milestone: { value: milestoneId, options: milestoneOptions, onChange: setMilestoneId },
@@ -216,7 +226,23 @@ export function CreateIssueDialog({
 
           <div className="mt-3 grid grid-cols-2 gap-2">
             <PriorityPicker value={priority} onChange={setPriority} />
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <div className="flex gap-2">
+              <Input
+                type="date"
+                value={dueDate}
+                onChange={(e) => changeDueDate(e.target.value)}
+                className="min-w-0 flex-1"
+              />
+              {dueDate && (
+                <Input
+                  type="time"
+                  value={dueTime}
+                  onChange={(e) => setDueTime(e.target.value)}
+                  className="w-28 shrink-0"
+                  aria-label="Due time"
+                />
+              )}
+            </div>
             <Input
               value={labels}
               onChange={(e) => setLabels(e.target.value)}

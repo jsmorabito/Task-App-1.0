@@ -22,9 +22,16 @@ export const todayISO = () => toISODate(new Date());
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export const formatWeekday = (iso: string) => weekday.format(fromISODate(iso));
 export const formatMonthDay = (iso: string) => monthDay.format(fromISODate(iso));
+
+/** `'14:30'` → `'2:30 PM'` (or the locale's own time format). */
+export function formatTime(hm: string): string {
+  const [h, m] = hm.split(':').map(Number) as [number, number];
+  return time.format(new Date(2000, 0, 1, h, m));
+}
 
 export function isWeekend(iso: string): boolean {
   const day = fromISODate(iso).getDay();

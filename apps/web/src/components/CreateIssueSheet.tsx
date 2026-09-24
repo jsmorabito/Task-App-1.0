@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { StateType } from '../lib/meta';
 import { useVisualViewport } from '../lib/useViewport';
-import { Chip, DateChip } from './Chip';
+import { Chip, DateChip, TimeChip } from './Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineTextarea } from './InlineField';
 import { Picker, type PickerOption } from './Picker';
@@ -22,6 +22,7 @@ export type SheetFields = {
   };
   priority: Field<number> & { options: PickerOption<number>[] };
   dueDate: Field<string>;
+  dueTime: Field<string>;
   labels: Field<string>;
   project: Field<string> & { options: PickerOption<string>[] };
   milestone: Field<string> & { options: PickerOption<string>[] };
@@ -180,6 +181,9 @@ export function CreateIssueSheet({
                 </Chip>
               </Picker>
               <DateChip value={f.dueDate.value} onChange={f.dueDate.onChange} />
+              {f.dueDate.value && (
+                <TimeChip value={f.dueTime.value} onChange={f.dueTime.onChange} />
+              )}
               <LabelsChip value={f.labels.value} onChange={f.labels.onChange} />
               <Picker
                 value={f.project.value}

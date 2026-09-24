@@ -8,6 +8,7 @@ const entry = (over: Partial<CalendarEntry> = {}): CalendarEntry => ({
   title: 'Renew passport',
   description: null,
   dueDate: '2026-09-23',
+  dueTime: null,
   updatedAt: new Date(Date.UTC(2026, 8, 20, 18, 30, 5, 123)),
   ...over,
 });
@@ -51,6 +52,19 @@ describe('calendar feed', () => {
   it('puts the description before the link', () => {
     const ics = renderCalendar([entry({ description: 'Bring photos\n' })], opts);
     assert.ok(ics.includes('DESCRIPTION:Bring photos\\n\\nhttps://tasks.example/issue/TSK-12'));
+  });
+
+  it('renders a timed event as floating local DATE-TIME, 30 minutes long', () => {
+    const ics = renderCalendar([entry({ dueTime: '14:30' })], opts);
+    assert.ok(ics.includes('\r\nDTSTART:20260923T143000\r\n'));
+    assert.ok(ics.includes('\r\nDTEND:20260923T150000\r\n'));
+    assert.ok(!ics.includes('DTSTART;VALUE=DATE'));
+  });
+
+  it('rolls a timed event past midnight into the next day', () => {
+    const ics = renderCalendar([entry({ dueDate: '2026-09-23', dueTime: '23:45' })], opts);
+    assert.ok(ics.includes('\r\nDTSTART:20260923T234500\r\n'));
+    assert.ok(ics.includes('\r\nDTEND:20260924T001500\r\n'));
   });
 
   it('renders an empty calendar', () => {

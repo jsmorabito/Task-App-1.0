@@ -8,6 +8,7 @@ const base: IssueSnapshot = {
   status: { name: 'Todo', type: 'unstarted' },
   priority: 0,
   dueDate: null,
+  dueTime: null,
   project: null,
   milestone: null,
   labels: ['a', 'b'],
@@ -41,6 +42,22 @@ describe('diffSnapshots', () => {
   it('records labels as added and removed', () => {
     assert.deepEqual(diffSnapshots(base, { ...base, labels: ['b', 'c'] }), [
       { field: 'labels', from: null, to: { added: ['c'], removed: ['a'] } },
+    ]);
+  });
+
+  it('records a due time change alongside a set due date', () => {
+    const after: IssueSnapshot = { ...base, dueDate: '2026-09-24', dueTime: '14:30' };
+    assert.deepEqual(diffSnapshots(base, after), [
+      { field: 'dueDate', from: null, to: '2026-09-24' },
+      { field: 'dueTime', from: null, to: '14:30' },
+    ]);
+  });
+
+  it('suppresses the due time entry when the due date is cleared', () => {
+    const before: IssueSnapshot = { ...base, dueDate: '2026-09-24', dueTime: '14:30' };
+    const after: IssueSnapshot = { ...base, dueDate: null, dueTime: null };
+    assert.deepEqual(diffSnapshots(before, after), [
+      { field: 'dueDate', from: '2026-09-24', to: null },
     ]);
   });
 });

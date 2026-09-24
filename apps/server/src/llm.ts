@@ -34,6 +34,10 @@ const quickAddSchema = z.object({
     .max(4)
     .describe('0 = none, 1 = urgent, 2 = high, 3 = medium, 4 = low. Use 0 unless stated.'),
   dueDate: z.string().nullable().describe('YYYY-MM-DD if a date is stated or implied, else null'),
+  dueTime: z
+    .string()
+    .nullable()
+    .describe('24-hour HH:mm if a specific time is stated (e.g. "3pm", "15:00"), else null'),
   labels: z
     .array(z.string())
     .describe(
@@ -56,5 +60,12 @@ export async function parseQuickAdd(text: string): Promise<QuickAdd> {
   if (!output) throw new BadRequestError('The model did not return a usable task');
   // Small local models often ignore the format hint and return a full ISO timestamp.
   const dueDate = output.dueDate?.slice(0, 10);
-  return { ...output, dueDate: dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : null };
+  const validDate = dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : null;
+  const dueTime = output.dueTime?.match(/^([01]?\d|2[0-3]):([0-5]\d)/);
+  // A time only means something alongside a date.
+  return {
+    ...output,
+    dueDate: validDate,
+    dueTime: validDate && dueTime ? `${dueTime[1]!.padStart(2, '0')}:${dueTime[2]}` : null,
+  };
 }

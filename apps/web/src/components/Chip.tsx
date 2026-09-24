@@ -55,7 +55,7 @@ export function DateChip({
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
+        className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
       />
     </div>
   );

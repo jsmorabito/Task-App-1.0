@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Trash2, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Textarea } from '@/components/ui/textarea';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
@@ -183,11 +184,33 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         </Field>
 
         <Field label="Project">
-          <ProjectPicker
-            projectId={issue.projectId ?? ''}
-            project={issue.project}
-            onChange={(projectId) => patch({ projectId: projectId || null })}
-          />
+          {/* The field opens the picker; the arrow (shown on hover/focus) opens the project. */}
+          <div className="group/project flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <ProjectPicker
+                projectId={issue.projectId ?? ''}
+                project={issue.project}
+                onChange={(projectId) => patch({ projectId: projectId || null })}
+              />
+            </div>
+            {issue.projectId && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 opacity-0 transition-opacity group-hover/project:opacity-100 group-focus-within/project:opacity-100 focus-visible:opacity-100"
+                  >
+                    <Link to={`/project/${issue.projectId}`} aria-label="Open project">
+                      <ChevronRight />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Open project</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
         </Field>
 
         {issue.projectId && (

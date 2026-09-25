@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { Loading } from '../components/Loading';
 import { ViewSwitch } from '../components/ViewSwitch';
 import { addDays, formatMonthDay, formatWeekday, isWeekend, todayISO } from '../lib/dates';
 import { useTabs } from '../lib/tabs';
@@ -301,7 +302,7 @@ function WeekBoard({ memoryKey }: { memoryKey: string }) {
           </Button>
         </div>
       )}
-      {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {isPending && <Loading />}
 
       {issues && (
         <DndContext
@@ -318,7 +319,10 @@ function WeekBoard({ memoryKey }: { memoryKey: string }) {
             setTarget(null);
           }}
         >
-          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
+          {/* While a card is held the whole board shows the grabbing cursor, not just the card. */}
+          <div
+            className={`flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 ${draggingId ? 'cursor-grabbing' : ''}`}
+          >
             {columns.map((column) => (
               <DayColumn
                 key={column.key}
@@ -332,7 +336,7 @@ function WeekBoard({ memoryKey }: { memoryKey: string }) {
             ))}
           </div>
           {/* No drop animation: on release the card is already in its new place. */}
-          <DragOverlay dropAnimation={null}>
+          <DragOverlay dropAnimation={null} className="cursor-grabbing">
             {draggingIssue && <CardBody issue={draggingIssue} lifted />}
           </DragOverlay>
         </DndContext>

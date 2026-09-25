@@ -11,6 +11,7 @@ import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
+import { Loading } from '../components/Loading';
 import {
   MilestonePicker,
   PriorityPicker,
@@ -29,7 +30,7 @@ export function IssueDetailPage() {
   const { ref = '' } = useParams();
   const { data: issue, isPending, error } = useQuery(trpc.issue.get.queryOptions({ ref }));
 
-  if (isPending) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+  if (isPending) return <Loading className="p-6" />;
   if (error) {
     return (
       <div className="p-6 text-sm">

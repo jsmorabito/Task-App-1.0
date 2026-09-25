@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { ProjectStatusIcon } from '../components/Icons';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
+import { Loading } from '../components/Loading';
 import { formatMonthDay } from '../lib/dates';
 import { PROJECT_STATUSES, type ProjectStatus } from '../lib/meta';
 import { useTRPC, type ProjectListItem } from '../lib/trpc';
@@ -42,7 +43,7 @@ export function ProjectListPage() {
       {error && (
         <p className="p-4 text-sm text-destructive">Couldn't load projects: {error.message}</p>
       )}
-      {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {isPending && <Loading />}
       {projects?.length === 0 && (
         <p className="p-4 text-sm text-muted-foreground">
           No projects yet. Click "New project" to create one.

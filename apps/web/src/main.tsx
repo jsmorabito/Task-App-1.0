@@ -9,10 +9,12 @@ import { App } from './App';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
 import { SESSION_KEY } from './lib/auth';
+import { installPixelCursors } from './lib/pixelCursors';
 import { initTheme } from './lib/theme';
 import { TRPCProvider } from './lib/trpc';
 
 initTheme();
+installPixelCursors();
 
 function Root() {
   const [queryClient] = useState(() => {

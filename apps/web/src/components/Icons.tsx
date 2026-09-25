@@ -1,11 +1,23 @@
 import { cn } from 'cn';
 import { CircleAlert, TrendingUp, TriangleAlert } from 'lucide-react';
 import { healthMeta, type ProjectHealth, type ProjectStatus, type StateType } from '../lib/meta';
+import {
+  MILESTONE,
+  NO_PRIORITY,
+  PROJECT_PAUSED,
+  STATUS,
+  URGENT,
+  priorityBars,
+} from '../lib/pixelArt';
+import { PixelSprite, usePixelArt } from './PixelSprite';
 
 // Colors come from theme tokens (see index.css) so the icons read on light and dark alike.
-// They follow the state's *type*, not workflow_states.color.
+// They follow the state's *type*, not workflow_states.color. Under the Humongous theme each one is
+// drawn as pixel art instead (lib/pixelArt.ts), same size and colors.
 
 export function StatusIcon({ type }: { type: StateType }) {
+  const pixel = usePixelArt();
+  if (pixel) return <PixelSprite sprite={STATUS[type]} />;
   const common = { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true };
   switch (type) {
     case 'backlog':
@@ -64,6 +76,12 @@ export function StatusIcon({ type }: { type: StateType }) {
 
 /** A project's own status — distinct set from an issue's workflow state type. */
 export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
+  const pixel = usePixelArt();
+  if (pixel) {
+    const sprite =
+      status === 'planned' ? STATUS.backlog : status === 'paused' ? PROJECT_PAUSED : STATUS[status];
+    return <PixelSprite sprite={sprite} />;
+  }
   const common = { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true };
   switch (status) {
     case 'planned':
@@ -128,6 +146,17 @@ export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
 
 /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
 export function PriorityIcon({ priority }: { priority: number }) {
+  const pixel = usePixelArt();
+  if (pixel) {
+    const label = ['No priority', 'Urgent', 'High', 'Medium', 'Low'][priority] ?? 'Low';
+    const sprite =
+      priority === 1
+        ? URGENT
+        : priority === 0
+          ? NO_PRIORITY
+          : PIXEL_BARS[priority === 2 ? 3 : priority === 3 ? 2 : 1];
+    return <PixelSprite sprite={sprite} label={label} />;
+  }
   if (priority === 1) {
     return (
       <svg width="14" height="14" viewBox="0 0 14 14" aria-label="Urgent">
@@ -168,13 +197,21 @@ export function PriorityIcon({ priority }: { priority: number }) {
   );
 }
 
+const PIXEL_BARS = { 1: priorityBars(1), 2: priorityBars(2), 3: priorityBars(3) } as const;
+
 /**
  * A project milestone: Linear's diamond. Outline when nothing is done, half-filled once work is
  * completed, filled when every (non-canceled) issue is done. Without `progress`, just the outline.
  */
 export function MilestoneIcon({ progress }: { progress?: { total: number; completed: number } }) {
+  const pixel = usePixelArt();
   const done = !!progress && progress.total > 0 && progress.completed === progress.total;
   const partial = !!progress && progress.completed > 0 && !done;
+  if (pixel) {
+    return (
+      <PixelSprite sprite={done ? MILESTONE.done : partial ? MILESTONE.partial : MILESTONE.none} />
+    );
+  }
   // Literal class names: Tailwind only generates classes it can find verbatim in the source.
   const outline = done
     ? 'fill-completed stroke-completed'

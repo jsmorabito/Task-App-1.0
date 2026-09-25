@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
+import { Loading } from '../components/Loading';
 import { RoundButton } from '../components/PhoneHeader';
 import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
 import { useTRPC, type RouterOutputs } from '../lib/trpc';
@@ -51,7 +52,7 @@ export function TeamListPage() {
       {error && (
         <p className="p-4 text-sm text-destructive">Couldn't load teams: {error.message}</p>
       )}
-      {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {isPending && <Loading />}
       {update.error && (
         <p className="p-4 text-sm text-destructive">
           Couldn't change the icon: {update.error.message}

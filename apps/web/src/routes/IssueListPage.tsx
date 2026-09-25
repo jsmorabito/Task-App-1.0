@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { Loading } from '../components/Loading';
 import { ViewSwitch } from '../components/ViewSwitch';
 import { formatMonthDay, formatTime } from '../lib/dates';
 import { STATE_TYPE_ORDER } from '../lib/meta';
@@ -93,7 +94,7 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
           </Button>
         </div>
       )}
-      {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {isPending && <Loading />}
       {issues?.length === 0 && (
         <p className="p-4 text-sm text-muted-foreground">
           No issues yet. Press <Kbd>C</Kbd> to create one.

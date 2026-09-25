@@ -168,7 +168,8 @@ migration history) to the hosted one.
 
 ### Theming (`apps/web`)
 
-Light / dark / system, chosen on `/settings`. Colors are CSS variables in `src/index.css` (`:root` = light,
+Two independent choices on `/settings`: **Appearance** (light / dark / system) and **Theme** (Default / Humongous / Console),
+stored separately so switching theme keeps the appearance. Colors are CSS variables in `src/index.css` (`:root` = light,
 `:root[data-theme='dark']`), exposed to Tailwind through `@theme inline` as semantic utilities. The names are
 **shadcn/ui's** (`bg-background`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-destructive`,
 `border-border`, …) so `shadcn add` output works unedited; `panel`/`raised` (Linear-style surface levels),
@@ -176,10 +177,13 @@ Light / dark / system, chosen on `/settings`. Colors are CSS variables in `src/i
 (hover, subtle fills), `muted-foreground` is the dimmed _text_, `primary` is the brand indigo. shadcn's `dark:` variant
 is wired to `data-theme` (`@custom-variant` in `index.css`), not a `.dark` class. **Never hard-code a color in a
 component** — use a token, or add one for both themes. `data-theme` is set by an inline script in `index.html` before first paint (no flash) and then owned by
-`src/lib/theme.ts`; keep the two in sync. "System" is stored as the absence of a `theme` key in localStorage.
+`src/lib/theme.ts`; keep the two in sync. localStorage: `theme` = the appearance ("system" = absent, the key kept its old name
+so choices carried over), `theme-name` = the theme ("default" = absent). A theme other than Default also sets `data-skin` on
+`<html>`. Both `theme.ts` and the inline script migrate the old `theme: crt` (Retro used to be an appearance) to Console.
 Status icons are colored by state _type_ via tokens; `workflow_states.color` is currently unused by the UI.
 
-**Retro display** (`crt`, the fourth choice on `/settings`): a dark theme built from one phosphor color. It is `data-theme='dark'`
+**Console** (`console`; internally still `crt`, and formerly the "Retro display" appearance): an always-dark theme built from one
+phosphor color — Settings disables Appearance while it's on. It is `data-theme='dark'`
 (so `dark:` variants keep working) plus `data-crt=<amber|green|white|ice|orange|cyan|red>` and, optionally,
 `data-crt-accent` on `<html>`; options persist in `crt-phosphor` / `crt-accent` (defaults = absent), and the inline script in
 `index.html` mirrors `lib/theme.ts` for them too. The palettes live once in `index.css` (`--crt-fg/-bg/-acc`), also on
@@ -189,6 +193,28 @@ shape, and integration states by shape (`Circle` / hollow / `CircleX`). Without 
 video (rule in `index.css`); with it, `destructive` and `urgent` become `--crt-acc`. New UI that signals a problem should use
 `text-destructive`/`bg-destructive` (not a raw color) and carry text or a shape too, or it vanishes in the monochrome variant.
 The theme also swaps the font to mono, squares the radius, and adds glow and scanlines (`body::after`, pointer-events none).
+
+**Humongous** (`data-skin='humongous'`): a cartoon theme after Humongous Entertainment's games, in light ("Daytime", Putt-Putt's
+purples) and dark ("Bedtime", Pajama Sam's night). Tokens are two blocks in `index.css`, plus `--ink` (sprite outlines, always
+dark) and `--ink-line`/`--ink-shadow` (the UI's outlines: primary/outline buttons, popovers, dialogs, the checked settings
+card — hard offset shadows). Headings (`h1`–`h3`) switch to Fredoka; body text stays Inter at 13px. The rest is pixel art:
+
+- **Sprites** live in `lib/pixelArt.ts` as character grids with a palette of tokens (`'var(--started)'`, `currentColor`), so
+  they follow light/dark; `components/PixelSprite.tsx` draws them as crisp SVG runs. Components switch with `usePixelArt()`:
+  status / project status / priority / milestone icons (`Icons.tsx`), sidebar nav icons (`NavIcon` in `Layout.tsx`), activity
+  avatars (`Actor`), `components/Loading.tsx` (hourglass; use it instead of a bare "Loading…"), the empty inbox's window, and
+  the Appearance cards. A new pixel icon keeps the vector icon's size (7×7 at 2× = 14px).
+- **Sidebar sky** (`components/SidebarSky.tsx`, drawing in `lib/sky.ts`): a canvas behind the sidebar (`relative isolate`,
+  `-z-10`), sky on top and field below, in four palettes (mode × day/night). Seeded, so redraws don't reshuffle. Scenery stays
+  below `[data-sky-clear]` (the teams block) so nothing sits behind nav text; `[data-sidebar-footer]` gets a paper panel over
+  the field. Day/night follows the clock between two user-set times (`sky-day` / `sky-night`, default 07:00 / 19:00, re-checked
+  each minute by `useSkyTime`) or is pinned (`sky` = `day` | `night`).
+- **Cursors** (`lib/pixelCursors.ts`, installed once from `main.tsx`): SVG data URIs built from the cursor sprites, in one
+  unlayered stylesheet scoped to `data-skin='humongous'`. Every element gets the arrow, then keywords are mapped by selector
+  (links/buttons/roles and `.cursor-pointer` → glove, text fields → I-beam, `.cursor-grabbing` → fist, `aria-busy` → hourglass,
+  disabled → `not-allowed`). A cursor can't be read back in CSS, so **new UI that needs a non-arrow cursor must use a Tailwind
+  `cursor-*` class or a matching element/role**, or it shows the arrow here. The week board puts `cursor-grabbing` on the board
+  and the drag overlay while a card is held.
 
 ### UI components (`apps/web/src/components/ui/`)
 

@@ -14,7 +14,11 @@ import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Actor, describe, When } from '../components/IssueActivity';
 import { StatusIcon } from '../components/Icons';
+import { Loading } from '../components/Loading';
+import { PixelSprite, usePixelArt } from '../components/PixelSprite';
+import { windowScene } from '../lib/pixelArt';
 import { useTabs } from '../lib/tabs';
+import { useSkyTime } from '../lib/theme';
 import { useTRPC, type InboxItem } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { useListNavigation } from '../lib/useListNavigation';
@@ -150,10 +154,10 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
           Couldn't update the inbox: {failed.error.message}
         </p>
       )}
-      {isPending && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {isPending && <Loading />}
       {items?.length === 0 && (
         <div className="flex flex-col items-center gap-2 px-4 py-16 text-center text-muted-foreground">
-          <Inbox className="size-8" strokeWidth={1.5} />
+          <EmptyArt />
           <p className="text-base font-medium text-foreground md:text-sm">You're all caught up</p>
           <p className="max-w-72 text-sm">
             Issues that Claude or an integration creates, changes or comments on show up here.
@@ -289,4 +293,14 @@ function RowAction({
       </TooltipContent>
     </Tooltip>
   );
+}
+
+const WINDOW = { day: windowScene(false), night: windowScene(true) };
+
+/** The empty inbox's picture: an inbox icon, or under Humongous a window onto the current sky. */
+function EmptyArt() {
+  const pixel = usePixelArt();
+  const time = useSkyTime();
+  if (!pixel) return <Inbox className="size-8" strokeWidth={1.5} />;
+  return <PixelSprite sprite={WINDOW[time]} scale={3} className="mb-2" />;
 }

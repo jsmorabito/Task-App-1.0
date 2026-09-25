@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Box,
   CalendarDays,
+  Gamepad2,
   Inbox,
   ListTodo,
   Monitor,
   Moon,
   Keyboard,
+  Palette,
   Plus,
   Settings,
   Sun,
@@ -27,11 +29,14 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
   PHOSPHORS,
+  setAppearance,
   setPhosphor,
-  setThemePreference,
+  setThemeName,
+  useAppearance,
   useCrt,
-  useThemePreference,
-  type ThemePreference,
+  useThemeName,
+  type Appearance,
+  type ThemeName,
 } from '../lib/theme';
 import { useTRPC } from '../lib/trpc';
 import { StatusIcon } from './Icons';
@@ -49,11 +54,16 @@ type Cmd = {
   run: () => void;
 };
 
-const THEMES: { value: ThemePreference; label: string; Icon: LucideIcon }[] = [
+const APPEARANCES: { value: Appearance; label: string; Icon: LucideIcon }[] = [
   { value: 'light', label: 'Light', Icon: Sun },
   { value: 'dark', label: 'Dark', Icon: Moon },
   { value: 'system', label: 'System', Icon: Monitor },
-  { value: 'crt', label: 'Retro display', Icon: Tv },
+];
+
+const THEMES: { value: ThemeName; label: string; Icon: LucideIcon }[] = [
+  { value: 'default', label: 'Default', Icon: Palette },
+  { value: 'humongous', label: 'Humongous', Icon: Gamepad2 },
+  { value: 'console', label: 'Console', Icon: Tv },
 ];
 
 // A complete issue identifier: team key, dash, number (e.g. TSK-812).
@@ -100,7 +110,8 @@ export function CommandPalette({
 }) {
   const trpc = useTRPC();
   const navigate = useNavigate();
-  const theme = useThemePreference();
+  const appearance = useAppearance();
+  const theme = useThemeName();
   const crt = useCrt();
   const [search, setSearch] = useState('');
   // A command that opens another dialog must wait until this one is gone: while it is open, Radix
@@ -197,24 +208,32 @@ export function CommandPalette({
     },
   ];
 
+  const appearances: Cmd[] = APPEARANCES.map(({ value, label, Icon }) => ({
+    id: `appearance-${value}`,
+    label: `Appearance: ${label}`,
+    keywords: ['theme', 'color', 'mode', 'light', 'dark'],
+    Icon,
+    current: appearance === value,
+    run: () => setAppearance(value),
+  }));
   const themes: Cmd[] = THEMES.map(({ value, label, Icon }) => ({
     id: `theme-${value}`,
     label: `Theme: ${label}`,
-    keywords: ['appearance', 'color', 'mode'],
+    keywords: ['appearance', 'color', 'style', 'look'],
     Icon,
     current: theme === value,
-    run: () => setThemePreference(value),
+    run: () => setThemeName(value),
   }));
-  // Picking a phosphor also switches to the retro theme, so one command does both.
+  // Picking a phosphor also switches to the console theme, so one command does both.
   const phosphors: Cmd[] = PHOSPHORS.map(({ value, label }) => ({
     id: `phosphor-${value}`,
-    label: `Retro: ${label}`,
-    keywords: ['appearance', 'color', 'crt', 'terminal', 'phosphor', 'theme'],
+    label: `Console: ${label}`,
+    keywords: ['appearance', 'color', 'crt', 'retro', 'terminal', 'phosphor', 'theme'],
     Icon: Tv,
-    current: theme === 'crt' && crt.phosphor === value,
+    current: theme === 'console' && crt.phosphor === value,
     run: () => {
       setPhosphor(value);
-      setThemePreference('crt');
+      setThemeName('console');
     },
   }));
 
@@ -317,7 +336,9 @@ export function CommandPalette({
 
             <CommandGroup heading="Navigation">{navigation.map(renderCmd)}</CommandGroup>
             <CommandGroup heading="Actions">{actions.map(renderCmd)}</CommandGroup>
-            <CommandGroup heading="Theme">{[...themes, ...phosphors].map(renderCmd)}</CommandGroup>
+            <CommandGroup heading="Theme">
+              {[...appearances, ...themes, ...phosphors].map(renderCmd)}
+            </CommandGroup>
           </CommandList>
         </Command>
       </DialogContent>

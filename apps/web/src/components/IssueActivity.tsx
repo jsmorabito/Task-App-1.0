@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { formatMonthDay, formatTime } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
+import { AVATARS } from '../lib/pixelArt';
 import type { IssueDetail } from '../lib/trpc';
 import { PriorityIcon, StatusIcon } from './Icons';
+import { PixelSprite, usePixelArt } from './PixelSprite';
 
 type HistoryRow = IssueDetail['history'][number];
 type CommentRow = IssueDetail['comments'][number];
@@ -89,7 +91,19 @@ export function Actor({ source }: { source: string }) {
       : source === 'mcp'
         ? 'Claude'
         : source.charAt(0).toUpperCase() + source.slice(1);
-  return <span className="font-medium text-foreground">{name}</span>;
+  const pixel = usePixelArt();
+  if (!pixel) return <span className="font-medium text-foreground">{name}</span>;
+  // Humongous: a pixel avatar before the name (Obsidian's gem, Claude's robot, a plug for others).
+  const avatar =
+    source === 'user' || source === 'mcp' || source === 'obsidian'
+      ? AVATARS[source]
+      : AVATARS.connector;
+  return (
+    <span className="font-medium text-foreground">
+      <PixelSprite sprite={avatar} className="mr-1 inline-block size-3.5 align-[-2px]" />
+      {name}
+    </span>
+  );
 }
 
 const B = ({ children }: { children: ReactNode }) => (

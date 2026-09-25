@@ -17,21 +17,26 @@
       // Set the theme before first paint so there's no flash of the wrong one.
       // Keep in sync with src/lib/theme.ts.
       (function () {
-        var stored = null;
+        var appearance = null;
+        var name = null;
         var phosphor = null;
         var accent = null;
         try {
-          stored = localStorage.getItem('theme');
+          appearance = localStorage.getItem('theme');
+          name = localStorage.getItem('theme-name');
           phosphor = localStorage.getItem('crt-phosphor');
           accent = localStorage.getItem('crt-accent');
         } catch (e) {}
+        // Before Console was a theme it was an appearance, stored as `theme: crt`.
+        if (appearance === 'crt') name = 'console';
         var root = document.documentElement;
         var dark =
-          stored === 'dark' ||
-          stored === 'crt' ||
-          (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          name === 'console' ||
+          appearance === 'dark' ||
+          (appearance !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         root.dataset.theme = dark ? 'dark' : 'light';
-        if (stored === 'crt') {
+        if (name === 'humongous' || name === 'console') root.dataset.skin = name;
+        if (name === 'console') {
           var known = ['amber', 'green', 'white', 'ice', 'orange', 'cyan', 'red'];
           root.dataset.crt = known.indexOf(phosphor) >= 0 ? phosphor : 'amber';
           if (accent !== 'off') root.dataset.crtAccent = '';

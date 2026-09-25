@@ -47,6 +47,7 @@ import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
+import { Loading } from '../components/Loading';
 import { ProjectActivity } from '../components/ProjectActivity';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { useTabTitle } from '../lib/tabs';
@@ -108,7 +109,7 @@ export function ProjectDetailPage() {
     }
   }, [id, tab, queryClient, trpc]);
 
-  if (isPending) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+  if (isPending) return <Loading className="p-6" />;
   if (error) {
     return (
       <div className="p-6 text-sm">

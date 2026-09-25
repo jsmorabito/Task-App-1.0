@@ -1,38 +1,55 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Check,
-  Circle,
-  CircleX,
-  Copy,
-  Monitor,
-  Moon,
-  Sun,
-  Tv,
-  type LucideIcon,
-} from 'lucide-react';
+import { Check, Circle, CircleX, Copy, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import {
   PHOSPHORS,
+  setAppearance,
   setCrtAccent,
   setPhosphor,
-  setThemePreference,
+  setSky,
+  setThemeName,
+  useAppearance,
   useCrt,
   useResolvedTheme,
-  useThemePreference,
+  useSky,
+  useSkyTime,
+  useThemeName,
+  type Appearance,
   type Phosphor,
-  type ThemePreference,
+  type SkyMode,
+  type ThemeName,
 } from '../lib/theme';
+import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
+import { PixelSprite, usePixelArt } from '../components/PixelSprite';
+import { SkyThumbnail } from '../components/SidebarSky';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
 
-const THEMES: { value: ThemePreference; label: string; hint: string; Icon: LucideIcon }[] = [
-  { value: 'light', label: 'Light', hint: 'Always light', Icon: Sun },
-  { value: 'dark', label: 'Dark', hint: 'Always dark', Icon: Moon },
-  { value: 'system', label: 'System', hint: 'Match your device', Icon: Monitor },
-  { value: 'crt', label: 'Retro', hint: 'Old-monitor phosphor', Icon: Tv },
+const APPEARANCES: {
+  value: Appearance;
+  label: string;
+  hint: string;
+  Icon: LucideIcon;
+  pixel: NavIconName;
+}[] = [
+  { value: 'light', label: 'Light', hint: 'Always light', Icon: Sun, pixel: 'sun' },
+  { value: 'dark', label: 'Dark', hint: 'Always dark', Icon: Moon, pixel: 'moon' },
+  { value: 'system', label: 'System', hint: 'Match your device', Icon: Monitor, pixel: 'monitor' },
+];
+
+const THEMES: { value: ThemeName; label: string; hint: string }[] = [
+  { value: 'default', label: 'Default', hint: 'Clean and quiet' },
+  { value: 'humongous', label: 'Humongous', hint: 'Cartoon, pixel art' },
+  { value: 'console', label: 'Console', hint: 'Old-monitor phosphor' },
+];
+
+const SKY_MODES: { value: SkyMode; label: string }[] = [
+  { value: 'clock', label: 'Follow the clock' },
+  { value: 'day', label: 'Always day' },
+  { value: 'night', label: 'Always night' },
 ];
 
 // Both options are strictly one hue; they differ only in how a problem (an error, an overdue date,
@@ -47,6 +64,7 @@ export function SettingsPage() {
     <div className="mx-auto max-w-2xl px-6 py-8">
       <h1 className="mb-8 text-xl font-semibold tracking-tight">Settings</h1>
       <AppearanceSection />
+      <ThemeSection />
       <IntegrationsSection />
       <CalendarSection />
       <AccountSection />
@@ -55,40 +73,90 @@ export function SettingsPage() {
 }
 
 const CARD =
-  'rounded-lg border border-border bg-panel text-center transition-colors hover:border-muted-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:ring-1 peer-data-[state=checked]:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary';
+  'rounded-lg border border-border bg-panel text-center transition-colors hover:border-muted-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:ring-1 peer-data-[state=checked]:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-50';
 
 function AppearanceSection() {
-  const preference = useThemePreference();
+  const appearance = useAppearance();
   const resolved = useResolvedTheme();
-  const crt = useCrt();
+  const theme = useThemeName();
+  const pixel = usePixelArt();
+  const locked = theme === 'console';
 
   return (
     <section className="mb-10">
       <h2 className="text-sm font-medium">Appearance</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        {preference === 'system'
-          ? `Following your device — currently ${resolved}.`
-          : preference === 'crt'
-            ? 'One phosphor color on black, like an old terminal.'
-            : `Always ${preference}, regardless of your device.`}
+      <p className="mt-1 mb-3 text-sm text-muted-foreground">
+        {locked
+          ? 'The Console theme is always dark.'
+          : appearance === 'system'
+            ? `Following your device — currently ${resolved}.`
+            : `Always ${appearance}, regardless of your device.`}
       </p>
 
       <RadioGroup
-        value={preference}
-        onValueChange={(value) => setThemePreference(value as ThemePreference)}
-        aria-label="Theme"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+        value={appearance}
+        onValueChange={(value) => setAppearance(value as Appearance)}
+        disabled={locked}
+        aria-label="Appearance"
+        className="grid grid-cols-3 gap-3"
       >
-        {THEMES.map(({ value, label, hint, Icon }) => (
+        {APPEARANCES.map(({ value, label, hint, Icon, pixel: sprite }) => (
           // The indicator dot is hidden; the whole card is the clickable target and carries the
           // checked styling instead, via the same peer trick the dot itself uses internally.
           <label key={value} className="cursor-pointer">
             <RadioGroupItem value={value} className="peer sr-only" />
-            <div className={`${CARD} flex flex-col items-center gap-1.5 px-3 py-4`}>
-              <Icon
-                size={20}
-                className={preference === value ? 'text-primary' : 'text-muted-foreground'}
-              />
+            <div
+              className={`${CARD} flex flex-col items-center gap-1.5 px-3 py-4 ${
+                appearance === value ? 'text-primary' : 'text-muted-foreground'
+              }`}
+            >
+              {pixel ? <PixelSprite sprite={NAV_SPRITES[sprite]} scale={3} /> : <Icon size={20} />}
+              <span className="text-sm font-medium text-foreground">{label}</span>
+              <span className="text-xs text-muted-foreground">{hint}</span>
+            </div>
+          </label>
+        ))}
+      </RadioGroup>
+    </section>
+  );
+}
+
+function ThemeSection() {
+  const theme = useThemeName();
+  const resolved = useResolvedTheme();
+  const crt = useCrt();
+  const sky = useSky();
+  const skyTime = useSkyTime();
+
+  return (
+    <section className="mb-10">
+      <h2 className="text-sm font-medium">Theme</h2>
+      <p className="mt-1 mb-3 text-sm text-muted-foreground">
+        Colors and style. Default and Humongous come in light and dark.
+      </p>
+
+      <RadioGroup
+        value={theme}
+        onValueChange={(value) => setThemeName(value as ThemeName)}
+        aria-label="Theme"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+      >
+        {THEMES.map(({ value, label, hint }) => (
+          <label key={value} className="cursor-pointer">
+            <RadioGroupItem value={value} className="peer sr-only" />
+            <div className={`${CARD} flex flex-col items-center gap-1.5 p-2 pb-3`}>
+              <div className="h-12 w-full overflow-hidden rounded-md border border-border">
+                {value === 'default' && <div className="theme-thumb-default size-full" />}
+                {value === 'humongous' && <SkyThumbnail mode={resolved} time={skyTime} />}
+                {value === 'console' && (
+                  <div
+                    data-phosphor={crt.phosphor}
+                    className="flex size-full items-center justify-center bg-(--crt-bg) font-mono text-sm text-(--crt-fg)"
+                  >
+                    &gt; ready_
+                  </div>
+                )}
+              </div>
               <span className="text-sm font-medium">{label}</span>
               <span className="text-xs text-muted-foreground">{hint}</span>
             </div>
@@ -96,9 +164,54 @@ function AppearanceSection() {
         ))}
       </RadioGroup>
 
-      {preference === 'crt' && (
+      {theme === 'humongous' && (
         <>
-          <h3 className="mb-2 mt-5 text-sm font-medium">Phosphor</h3>
+          <h3 className="mt-5 mb-1 text-sm font-medium">Sky</h3>
+          <p className="mb-2 text-sm text-muted-foreground">
+            The sidebar's sky, and the empty inbox's window.
+          </p>
+          <RadioGroup
+            value={sky.mode}
+            onValueChange={(value) => setSky({ mode: value as SkyMode })}
+            aria-label="Sky"
+            className="grid grid-cols-3 gap-3"
+          >
+            {SKY_MODES.map(({ value, label }) => (
+              <label key={value} className="cursor-pointer">
+                <RadioGroupItem value={value} className="peer sr-only" />
+                <div className={`${CARD} px-3 py-2.5 text-sm`}>{label}</div>
+              </label>
+            ))}
+          </RadioGroup>
+          {sky.mode === 'clock' && (
+            <div className="mt-3 flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 text-sm">
+                Day starts
+                <Input
+                  type="time"
+                  value={sky.dayStart}
+                  onChange={(e) => setSky({ dayStart: e.target.value })}
+                  className="w-28"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                Night starts
+                <Input
+                  type="time"
+                  value={sky.nightStart}
+                  onChange={(e) => setSky({ nightStart: e.target.value })}
+                  className="w-28"
+                />
+              </label>
+              <span className="self-center text-sm text-muted-foreground">It's {skyTime} now.</span>
+            </div>
+          )}
+        </>
+      )}
+
+      {theme === 'console' && (
+        <>
+          <h3 className="mt-5 mb-2 text-sm font-medium">Phosphor</h3>
           <RadioGroup
             value={crt.phosphor}
             onValueChange={(value) => setPhosphor(value as Phosphor)}
@@ -121,7 +234,7 @@ function AppearanceSection() {
             ))}
           </RadioGroup>
 
-          <h3 className="mb-2 mt-5 text-sm font-medium">Problems</h3>
+          <h3 className="mt-5 mb-2 text-sm font-medium">Problems</h3>
           <RadioGroup
             value={crt.accent ? 'accent' : 'mono'}
             onValueChange={(value) => setCrtAccent(value === 'accent')}

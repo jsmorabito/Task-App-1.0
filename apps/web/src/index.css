@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/inter';
+@import '@fontsource-variable/fredoka';
 
 /* shadcn's `dark:` variant follows our `data-theme` attribute instead of a `.dark` class. */
 @custom-variant dark (&:is([data-theme='dark'] *));
@@ -72,7 +73,8 @@
   --urgent: #f2994a;
 }
 
-/* Retro display ("crt"): a dark theme built from one phosphor color. `data-crt` on <html> names the
+/* Console (internally "crt"; it was the "Retro display" appearance): an always-dark theme built from
+   one phosphor color. `data-crt` on <html> names the
    phosphor (set by src/lib/theme.ts and the inline script in index.html); `data-crt-accent` is
    present when danger gets its own color instead of reverse video. The palettes are defined once,
    on `[data-phosphor]` too, so the Settings swatches can read `--crt-fg` / `--crt-bg` from CSS
@@ -186,6 +188,154 @@
   width: fit-content;
 }
 
+/* Humongous: a cartoon theme after Humongous Entertainment's games, light and dark. `data-skin` on
+   <html> is set by src/lib/theme.ts (and the inline script in index.html). Daytime (light) takes its
+   purples from Putt-Putt's dashboard; Bedtime (dark) is Pajama Sam's night room, with his mint and
+   cape red. Status colors: Freddi Fish's yellow, Luther's green, Spy Fox's orange. Icons become
+   pixel art (lib/pixelArt.ts), the cursors too (lib/pixelCursors.ts), and the sidebar gets a
+   sky (components/SidebarSky.tsx). `--ink` outlines sprites (always dark); `--ink-line` and
+   `--ink-shadow` are the UI's outlines, light on dark so they still read there. */
+:root[data-skin='humongous'] {
+  color-scheme: light;
+  --background: #fffcf5;
+  --foreground: #1e1430;
+  --card: #f8eff6;
+  --card-foreground: #1e1430;
+  --popover: #fffcf5;
+  --popover-foreground: #1e1430;
+  --primary: #8a3fa8;
+  --primary-foreground: #ffffff;
+  --secondary: #f3e4ef;
+  --secondary-foreground: #1e1430;
+  --muted: #f3e4ef;
+  --muted-foreground: #6e5a7e;
+  --accent: #f3e4ef;
+  --accent-foreground: #1e1430;
+  --destructive: #d42222;
+  --border: #eadbe7;
+  --input: #cfb7cc;
+  --ring: #8a3fa8;
+  --radius: 0.6rem;
+
+  --panel: #f8eff6;
+  --raised: #efdcea;
+  --scrim: #1e143080;
+  --started: #b88600;
+  --completed: #1f9a2e;
+  --urgent: #e8612a;
+
+  --ink: #1e1430;
+  --ink-line: #1e1430;
+  --ink-shadow: #1e1430;
+}
+
+:root[data-skin='humongous'][data-theme='dark'] {
+  color-scheme: dark;
+  --background: #151029;
+  --foreground: #f3ecdc;
+  --card: #1d1736;
+  --card-foreground: #f3ecdc;
+  --popover: #1d1736;
+  --popover-foreground: #f3ecdc;
+  --primary: #7fe0c4;
+  --primary-foreground: #0f2a26;
+  --secondary: #2a2249;
+  --secondary-foreground: #f3ecdc;
+  --muted: #2a2249;
+  --muted-foreground: #a99cc6;
+  --accent: #2a2249;
+  --accent-foreground: #f3ecdc;
+  --destructive: #ff5b4f;
+  --border: #2b2446;
+  --input: #40366a;
+  --ring: #7fe0c4;
+
+  --panel: #1d1736;
+  --raised: #2a2249;
+  --scrim: #05030cb3;
+  --started: #f8d808;
+  --completed: #5fd46a;
+  --urgent: #ff8a45;
+
+  --ink: #05030c;
+  --ink-line: #f3ecdc;
+  --ink-shadow: #00000099;
+}
+
+/* Chunky rounded lettering for headings only; body text stays Inter at 13px. */
+:root[data-skin='humongous'] :is(h1, h2, h3) {
+  font-family: 'Fredoka Variable', var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Ink outlines with a hard offset shadow, on the things you press and the things that pop up. */
+:root[data-skin='humongous']
+  [data-slot='button']:is([data-variant='default'], [data-variant='outline']) {
+  border: 2px solid var(--ink-line);
+  box-shadow: 2px 2px 0 var(--ink-shadow);
+}
+:root[data-skin='humongous'][data-theme='dark'] [data-slot='button'][data-variant='default'] {
+  border-color: var(--primary);
+}
+:root[data-skin='humongous']
+  [data-slot='button']:is([data-variant='default'], [data-variant='outline']):active:not(
+    :disabled
+  ) {
+  translate: 1px 1px;
+  box-shadow: 1px 1px 0 var(--ink-shadow);
+}
+:root[data-skin='humongous']
+  :is(
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='dialog-content']
+  ) {
+  border: 2px solid var(--ink-line);
+  box-shadow: 4px 4px 0 var(--ink-shadow);
+}
+/* A checked choice card (Settings), drawn by the label after its hidden radio. */
+:root[data-skin='humongous'] [data-slot='radio-group-item'][data-state='checked'] + * {
+  border: 2px solid var(--ink-line);
+  box-shadow: 2px 2px 0 var(--ink-shadow);
+}
+
+/* The sidebar shows the sky through (the canvas sits behind its content). Text over the sky uses
+   the full text color, and the current page is a paper chip with an ink edge. */
+:root[data-skin='humongous'] [data-sidebar] {
+  background: transparent;
+  border-right: 2px solid var(--ink);
+  --muted-foreground: var(--foreground);
+}
+/* The bottom of the sidebar sits on the field; a paper sign keeps it readable over the flowers. */
+:root[data-skin='humongous'] [data-sidebar-footer] {
+  gap: 0.25rem;
+  padding: 0.25rem 0.25rem 0.5rem;
+  border: 1.5px solid var(--ink-line);
+  border-radius: var(--radius);
+  background: var(--background);
+  box-shadow: 2px 2px 0 var(--ink-shadow);
+}
+:root[data-skin='humongous'] [data-sidebar] a[aria-current='page'] {
+  background: var(--background);
+  box-shadow: 0 0 0 1.5px var(--ink-line);
+}
+
+/* Settings' Default theme card previews that theme whatever theme is on, so its colors are literal
+   (the Default light and dark backgrounds and brand color). */
+.theme-thumb-default {
+  position: relative;
+  background: linear-gradient(90deg, #ffffff 50%, #0e0f12 50%);
+}
+.theme-thumb-default::after {
+  content: '';
+  position: absolute;
+  inset: 40% 22%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #5b63d3 50%, #7c86ff 50%);
+}
+
 /* `inline` makes utilities read the variables above at use-time, so they follow the theme. */
 @theme inline {
   --color-background: var(--background);
@@ -233,6 +383,14 @@
   --font-sans:
     'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* The Humongous loading hourglass: turns over every 0.8s, in one step like a sprite. */
+  --animate-hourglass: hourglass 1.6s steps(1) infinite;
+  @keyframes hourglass {
+    50% {
+      rotate: 180deg;
+    }
+  }
 }
 
 @layer base {

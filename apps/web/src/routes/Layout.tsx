@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Box, Copy, Inbox, Plus, Search, Settings } from 'lucide-react';
+import { Box, Copy, Inbox, Plus, Search, Settings, type LucideIcon } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -10,9 +10,12 @@ import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
+import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
+import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
 import { TeamIcon } from '../components/TeamIcon';
+import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
@@ -25,6 +28,11 @@ const navCls = ({ isActive }: { isActive: boolean }) =>
       : 'text-muted-foreground hover:bg-raised hover:text-foreground'
   }`;
 
+/** A sidebar icon: lucide normally, pixel art under the Humongous theme. */
+function NavIcon({ icon: Icon, pixel }: { icon: LucideIcon; pixel: NavIconName }) {
+  return usePixelArt() ? <PixelSprite sprite={NAV_SPRITES[pixel]} /> : <Icon size={13} />;
+}
+
 export function Layout() {
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
@@ -35,6 +43,7 @@ export function Layout() {
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const pixel = usePixelArt();
 
   useHotkey(
     'c',
@@ -53,7 +62,12 @@ export function Layout() {
 
   return (
     <div className="flex h-full">
-      <aside className="hidden w-56 shrink-0 flex-col gap-3 border-r border-border bg-panel p-2 md:flex">
+      {/* `relative isolate` holds the Humongous sky canvas behind the content. */}
+      <aside
+        data-sidebar
+        className="relative isolate hidden w-56 shrink-0 flex-col gap-3 border-r border-border bg-panel p-2 md:flex"
+      >
+        {pixel && <SidebarSky />}
         <div className="flex h-7 items-center justify-between px-2">
           <span className="flex items-center gap-2 font-semibold tracking-tight">
             <img src="/logo.svg" alt="" className="size-5 rounded-[5px]" />
@@ -81,7 +95,7 @@ export function Layout() {
         <nav className="flex flex-col gap-0.5">
           <NavLink to="/inbox" className={navCls}>
             <span className="flex items-center gap-2">
-              <Inbox size={13} /> Inbox
+              <NavIcon icon={Inbox} pixel="inbox" /> Inbox
             </span>
             {!!unread && (
               <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>
@@ -89,17 +103,18 @@ export function Layout() {
           </NavLink>
           <NavLink to="/" end className={navCls}>
             <span className="flex items-center gap-2">
-              <Copy size={13} /> All issues
+              <NavIcon icon={Copy} pixel="issues" /> All issues
             </span>
           </NavLink>
           <NavLink to="/projects" className={navCls}>
             <span className="flex items-center gap-2">
-              <Box size={13} /> Projects
+              <NavIcon icon={Box} pixel="projects" /> Projects
             </span>
           </NavLink>
         </nav>
 
-        <div>
+        {/* The sky keeps its sun, moon and clouds below here. */}
+        <div data-sky-clear>
           <div className="flex h-7 items-center justify-between pr-0.5 pl-2">
             <Link
               to="/teams"
@@ -135,10 +150,10 @@ export function Layout() {
           </nav>
         </div>
 
-        <div className="mt-auto flex flex-col gap-3">
+        <div data-sidebar-footer className="mt-auto flex flex-col gap-3">
           <NavLink to="/settings" className={navCls}>
             <span className="flex items-center gap-2">
-              <Settings size={13} /> Settings
+              <NavIcon icon={Settings} pixel="settings" /> Settings
             </span>
           </NavLink>
           <div className="px-2 text-xs text-muted-foreground">

@@ -72,6 +72,120 @@
   --urgent: #f2994a;
 }
 
+/* Retro display ("crt"): a dark theme built from one phosphor color. `data-crt` on <html> names the
+   phosphor (set by src/lib/theme.ts and the inline script in index.html); `data-crt-accent` is
+   present when danger gets its own color instead of reverse video. The palettes are defined once,
+   on `[data-phosphor]` too, so the Settings swatches can read `--crt-fg` / `--crt-bg` from CSS
+   instead of repeating the hex values in a component.
+   With no accent the theme is strictly monochrome: every semantic color (started, completed,
+   urgent, destructive) is the phosphor color, and meaning has to come from shape and brightness. */
+:is(:root[data-crt='amber'], [data-phosphor='amber']) {
+  --crt-fg: #ffb000;
+  --crt-bg: #140c00;
+  --crt-acc: #ff5a4a;
+}
+:is(:root[data-crt='green'], [data-phosphor='green']) {
+  --crt-fg: #33ff66;
+  --crt-bg: #03140a;
+  --crt-acc: #ff5a4a;
+}
+:is(:root[data-crt='white'], [data-phosphor='white']) {
+  --crt-fg: #e8e8e0;
+  --crt-bg: #0c0c0b;
+  --crt-acc: #ff5a4a;
+}
+:is(:root[data-crt='ice'], [data-phosphor='ice']) {
+  --crt-fg: #cfe4ff;
+  --crt-bg: #050a14;
+  --crt-acc: #ff5a4a;
+}
+:is(:root[data-crt='orange'], [data-phosphor='orange']) {
+  /* Gas-plasma orange: redder than amber's P3 yellow-orange, like the neon panels of early
+     portables. */
+  --crt-fg: #ff6a00;
+  --crt-bg: #150600;
+  --crt-acc: #ff4d8a;
+}
+:is(:root[data-crt='cyan'], [data-phosphor='cyan']) {
+  --crt-fg: #7fdfff;
+  --crt-bg: #020b16;
+  --crt-acc: #ff5a4a;
+}
+/* Red on red can't flag danger, so this one's accent is a warning yellow. */
+:is(:root[data-crt='red'], [data-phosphor='red']) {
+  --crt-fg: #ff3b30;
+  --crt-bg: #120202;
+  --crt-acc: #ffc233;
+}
+
+:root[data-crt] {
+  color-scheme: dark;
+  --radius: 0.125rem;
+  --font-sans: var(--font-mono);
+
+  --background: var(--crt-bg);
+  --foreground: var(--crt-fg);
+  --card: color-mix(in srgb, var(--crt-fg) 5%, var(--crt-bg));
+  --card-foreground: var(--crt-fg);
+  --popover: color-mix(in srgb, var(--crt-fg) 5%, var(--crt-bg));
+  --popover-foreground: var(--crt-fg);
+  --primary: var(--crt-fg);
+  --primary-foreground: var(--crt-bg);
+  --secondary: color-mix(in srgb, var(--crt-fg) 10%, var(--crt-bg));
+  --secondary-foreground: var(--crt-fg);
+  --muted: color-mix(in srgb, var(--crt-fg) 10%, var(--crt-bg));
+  --muted-foreground: color-mix(in srgb, var(--crt-fg) 58%, var(--crt-bg));
+  --accent: color-mix(in srgb, var(--crt-fg) 10%, var(--crt-bg));
+  --accent-foreground: var(--crt-fg);
+  --border: color-mix(in srgb, var(--crt-fg) 22%, var(--crt-bg));
+  --input: color-mix(in srgb, var(--crt-fg) 34%, var(--crt-bg));
+  --ring: var(--crt-fg);
+
+  --panel: color-mix(in srgb, var(--crt-fg) 5%, var(--crt-bg));
+  --raised: color-mix(in srgb, var(--crt-fg) 10%, var(--crt-bg));
+  --scrim: #000000b3;
+  --started: var(--crt-fg);
+  --completed: var(--crt-fg);
+  --urgent: var(--crt-fg);
+  --destructive: var(--crt-fg);
+}
+
+:root[data-crt][data-crt-accent] {
+  --urgent: var(--crt-acc);
+  --destructive: var(--crt-acc);
+}
+
+/* Phosphor bloom, and a faint scanline pass over everything (it never takes pointer events). */
+:root[data-crt] body {
+  text-shadow: 0 0 5px color-mix(in srgb, var(--crt-fg) 38%, transparent);
+}
+:root[data-crt] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 2px,
+    rgb(0 0 0 / 0.16) 2px,
+    rgb(0 0 0 / 0.16) 3px
+  );
+}
+
+/* Without an accent, danger is reverse video: background-colored text on a phosphor block, like a
+   terminal's inverse attribute. `content-box` keeps a padded message's block tight to its text. */
+:root[data-crt]:not([data-crt-accent]) .text-destructive {
+  background: var(--foreground);
+  color: var(--background);
+  background-clip: content-box;
+  text-shadow: none;
+}
+:root[data-crt]:not([data-crt-accent]) p.text-destructive {
+  width: fit-content;
+}
+
 /* `inline` makes utilities read the variables above at use-time, so they follow the theme. */
 @theme inline {
   --color-background: var(--background);

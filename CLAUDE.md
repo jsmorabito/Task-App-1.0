@@ -179,6 +179,17 @@ component** — use a token, or add one for both themes. `data-theme` is set by 
 `src/lib/theme.ts`; keep the two in sync. "System" is stored as the absence of a `theme` key in localStorage.
 Status icons are colored by state _type_ via tokens; `workflow_states.color` is currently unused by the UI.
 
+**Retro display** (`crt`, the fourth choice on `/settings`): a dark theme built from one phosphor color. It is `data-theme='dark'`
+(so `dark:` variants keep working) plus `data-crt=<amber|green|white|ice|orange|cyan|red>` and, optionally,
+`data-crt-accent` on `<html>`; options persist in `crt-phosphor` / `crt-accent` (defaults = absent), and the inline script in
+`index.html` mirrors `lib/theme.ts` for them too. The palettes live once in `index.css` (`--crt-fg/-bg/-acc`), also on
+`[data-phosphor]` so the Settings swatches paint themselves from CSS. Every semantic token (`started`, `completed`, `urgent`,
+`destructive`) is the phosphor color, so **meaning must never rest on color alone** — status/priority/health icons differ by
+shape, and integration states by shape (`Circle` / hollow / `CircleX`). Without the accent, `.text-destructive` becomes reverse
+video (rule in `index.css`); with it, `destructive` and `urgent` become `--crt-acc`. New UI that signals a problem should use
+`text-destructive`/`bg-destructive` (not a raw color) and carry text or a shape too, or it vanishes in the monochrome variant.
+The theme also swaps the font to mono, squares the radius, and adds glow and scanlines (`body::after`, pointer-events none).
+
 ### UI components (`apps/web/src/components/ui/`)
 
 shadcn/ui (`radix-nova` style, Radix primitives, `apps/web/components.json`), used to get close to Linear's look.

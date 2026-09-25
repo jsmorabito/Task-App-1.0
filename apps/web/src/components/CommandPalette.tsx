@@ -10,6 +10,7 @@ import {
   Plus,
   Settings,
   Sun,
+  Tv,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -24,7 +25,14 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { setThemePreference, useThemePreference, type ThemePreference } from '../lib/theme';
+import {
+  PHOSPHORS,
+  setPhosphor,
+  setThemePreference,
+  useCrt,
+  useThemePreference,
+  type ThemePreference,
+} from '../lib/theme';
 import { useTRPC } from '../lib/trpc';
 import { StatusIcon } from './Icons';
 import { needsAllIcons, teamIconFor, useAllIcons } from './TeamIcon';
@@ -45,6 +53,7 @@ const THEMES: { value: ThemePreference; label: string; Icon: LucideIcon }[] = [
   { value: 'light', label: 'Light', Icon: Sun },
   { value: 'dark', label: 'Dark', Icon: Moon },
   { value: 'system', label: 'System', Icon: Monitor },
+  { value: 'crt', label: 'Retro display', Icon: Tv },
 ];
 
 // A complete issue identifier: team key, dash, number (e.g. TSK-812).
@@ -92,6 +101,7 @@ export function CommandPalette({
   const trpc = useTRPC();
   const navigate = useNavigate();
   const theme = useThemePreference();
+  const crt = useCrt();
   const [search, setSearch] = useState('');
   // A command that opens another dialog must wait until this one is gone: while it is open, Radix
   // traps focus, so the new dialog's autofocus would be pulled straight back. It runs from
@@ -195,6 +205,18 @@ export function CommandPalette({
     current: theme === value,
     run: () => setThemePreference(value),
   }));
+  // Picking a phosphor also switches to the retro theme, so one command does both.
+  const phosphors: Cmd[] = PHOSPHORS.map(({ value, label }) => ({
+    id: `phosphor-${value}`,
+    label: `Retro: ${label}`,
+    keywords: ['appearance', 'color', 'crt', 'terminal', 'phosphor', 'theme'],
+    Icon: Tv,
+    current: theme === 'crt' && crt.phosphor === value,
+    run: () => {
+      setPhosphor(value);
+      setThemePreference('crt');
+    },
+  }));
 
   const renderCmd = (cmd: Cmd) => (
     <CommandItem
@@ -295,7 +317,7 @@ export function CommandPalette({
 
             <CommandGroup heading="Navigation">{navigation.map(renderCmd)}</CommandGroup>
             <CommandGroup heading="Actions">{actions.map(renderCmd)}</CommandGroup>
-            <CommandGroup heading="Theme">{themes.map(renderCmd)}</CommandGroup>
+            <CommandGroup heading="Theme">{[...themes, ...phosphors].map(renderCmd)}</CommandGroup>
           </CommandList>
         </Command>
       </DialogContent>

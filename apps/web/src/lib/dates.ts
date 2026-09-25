@@ -37,3 +37,25 @@ export function isWeekend(iso: string): boolean {
   const day = fromISODate(iso).getDay();
   return day === 0 || day === 6;
 }
+
+/**
+ * Where a target date stands relative to today, for the project update composer: "Due today",
+ * "Due in 3 days", "2 days overdue". `null` for no date. Whole local calendar days (DST-safe).
+ */
+export function dueState(iso: string | null | undefined, today = todayISO()) {
+  if (!iso) return null;
+  const [a, b] = [fromISODate(today), fromISODate(iso)];
+  const days = Math.round(
+    (Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) -
+      Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) /
+      86_400_000,
+  );
+  const n = Math.abs(days);
+  const label =
+    days === 0
+      ? 'Due today'
+      : days > 0
+        ? `Due in ${n} ${n === 1 ? 'day' : 'days'}`
+        : `${n} ${n === 1 ? 'day' : 'days'} overdue`;
+  return { days, label, overdue: days < 0 };
+}

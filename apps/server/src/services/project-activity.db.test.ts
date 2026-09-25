@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+// Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
+// (never the real one — the name must say so), e.g.
+//   docker exec taskapp-db psql -U postgres -c 'create database taskapp_test'
+//   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5434/taskapp_test pnpm test
+const url = process.env.TEST_DATABASE_URL;
+const safe = !!url && /test|scratch/i.test(new URL(url).pathname);
+
+test(
+  'project activity: progress snapshots and cascade',
+  { skip: !safe && 'set TEST_DATABASE_URL to a test/scratch database' },
+  async () => {
+    process.env.DATABASE_URL = url; // read when `db` is first imported, below
+    const { runMigrations } = await import('../db/migrate');
+    const { db, schema, pool } = await import('../db');
+    const { createIssue, updateIssue } = await import('./issues');
+    const { createProject, deleteProject } = await import('./projects');
+    const { ensureDefaultTeam } = await import('./teams');
+    const {
+      addProjectComment,
+      deleteProjectUpdate,
+      getComposerContext,
+      listProjectActivity,
+      postProjectUpdate,
+    } = await import('./project-activity');
+
+    await runMigrations();
+    await ensureDefaultTeam();
+    const project = await createProject({ name: 'Activity test' });
+    try {
+      const a = await createIssue({ title: 'a', projectId: project.id });
+      const b = await createIssue({ title: 'b', projectId: project.id });
+      await createIssue({ title: 'c', projectId: project.id });
+
+      assert.deepEqual(await getComposerContext(project.id), { progress: 0, lastUpdate: null });
+
+      const first = await postProjectUpdate({
+        projectId: project.id,
+        health: 'on_track',
+        body: '',
+      });
+      assert.equal(first.progress, 0);
+      assert.equal(first.previousProgress, null);
+      assert.equal(first.previousAt, null);
+
+      // 1 of 2 non-canceled issues completed; the canceled one doesn't count.
+      await updateIssue(a.id, { state: 'Done' });
+      await updateIssue(b.id, { state: 'Canceled' });
+      const comment = await addProjectComment({ projectId: project.id, body: 'hi' }, 'mcp');
+      const second = await postProjectUpdate(
+        { projectId: project.id, health: 'at_risk', body: 'late' },
+        'mcp',
+      );
+      assert.equal(second.progress, 50);
+      assert.equal(second.previousProgress, 0);
+      assert.deepEqual(second.previousAt, first.createdAt);
+      assert.equal(second.source, 'mcp');
+      assert.deepEqual(await getComposerContext(project.id), {
+        progress: 50,
+        lastUpdate: { progress: 50, createdAt: second.createdAt },
+      });
+
+      const feed = await listProjectActivity(project.id);
+      assert.deepEqual(
+        feed.map((e) => e.id),
+        [second.id, comment.id, first.id],
+      );
+
+      // The delta stays what it was when the earlier update is deleted.
+      await deleteProjectUpdate(first.id);
+      const kept = (await listProjectActivity(project.id)).find((e) => e.id === second.id);
+      assert.equal(kept?.kind === 'update' && kept.row.previousProgress, 0);
+
+      // A missing project is a 404 (NotFoundError), not a raw FK error.
+      const missing = crypto.randomUUID();
+      await assert.rejects(
+        () => postProjectUpdate({ projectId: missing, health: 'on_track', body: '' }),
+        /not found/,
+      );
+      await assert.rejects(() => addProjectComment({ projectId: missing, body: 'x' }), /not found/);
+      await assert.rejects(() => listProjectActivity(missing), /not found/);
+    } finally {
+      await deleteProject(project.id);
+    }
+    // Deleting the project deletes its entries.
+    assert.equal((await db.select().from(schema.projectUpdates)).length, 0);
+    assert.equal((await db.select().from(schema.projectComments)).length, 0);
+    await pool.end();
+  },
+);

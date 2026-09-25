@@ -20,8 +20,16 @@ import { CSS } from '@dnd-kit/utilities';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { CalendarDays, GripVertical, Link2, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useParams,
+} from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -31,6 +39,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { DateChip } from '../components/Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from '../components/Icons';
@@ -38,6 +47,7 @@ import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
+import { ProjectActivity } from '../components/ProjectActivity';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { useTabTitle } from '../lib/tabs';
 import {
@@ -50,18 +60,53 @@ import {
 import { formatMonthDay } from '../lib/dates';
 import { useIsPhone } from '../lib/useViewport';
 
+/** Where "New issue" was clicked: the page header, or a milestone's group (`''` = no milestone). */
+type Creating = { milestoneId: string } | null;
+
+type ProjectTab = 'overview' | 'activity' | 'issues';
+
+/** The tab a path shows; a trailing slash (`/activity/`) is still that tab. */
+function tabOf(pathname: string): ProjectTab {
+  const last = pathname.replace(/\/+$/, '').split('/').pop();
+  return last === 'activity' || last === 'issues' ? last : 'overview';
+}
+
+/** What the project page's layout hands its tabs through `<Outlet context>`. */
+type ProjectTabContext = {
+  project: ProjectDetail;
+  phone: boolean;
+  /** Milestones, issues and the project itself embed each other's names/status, so refresh all. */
+  refresh: () => Promise<unknown>;
+  patch: (p: Parameters<ReturnType<typeof useUpdateProject>['mutate']>[0]['patch']) => void;
+};
+const useProjectTab = () => useOutletContext<ProjectTabContext>();
+
+function useUpdateProject(onSuccess: () => Promise<unknown>) {
+  const trpc = useTRPC();
+  return useMutation(trpc.project.update.mutationOptions({ onSuccess }));
+}
+
+/**
+ * The project page's layout route: title, tab strip and properties. Its tabs are child routes —
+ * Overview (`/project/:id`), Activity (`/activity`), Issues (`/issues`) — rendered by `<Outlet>`.
+ */
 export function ProjectDetailPage() {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const { id = '' } = useParams();
+  const { pathname } = useLocation();
+  const tab = tabOf(pathname);
   const { data: project, isPending, error } = useQuery(trpc.project.get.queryOptions({ id }));
-  // Fired in parallel with project.get, not gated behind it — these only need the route's id,
-  // which is already known, so nesting them inside ProjectView would waterfall the round trips.
-  const { data: issues } = useQuery(
-    trpc.issue.list.queryOptions({ projectId: id }, { enabled: !!id }),
-  );
-  const { data: milestones } = useQuery(
-    trpc.milestone.list.queryOptions({ projectId: id }, { enabled: !!id }),
-  );
+
+  // The tabs are rendered only once the project has loaded, but the issues and milestones they
+  // show need just the route's id: start them now, in parallel with project.get, not after it.
+  useEffect(() => {
+    if (!id || tab === 'activity') return;
+    void queryClient.prefetchQuery(trpc.milestone.list.queryOptions({ projectId: id }));
+    if (tab === 'issues') {
+      void queryClient.prefetchQuery(trpc.issue.list.queryOptions({ projectId: id }));
+    }
+  }, [id, tab, queryClient, trpc]);
 
   if (isPending) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
   if (error) {
@@ -75,26 +120,14 @@ export function ProjectDetailPage() {
     );
   }
   // Keyed by id so switching projects resets the uncontrolled title/description fields.
-  return <ProjectView key={project.id} project={project} issues={issues} milestones={milestones} />;
+  return <ProjectView key={project.id} project={project} />;
 }
 
-/** Where "New issue" was clicked: the page header, or a milestone's group (`''` = no milestone). */
-type Creating = { milestoneId: string } | null;
-
-function ProjectView({
-  project,
-  issues,
-  milestones,
-}: {
-  project: ProjectDetail;
-  issues: IssueListItem[] | undefined;
-  milestones: MilestoneListItem[] | undefined;
-}) {
+function ProjectView({ project }: { project: ProjectDetail }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const phone = useIsPhone();
-  const [creatingIssue, setCreatingIssue] = useState<Creating>(null);
   useTabTitle(project.name);
 
   // Issues embed a denormalized `project` and `milestone` (name/status/...), so a rename, status
@@ -105,7 +138,7 @@ function ProjectView({
       queryClient.invalidateQueries(trpc.milestone.pathFilter()),
       queryClient.invalidateQueries(trpc.issue.pathFilter()),
     ]);
-  const update = useMutation(trpc.project.update.mutationOptions({ onSuccess: refresh }));
+  const update = useUpdateProject(refresh);
   const remove = useMutation(
     trpc.project.delete.mutationOptions({
       onSuccess: async () => {
@@ -115,26 +148,8 @@ function ProjectView({
     }),
   );
 
-  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
-    update.mutate({ id: project.id, patch: p });
-
-  // Linear's project view: one group per milestone, in milestone order, then the rest. With no
-  // milestones there is a single, headerless group. An issue whose milestone isn't in the list
-  // (still loading, or created elsewhere since it was fetched) goes in the last group rather than
-  // disappearing.
-  const groups = useMemo(() => {
-    const known = new Set(milestones?.map((m) => m.id));
-    const byMilestone = new Map<string, IssueListItem[]>();
-    for (const issue of issues ?? []) {
-      const key = issue.milestoneId && known.has(issue.milestoneId) ? issue.milestoneId : '';
-      byMilestone.set(key, [...(byMilestone.get(key) ?? []), issue]);
-    }
-    return [
-      ...(milestones ?? []).map((m) => ({ milestone: m, items: byMilestone.get(m.id) ?? [] })),
-      { milestone: null, items: byMilestone.get('') ?? [] },
-    ];
-  }, [issues, milestones]);
-  const grouped = !!milestones?.length;
+  const patch: ProjectTabContext['patch'] = (p) => update.mutate({ id: project.id, patch: p });
+  const context: ProjectTabContext = { project, phone, refresh, patch };
 
   const title = (
     <InlineInput
@@ -153,8 +168,130 @@ function ProjectView({
     />
   );
 
+  const confirmDelete = () =>
+    confirm(`Delete ${project.name}?`) && remove.mutate({ id: project.id });
+
+  // The phone layout follows the phone issue page (`IssuePhoneView`): round back / "…" buttons, a
+  // big title, the properties as chips in one rounded panel, then the tabs.
+  if (phone) {
+    return (
+      <div className="pb-8">
+        <PhoneHeader fallback="/projects">
+          <ProjectMenu onDelete={confirmDelete} />
+        </PhoneHeader>
+
+        <div className="px-4">
+          <div className="mt-1 text-sm text-muted-foreground">Project</div>
+          {title}
+        </div>
+
+        <div className="mx-2 mt-3 flex flex-wrap gap-2 rounded-3xl bg-panel p-2">
+          <ProjectStatusPicker
+            variant="chip"
+            value={project.status}
+            onChange={(status) => patch({ status })}
+          />
+          <DateChip
+            variant="secondary"
+            label="Target date"
+            value={project.targetDate ?? ''}
+            onChange={(targetDate) => patch({ targetDate: targetDate || null })}
+          />
+        </div>
+
+        <div className="mt-4 overflow-x-auto px-4">
+          <ProjectTabs projectId={project.id} phone />
+        </div>
+
+        <Outlet context={context} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
+      <div className="min-w-0">
+        <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
+          <Link to="/projects" className="hover:text-foreground">
+            Projects
+          </Link>
+        </div>
+
+        {title}
+
+        <div className="mt-3">
+          <ProjectTabs projectId={project.id} />
+        </div>
+
+        <Outlet context={context} />
+      </div>
+
+      <aside className="flex flex-col gap-3 text-sm">
+        <Field label="Status">
+          <ProjectStatusPicker value={project.status} onChange={(status) => patch({ status })} />
+        </Field>
+
+        <Field label="Target date">
+          <Input
+            type="date"
+            value={project.targetDate ?? ''}
+            onChange={(e) => patch({ targetDate: e.target.value || null })}
+          />
+        </Field>
+
+        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
+          <Trash2 /> Delete project
+        </Button>
+      </aside>
+    </div>
+  );
+}
+
+/**
+ * Overview / Activity / Issues. Like `ViewSwitch`, the route is the source of truth: `value` comes
+ * from the path and each trigger wraps a `NavLink`, so back/forward and open-in-new-tab work.
+ */
+function ProjectTabs({ projectId, phone }: { projectId: string; phone?: boolean }) {
+  const { pathname } = useLocation();
+  const base = `/project/${projectId}`;
+  const value = tabOf(pathname);
+  const triggerCls = phone ? 'h-8 px-3.5 text-base' : undefined;
+  return (
+    <Tabs value={value}>
+      <TabsList className={phone ? 'h-9' : undefined}>
+        <TabsTrigger value="overview" asChild className={triggerCls}>
+          <NavLink to={base} end>
+            Overview
+          </NavLink>
+        </TabsTrigger>
+        <TabsTrigger value="activity" asChild className={triggerCls}>
+          <NavLink to={`${base}/activity`} end>
+            Activity
+          </NavLink>
+        </TabsTrigger>
+        <TabsTrigger value="issues" asChild className={triggerCls}>
+          <NavLink to={`${base}/issues`} end>
+            Issues
+          </NavLink>
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+}
+
+/** Overview: the description and the milestones. */
+export function ProjectOverviewTab() {
+  const { project, phone, refresh, patch } = useProjectTab();
+  const trpc = useTRPC();
+  const { data: milestones } = useQuery(
+    trpc.milestone.list.queryOptions({ projectId: project.id }),
+  );
+
   const description = (
     <InlineTextarea
+      // Keyed by value, so a save that lands after this tab mounted (or an edit from elsewhere)
+      // resets the uncontrolled field instead of leaving stale text that a blur would save back.
+      key={project.description ?? ''}
       defaultValue={project.description ?? ''}
       onBlur={(e) =>
         e.target.value !== (project.description ?? '') &&
@@ -171,6 +308,48 @@ function ProjectView({
       }
     />
   );
+
+  return (
+    <>
+      {phone ? <div className="px-4">{description}</div> : description}
+      <Milestones projectId={project.id} milestones={milestones} onChange={refresh} phone={phone} />
+    </>
+  );
+}
+
+/** Activity: comments and updates. */
+export function ProjectActivityTab() {
+  const { project, phone } = useProjectTab();
+  return <ProjectActivity project={project} phone={phone} />;
+}
+
+/** Issues: the project's issues, grouped by milestone. */
+export function ProjectIssuesTab() {
+  const { project, phone } = useProjectTab();
+  const trpc = useTRPC();
+  const [creatingIssue, setCreatingIssue] = useState<Creating>(null);
+  const { data: issues } = useQuery(trpc.issue.list.queryOptions({ projectId: project.id }));
+  const { data: milestones } = useQuery(
+    trpc.milestone.list.queryOptions({ projectId: project.id }),
+  );
+
+  // Linear's project view: one group per milestone, in milestone order, then the rest. With no
+  // milestones there is a single, headerless group. An issue whose milestone isn't in the list
+  // (still loading, or created elsewhere since it was fetched) goes in the last group rather than
+  // disappearing.
+  const groups = useMemo(() => {
+    const known = new Set(milestones?.map((m) => m.id));
+    const byMilestone = new Map<string, IssueListItem[]>();
+    for (const issue of issues ?? []) {
+      const key = issue.milestoneId && known.has(issue.milestoneId) ? issue.milestoneId : '';
+      byMilestone.set(key, [...(byMilestone.get(key) ?? []), issue]);
+    }
+    return [
+      ...(milestones ?? []).map((m) => ({ milestone: m, items: byMilestone.get(m.id) ?? [] })),
+      { milestone: null, items: byMilestone.get('') ?? [] },
+    ];
+  }, [issues, milestones]);
+  const grouped = !!milestones?.length;
 
   const issueList = (
     <>
@@ -226,41 +405,10 @@ function ProjectView({
       onClose={() => setCreatingIssue(null)}
     />
   );
-  const confirmDelete = () =>
-    confirm(`Delete ${project.name}?`) && remove.mutate({ id: project.id });
 
-  // The phone layout follows the phone issue page (`IssuePhoneView`): round back / "…" buttons, a
-  // big title, the properties as chips in one rounded panel, then roomy sections.
   if (phone) {
     return (
-      <div className="pb-8">
-        <PhoneHeader fallback="/projects">
-          <ProjectMenu onDelete={confirmDelete} />
-        </PhoneHeader>
-
-        <div className="px-4">
-          <div className="mt-1 text-sm text-muted-foreground">Project</div>
-          {title}
-        </div>
-
-        <div className="mx-2 mt-3 flex flex-wrap gap-2 rounded-3xl bg-panel p-2">
-          <ProjectStatusPicker
-            variant="chip"
-            value={project.status}
-            onChange={(status) => patch({ status })}
-          />
-          <DateChip
-            variant="secondary"
-            label="Target date"
-            value={project.targetDate ?? ''}
-            onChange={(targetDate) => patch({ targetDate: targetDate || null })}
-          />
-        </div>
-
-        <div className="px-4">{description}</div>
-
-        <Milestones projectId={project.id} milestones={milestones} onChange={refresh} phone />
-
+      <>
         <PhoneSection
           title="Issues"
           action={
@@ -275,59 +423,20 @@ function ProjectView({
         >
           {issueList}
         </PhoneSection>
-
         {createDialog}
-      </div>
+      </>
     );
   }
 
   return (
-    <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
-      <div className="min-w-0">
-        <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
-          <Link to="/projects" className="hover:text-foreground">
-            Projects
-          </Link>
-        </div>
-
-        {title}
-        {description}
-
-        <Milestones projectId={project.id} milestones={milestones} onChange={refresh} />
-
-        <div className="mt-6 border-t border-border pt-3">
-          <div className="mb-2 flex h-6 items-center justify-between">
-            <h2 className="text-xs font-medium text-muted-foreground">Issues</h2>
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => setCreatingIssue({ milestoneId: '' })}
-            >
-              New issue
-            </Button>
-          </div>
-          {issueList}
-        </div>
-      </div>
-
-      <aside className="flex flex-col gap-3 text-sm">
-        <Field label="Status">
-          <ProjectStatusPicker value={project.status} onChange={(status) => patch({ status })} />
-        </Field>
-
-        <Field label="Target date">
-          <Input
-            type="date"
-            value={project.targetDate ?? ''}
-            onChange={(e) => patch({ targetDate: e.target.value || null })}
-          />
-        </Field>
-
-        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
-          <Trash2 /> Delete project
+    <div className="mt-4">
+      <div className="mb-2 flex h-6 items-center justify-between">
+        <h2 className="text-xs font-medium text-muted-foreground">Issues</h2>
+        <Button size="xs" variant="outline" onClick={() => setCreatingIssue({ milestoneId: '' })}>
+          New issue
         </Button>
-      </aside>
-
+      </div>
+      {issueList}
       {createDialog}
     </div>
   );

@@ -1,9 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Box } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { PRIORITIES, PROJECT_STATUSES, type ProjectStatus, type StateType } from '../lib/meta';
+import {
+  PRIORITIES,
+  PROJECT_HEALTHS,
+  PROJECT_STATUSES,
+  type ProjectHealth,
+  type ProjectStatus,
+  type StateType,
+} from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
-import { MilestoneIcon, PriorityIcon, ProjectStatusIcon, StatusIcon } from './Icons';
+import { HealthIcon, MilestoneIcon, PriorityIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { PickerField, type PickerOption } from './Picker';
 
 /**
@@ -307,6 +314,34 @@ export function ProjectStatusPicker({
       open={open}
       onOpenChange={onOpenChange}
       shortcut={shortcut}
+    />
+  );
+}
+
+const PROJECT_HEALTH_OPTIONS: PickerOption<ProjectHealth>[] = PROJECT_HEALTHS.map((h) => ({
+  value: h.value,
+  label: h.label,
+  icon: <HealthIcon health={h.value} />,
+}));
+
+/** The health of a project update (on track / at risk / off track). */
+export function ProjectHealthPicker({
+  value,
+  onChange,
+  variant = 'field',
+}: {
+  value: ProjectHealth;
+  onChange: (health: ProjectHealth) => void;
+  variant?: Variant;
+}) {
+  return (
+    <PickerField
+      variant={variant}
+      label="Health"
+      value={value}
+      options={PROJECT_HEALTH_OPTIONS}
+      onChange={onChange}
+      placeholder="Set health…"
     />
   );
 }

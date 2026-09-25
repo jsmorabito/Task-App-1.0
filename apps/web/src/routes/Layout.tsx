@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Search, Settings } from 'lucide-react';
+import { Box, Copy, Inbox, Plus, Search, Settings } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -80,16 +80,22 @@ export function Layout() {
 
         <nav className="flex flex-col gap-0.5">
           <NavLink to="/inbox" className={navCls}>
-            Inbox
+            <span className="flex items-center gap-2">
+              <Inbox size={13} /> Inbox
+            </span>
             {!!unread && (
               <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>
             )}
           </NavLink>
           <NavLink to="/" end className={navCls}>
-            All issues
+            <span className="flex items-center gap-2">
+              <Copy size={13} /> All issues
+            </span>
           </NavLink>
           <NavLink to="/projects" className={navCls}>
-            Projects
+            <span className="flex items-center gap-2">
+              <Box size={13} /> Projects
+            </span>
           </NavLink>
         </nav>
 

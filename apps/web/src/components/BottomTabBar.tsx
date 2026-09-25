@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import {
+  Box,
   ChevronsUpDown,
   Copy,
-  FolderKanban,
   Inbox,
   Plus,
   Search,
@@ -46,7 +46,7 @@ const TABS: Tab[] = [
   {
     to: '/projects',
     label: 'Projects',
-    icon: FolderKanban,
+    icon: Box,
     match: (p) => p === '/projects' || p.startsWith('/project/'),
   },
 ];

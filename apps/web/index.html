@@ -18,13 +18,24 @@
       // Keep in sync with src/lib/theme.ts.
       (function () {
         var stored = null;
+        var phosphor = null;
+        var accent = null;
         try {
           stored = localStorage.getItem('theme');
+          phosphor = localStorage.getItem('crt-phosphor');
+          accent = localStorage.getItem('crt-accent');
         } catch (e) {}
+        var root = document.documentElement;
         var dark =
           stored === 'dark' ||
+          stored === 'crt' ||
           (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        root.dataset.theme = dark ? 'dark' : 'light';
+        if (stored === 'crt') {
+          var known = ['amber', 'green', 'white', 'ice', 'orange', 'cyan', 'red'];
+          root.dataset.crt = known.indexOf(phosphor) >= 0 ? phosphor : 'amber';
+          if (accent !== 'off') root.dataset.crtAccent = '';
+        }
       })();
     </script>
   </head>

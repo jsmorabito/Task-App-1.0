@@ -1,10 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import {
+  Check,
+  Circle,
+  CircleX,
+  Copy,
+  Monitor,
+  Moon,
+  Sun,
+  Tv,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
+  PHOSPHORS,
+  setCrtAccent,
+  setPhosphor,
   setThemePreference,
+  useCrt,
   useResolvedTheme,
   useThemePreference,
+  type Phosphor,
   type ThemePreference,
 } from '../lib/theme';
 import { Button } from '@/components/ui/button';
@@ -17,7 +32,15 @@ const THEMES: { value: ThemePreference; label: string; hint: string; Icon: Lucid
   { value: 'light', label: 'Light', hint: 'Always light', Icon: Sun },
   { value: 'dark', label: 'Dark', hint: 'Always dark', Icon: Moon },
   { value: 'system', label: 'System', hint: 'Match your device', Icon: Monitor },
+  { value: 'crt', label: 'Retro', hint: 'Old-monitor phosphor', Icon: Tv },
 ];
+
+// Both options are strictly one hue; they differ only in how a problem (an error, an overdue date,
+// an urgent issue) is flagged.
+const CRT_ACCENTS = [
+  { value: 'accent', label: 'One accent color', hint: 'Problems stand out in red' },
+  { value: 'mono', label: 'Monochrome', hint: 'Problems are reverse video' },
+] as const;
 
 export function SettingsPage() {
   return (
@@ -31,9 +54,13 @@ export function SettingsPage() {
   );
 }
 
+const CARD =
+  'rounded-lg border border-border bg-panel text-center transition-colors hover:border-muted-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:ring-1 peer-data-[state=checked]:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary';
+
 function AppearanceSection() {
   const preference = useThemePreference();
   const resolved = useResolvedTheme();
+  const crt = useCrt();
 
   return (
     <section className="mb-10">
@@ -41,21 +68,23 @@ function AppearanceSection() {
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
         {preference === 'system'
           ? `Following your device — currently ${resolved}.`
-          : `Always ${preference}, regardless of your device.`}
+          : preference === 'crt'
+            ? 'One phosphor color on black, like an old terminal.'
+            : `Always ${preference}, regardless of your device.`}
       </p>
 
       <RadioGroup
         value={preference}
-        onValueChange={setThemePreference}
+        onValueChange={(value) => setThemePreference(value as ThemePreference)}
         aria-label="Theme"
-        className="grid grid-cols-3 gap-3"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-4"
       >
         {THEMES.map(({ value, label, hint, Icon }) => (
           // The indicator dot is hidden; the whole card is the clickable target and carries the
           // checked styling instead, via the same peer trick the dot itself uses internally.
           <label key={value} className="cursor-pointer">
             <RadioGroupItem value={value} className="peer sr-only" />
-            <div className="flex flex-col items-center gap-1.5 rounded-lg border border-border bg-panel px-3 py-4 text-center transition-colors hover:border-muted-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:ring-1 peer-data-[state=checked]:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+            <div className={`${CARD} flex flex-col items-center gap-1.5 px-3 py-4`}>
               <Icon
                 size={20}
                 className={preference === value ? 'text-primary' : 'text-muted-foreground'}
@@ -66,6 +95,51 @@ function AppearanceSection() {
           </label>
         ))}
       </RadioGroup>
+
+      {preference === 'crt' && (
+        <>
+          <h3 className="mb-2 mt-5 text-sm font-medium">Phosphor</h3>
+          <RadioGroup
+            value={crt.phosphor}
+            onValueChange={(value) => setPhosphor(value as Phosphor)}
+            aria-label="Phosphor color"
+            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+          >
+            {PHOSPHORS.map(({ value, label }) => (
+              <label key={value} className="cursor-pointer">
+                <RadioGroupItem value={value} className="peer sr-only" />
+                {/* Each card paints itself in its own phosphor: `data-phosphor` scopes the palette
+                    variables from index.css to it. */}
+                <div
+                  data-phosphor={value}
+                  className="flex items-center gap-2 rounded-lg border border-border bg-(--crt-bg) px-3 py-2.5 text-(--crt-fg) transition-colors hover:border-(color:--crt-fg) peer-data-[state=checked]:border-(color:--crt-fg) peer-data-[state=checked]:ring-1 peer-data-[state=checked]:ring-(color:--crt-fg) peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
+                >
+                  <span className="size-3 shrink-0 rounded-full bg-(--crt-fg)" aria-hidden />
+                  <span className="text-sm">{label}</span>
+                </div>
+              </label>
+            ))}
+          </RadioGroup>
+
+          <h3 className="mb-2 mt-5 text-sm font-medium">Problems</h3>
+          <RadioGroup
+            value={crt.accent ? 'accent' : 'mono'}
+            onValueChange={(value) => setCrtAccent(value === 'accent')}
+            aria-label="Accent color"
+            className="grid grid-cols-2 gap-3"
+          >
+            {CRT_ACCENTS.map(({ value, label, hint }) => (
+              <label key={value} className="cursor-pointer">
+                <RadioGroupItem value={value} className="peer sr-only" />
+                <div className={`${CARD} flex flex-col items-center gap-1 px-3 py-3`}>
+                  <span className="text-sm font-medium">{label}</span>
+                  <span className="text-xs text-muted-foreground">{hint}</span>
+                </div>
+              </label>
+            ))}
+          </RadioGroup>
+        </>
+      )}
     </section>
   );
 }
@@ -97,10 +171,11 @@ function AccountSection() {
   );
 }
 
-const DOT = {
-  active: 'bg-completed',
-  disabled: 'bg-muted-foreground',
-  error: 'bg-destructive',
+// Each state has its own shape as well as its own color, so it reads in the one-color themes too.
+const STATE_MARK = {
+  active: <Circle className="size-3.5 fill-completed text-completed" />,
+  disabled: <Circle className="size-3.5 text-muted-foreground" />,
+  error: <CircleX className="size-3.5 text-destructive" />,
 } as const;
 
 const STATE_LABEL = { active: 'Active', disabled: 'Not configured', error: 'Error' } as const;
@@ -130,10 +205,9 @@ function IntegrationsSection() {
       <ul className="divide-y divide-border rounded-lg border border-border bg-panel">
         {connectors?.map((c) => (
           <li key={c.id} className="flex items-start gap-3 p-4">
-            <span
-              className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[c.status.state]}`}
-              aria-hidden
-            />
+            <span className="mt-0.5 shrink-0" aria-hidden>
+              {STATE_MARK[c.status.state]}
+            </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
                 <span className="text-sm font-medium">{c.name}</span>

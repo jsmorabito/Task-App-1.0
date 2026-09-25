@@ -27,3 +27,16 @@ export const PROJECT_STATUSES = [
 ] as const;
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]['value'];
+
+// A project update's health (`project_health` in the DB). Colors are existing theme tokens:
+// green, orange and red.
+export const PROJECT_HEALTHS = [
+  { value: 'on_track', label: 'On track', text: 'text-completed' },
+  { value: 'at_risk', label: 'At risk', text: 'text-urgent' },
+  { value: 'off_track', label: 'Off track', text: 'text-destructive' },
+] as const;
+
+export type ProjectHealth = (typeof PROJECT_HEALTHS)[number]['value'];
+
+export const healthMeta = (health: ProjectHealth) =>
+  PROJECT_HEALTHS.find((h) => h.value === health)!;

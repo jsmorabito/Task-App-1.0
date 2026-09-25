@@ -315,6 +315,28 @@ unread; archiving hides activity up to `archived_at`, so the next event brings t
 Opening a row marks it read; `E` archives, `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
 
+### Project activity (`services/project-activity.ts`, `components/ProjectActivity.tsx`)
+
+The project page is three URL-routed tabs — Overview (`/project/:id`: description + milestones), Activity
+(`/activity`), Issues (`/issues`) — as child routes of `ProjectDetailPage` (the layout: title, tab strip, properties
+sidebar, `<Outlet context>` carrying `{ project, phone, refresh, patch }`). The strip is Radix `Tabs` driven by the path,
+each trigger a `NavLink asChild`, like `ViewSwitch`. The Activity tab is Linear's: a composer (Comment / Update) above a
+newest-first feed grouped by month (the current month has no heading).
+
+`project_comments` and `project_updates` are separate tables merged at read time (`mergeFeed`, 200 newest; pure and
+unit-tested in `project-activity-feed.ts`). An update has a health (`project_health` enum) and a **progress snapshot**:
+% of the project's non-canceled issues that are completed, sampled when it is posted (same definition as a milestone's).
+The previous update's progress and time are **copied onto the new row**, not joined at read time, so the "47% → 62%"
+delta survives deleting the earlier update. `projectActivity.composer` returns what the composer previews (current
+progress + last update) so web and MCP agree with what posting records; "Due today / in 3 days / 2 days overdue" is
+`dueState()` in `lib/dates.ts` (hidden for completed/canceled projects); the composer query has `staleTime: 0`. `source` is `user` or `mcp`, like issue comments. MCP: `list_project_activity`,
+`add_project_comment`, `post_project_update` (delete is web-only). Not in the Inbox, no editing, no replies.
+The snapshot/cascade behavior has a Postgres integration test (`project-activity.db.test.ts`) that is skipped unless
+`TEST_DATABASE_URL` points at a scratch database whose name contains `test`/`scratch` (never the real one). The project
+page's Overview description is keyed by its saved value (uncontrolled field that remounts per tab), and the layout
+prefetches the tab's issues/milestones so they don't wait on `project.get`.
+Behavior spec: the OpenSpec capability `project-activity`.
+
 ### Teams page (`routes/TeamListPage.tsx`, `components/CreateTeamDialog.tsx`)
 
 `/teams` lists every team and creates new ones (so do the sidebar's "Teams" heading + "+", and the palette's

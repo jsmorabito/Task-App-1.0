@@ -1,4 +1,6 @@
-import type { ProjectStatus, StateType } from '../lib/meta';
+import { cn } from 'cn';
+import { CircleAlert, TrendingUp, TriangleAlert } from 'lucide-react';
+import { healthMeta, type ProjectHealth, type ProjectStatus, type StateType } from '../lib/meta';
 
 // Colors come from theme tokens (see index.css) so the icons read on light and dark alike.
 // They follow the state's *type*, not workflow_states.color.
@@ -189,5 +191,14 @@ export function MilestoneIcon({ progress }: { progress?: { total: number; comple
       />
       {partial && <path d="M7 4.5 9.5 7 7 9.5z" className="fill-started" />}
     </svg>
+  );
+}
+
+/** A project update's health: a trend arrow (on track), a warning (at risk) or an alert (off track). */
+export function HealthIcon({ health, className }: { health: ProjectHealth; className?: string }) {
+  const Icon =
+    health === 'on_track' ? TrendingUp : health === 'at_risk' ? TriangleAlert : CircleAlert;
+  return (
+    <Icon aria-hidden className={cn('size-3.5 shrink-0', healthMeta(health).text, className)} />
   );
 }

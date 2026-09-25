@@ -6,6 +6,7 @@ import { inboxRouter } from './routers/inbox';
 import { issueRouter } from './routers/issue';
 import { milestoneRouter } from './routers/milestone';
 import { projectRouter } from './routers/project';
+import { projectActivityRouter } from './routers/project-activity';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { procedure, router } from './trpc';
 
@@ -14,6 +15,7 @@ export const appRouter = router({
   state: stateRouter,
   label: labelRouter,
   project: projectRouter,
+  projectActivity: projectActivityRouter,
   milestone: milestoneRouter,
   issue: issueRouter,
   inbox: inboxRouter,

@@ -9,8 +9,14 @@ import {
   reorderMilestones,
   updateMilestone,
 } from './services/milestones';
+import {
+  addProjectComment,
+  listProjectActivity,
+  postProjectUpdate,
+} from './services/project-activity';
 import { createProject, getProject, listProjects, updateProject } from './services/projects';
 import {
+  addProjectCommentInput,
   createIssueInput,
   createMilestoneInput,
   createProjectInput,
@@ -18,6 +24,7 @@ import {
   listIssuesInput,
   listProjectsInput,
   milestoneRef,
+  postProjectUpdateInput,
   projectRef,
   reorderMilestonesInput,
   updateIssueInput,
@@ -137,6 +144,35 @@ export function createMcpServer() {
       inputSchema: { id: projectRef, ...updateProjectInput.shape },
     },
     async ({ id, ...patch }) => json(await updateProject(id, patch)),
+  );
+
+  server.registerTool(
+    'list_project_activity',
+    {
+      description:
+        "List a project's activity feed, newest first: comments and project updates (health, body, progress). Each entry has kind ('comment' | 'update'), id, at, and row.",
+      inputSchema: { projectId: projectRef },
+    },
+    async ({ projectId }) => json(await listProjectActivity(projectId)),
+  );
+
+  server.registerTool(
+    'add_project_comment',
+    {
+      description: "Add a comment to a project's activity feed.",
+      inputSchema: addProjectCommentInput.shape,
+    },
+    async (args) => json(await addProjectComment(args, 'mcp')),
+  );
+
+  server.registerTool(
+    'post_project_update',
+    {
+      description:
+        "Post a project update: health (on_track, at_risk, off_track) and a body (may be empty). The project's progress (% of non-canceled issues completed) is recorded automatically.",
+      inputSchema: postProjectUpdateInput.shape,
+    },
+    async (args) => json(await postProjectUpdate(args, 'mcp')),
   );
 
   server.registerTool(

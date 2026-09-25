@@ -10,6 +10,7 @@ const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm
 export const issueRef = z.string().min(1);
 const labelNames = z.array(z.string().trim().min(1));
 export const projectStatusValue = z.enum(['planned', 'started', 'paused', 'completed', 'canceled']);
+export const projectHealthValue = z.enum(['on_track', 'at_risk', 'off_track']);
 /** A project has no identifier scheme (unlike issues) — always a uuid. */
 export const projectRef = z.uuid();
 export const milestoneRef = z.uuid();
@@ -123,3 +124,19 @@ export const reorderMilestonesInput = z.object({
   ids: z.array(milestoneRef).min(1).max(500),
 });
 export type ReorderMilestonesInput = z.infer<typeof reorderMilestonesInput>;
+
+export const projectActivityRef = z.uuid();
+
+export const addProjectCommentInput = z.object({
+  projectId: projectRef,
+  body: z.string().trim().min(1),
+});
+export type AddProjectCommentInput = z.infer<typeof addProjectCommentInput>;
+
+// The body may be empty: the health and the progress snapshot alone are a valid update.
+export const postProjectUpdateInput = z.object({
+  projectId: projectRef,
+  health: projectHealthValue,
+  body: z.string().trim().default(''),
+});
+export type PostProjectUpdateInput = z.infer<typeof postProjectUpdateInput>;

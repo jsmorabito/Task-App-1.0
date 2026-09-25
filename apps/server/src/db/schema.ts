@@ -35,6 +35,7 @@ export const projectStatus = pgEnum('project_status', [
   'completed',
   'canceled',
 ]);
+export const projectHealth = pgEnum('project_health', ['on_track', 'at_risk', 'off_track']);
 export const relationType = pgEnum('relation_type', ['blocks', 'duplicate', 'related']);
 
 export const teams = pgTable('teams', {
@@ -211,6 +212,46 @@ export const comments = pgTable(
   (t) => [index('comments_issue_idx').on(t.issueId)],
 );
 
+// A comment on a project, for its Activity tab. Same `source` convention as `comments`.
+export const projectComments = pgTable(
+  'project_comments',
+  {
+    id: id(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    // 'user', or 'mcp' when written by Claude.
+    source: text('source').notNull().default('user'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('project_comments_project_idx').on(t.projectId, t.createdAt)],
+);
+
+/**
+ * A project update (Linear's "On track / At risk / Off track" post). `progress` is a snapshot taken
+ * when it was posted: the % of the project's non-canceled issues that were completed. The previous
+ * update's progress and time are copied onto the row (not joined at read time) so the delta stays
+ * right after that earlier update is deleted.
+ */
+export const projectUpdates = pgTable(
+  'project_updates',
+  {
+    id: id(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    health: projectHealth('health').notNull(),
+    body: text('body').notNull().default(''),
+    progress: integer('progress').notNull(),
+    previousProgress: integer('previous_progress'),
+    previousAt: timestamp('previous_at', { withTimezone: true }),
+    source: text('source').notNull().default('user'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('project_updates_project_idx').on(t.projectId, t.createdAt)],
+);
+
 /**
  * One change to an issue, for its activity timeline (Linear's "changed status from Backlog to Todo").
  * Values are display snapshots taken at write time (a status's name, a project's name), so the
@@ -290,6 +331,16 @@ export const workflowStatesRelations = relations(workflowStates, ({ one }) => ({
 export const projectsRelations = relations(projects, ({ many }) => ({
   issues: many(issues),
   milestones: many(projectMilestones),
+  comments: many(projectComments),
+  updates: many(projectUpdates),
+}));
+
+export const projectCommentsRelations = relations(projectComments, ({ one }) => ({
+  project: one(projects, { fields: [projectComments.projectId], references: [projects.id] }),
+}));
+
+export const projectUpdatesRelations = relations(projectUpdates, ({ one }) => ({
+  project: one(projects, { fields: [projectUpdates.projectId], references: [projects.id] }),
 }));
 
 export const projectMilestonesRelations = relations(projectMilestones, ({ one, many }) => ({

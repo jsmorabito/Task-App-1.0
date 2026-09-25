@@ -3,7 +3,12 @@ import { AuthGate } from './components/AuthGate';
 import { InboxPage } from './routes/InboxPage';
 import { IssueDetailPage } from './routes/IssueDetailPage';
 import { IssueListPage } from './routes/IssueListPage';
-import { ProjectDetailPage } from './routes/ProjectDetailPage';
+import {
+  ProjectActivityTab,
+  ProjectDetailPage,
+  ProjectIssuesTab,
+  ProjectOverviewTab,
+} from './routes/ProjectDetailPage';
 import { ProjectListPage } from './routes/ProjectListPage';
 import { TeamListPage } from './routes/TeamListPage';
 import { SettingsPage } from './routes/SettingsPage';
@@ -25,7 +30,11 @@ export function App() {
             <Route path="team/:teamKey/week" element={<WeekBoardPage />} />
             <Route path="issue/:ref" element={<IssueDetailPage />} />
             <Route path="projects" element={<ProjectListPage />} />
-            <Route path="project/:id" element={<ProjectDetailPage />} />
+            <Route path="project/:id" element={<ProjectDetailPage />}>
+              <Route index element={<ProjectOverviewTab />} />
+              <Route path="activity" element={<ProjectActivityTab />} />
+              <Route path="issues" element={<ProjectIssuesTab />} />
+            </Route>
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>

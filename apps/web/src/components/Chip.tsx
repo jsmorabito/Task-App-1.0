@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { CalendarDays, Clock } from 'lucide-react';
+import { CalendarDays, Clock, X } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatMonthDay, formatTime } from '../lib/dates';
@@ -30,8 +30,11 @@ export function Chip({
 }
 
 /**
- * The native date picker (a wheel on iOS) is the best one on a phone, so the chip is covered by a
- * transparent `<input type="date">` that takes the tap. Clearing is the picker's own "Reset".
+ * The native date picker (a calendar sheet on iOS) is the best one on a phone, so the chip is
+ * covered by a transparent `<input type="date">` that takes the tap. The picker has its own
+ * "Reset" to clear, but it's easy to miss (and unreliable in the Home Screen app), so a set date
+ * also gets an explicit × — sitting above the transparent input (`z-10`, after it in the DOM) so
+ * its own tap lands on the button instead of falling through to the input and reopening the picker.
  */
 export function DateChip({
   value,
@@ -47,7 +50,13 @@ export function DateChip({
 }) {
   return (
     <div className="relative shrink-0">
-      <Chip empty={!value} variant={variant} tabIndex={-1} aria-hidden>
+      <Chip
+        empty={!value}
+        variant={variant}
+        tabIndex={-1}
+        aria-hidden
+        className={value ? 'pr-7' : undefined}
+      >
         <CalendarDays /> {value ? formatMonthDay(value) : label}
       </Chip>
       <input
@@ -57,6 +66,16 @@ export function DateChip({
         onChange={(e) => onChange(e.target.value)}
         className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
       />
+      {value && (
+        <button
+          type="button"
+          aria-label={`Clear ${label.toLowerCase()}`}
+          onClick={() => onChange('')}
+          className="absolute inset-y-0 right-1 z-10 flex items-center px-1 text-muted-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 }
@@ -78,7 +97,13 @@ export function TimeChip({
 }) {
   return (
     <div className="relative shrink-0">
-      <Chip empty={!value} variant={variant} tabIndex={-1} aria-hidden>
+      <Chip
+        empty={!value}
+        variant={variant}
+        tabIndex={-1}
+        aria-hidden
+        className={value ? 'pr-7' : undefined}
+      >
         <Clock /> {value ? formatTime(value) : label}
       </Chip>
       <input
@@ -88,6 +113,16 @@ export function TimeChip({
         onChange={(e) => onChange(e.target.value)}
         className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
       />
+      {value && (
+        <button
+          type="button"
+          aria-label={`Clear ${label.toLowerCase()}`}
+          onClick={() => onChange('')}
+          className="absolute inset-y-0 right-1 z-10 flex items-center px-1 text-muted-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 }

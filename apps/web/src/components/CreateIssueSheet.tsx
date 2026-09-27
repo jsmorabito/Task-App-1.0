@@ -273,6 +273,7 @@ function RecurringChip({ recurring }: { recurring: SheetFields['recurring'] }) {
               First due
               <Input
                 type="date"
+                autoComplete="off"
                 value={firstDueDate.value}
                 onChange={(e) => firstDueDate.onChange(e.target.value)}
                 className="mt-1"

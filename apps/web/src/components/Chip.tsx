@@ -61,6 +61,7 @@ export function DateChip({
       </Chip>
       <input
         type="date"
+        autoComplete="off"
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -108,6 +109,7 @@ export function TimeChip({
       </Chip>
       <input
         type="time"
+        autoComplete="off"
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}

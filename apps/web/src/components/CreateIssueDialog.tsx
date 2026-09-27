@@ -292,6 +292,7 @@ export function CreateIssueDialog({
               <div className="flex gap-2">
                 <Input
                   type="date"
+                  autoComplete="off"
                   value={dueDate}
                   onChange={(e) => changeDueDate(e.target.value)}
                   className="min-w-0 flex-1"
@@ -300,6 +301,7 @@ export function CreateIssueDialog({
                   <div className="relative w-28 shrink-0">
                     <Input
                       type="time"
+                      autoComplete="off"
                       value={dueTime}
                       onChange={(e) => setDueTime(e.target.value)}
                       className={dueTime ? 'pr-6' : undefined}
@@ -365,6 +367,7 @@ export function CreateIssueDialog({
               <span className="text-muted-foreground">First due</span>
               <Input
                 type="date"
+                autoComplete="off"
                 value={dueDate}
                 onChange={(e) => changeDueDate(e.target.value)}
                 className="w-40"

@@ -160,7 +160,7 @@ export async function getIssue(ref: string) {
  * project: returns it, or rejects a `projectId` that names a different one (`undefined` = not
  * specified; `null` = explicitly no project, which no milestone fits).
  */
-async function projectForMilestone(
+export async function projectForMilestone(
   ex: Executor,
   milestoneId: string,
   projectId: string | null | undefined,
@@ -193,7 +193,9 @@ async function setIssueLabels(ex: Executor, issueId: string, teamId: string, nam
   await ex.insert(issueLabels).values(rows.map((r) => ({ issueId, labelId: r.id })));
 }
 
-async function createIssueTx(ex: Executor, input: CreateIssueInput, source: string) {
+/** Exported so `services/recurring-issues.ts` can spawn an issue in its own transaction, atomically
+ * with advancing the template's schedule. */
+export async function createIssueTx(ex: Executor, input: CreateIssueInput, source: string) {
   const team = await resolveTeam(ex, input);
   const state = await resolveState(ex, team.id, input);
   const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;

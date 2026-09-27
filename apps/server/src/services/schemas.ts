@@ -140,3 +140,39 @@ export const postProjectUpdateInput = z.object({
   body: z.string().trim().default(''),
 });
 export type PostProjectUpdateInput = z.infer<typeof postProjectUpdateInput>;
+
+export const recurrenceUnitValue = z.enum(['day', 'week', 'month', 'year']);
+export type RecurrenceUnit = z.infer<typeof recurrenceUnitValue>;
+export const recurringIssueRef = z.uuid();
+
+export const createRecurringIssueInput = z.object({
+  teamId: z.uuid().optional(),
+  teamKey: z.string().optional(),
+  title: z.string().trim().min(1),
+  description: z.string().optional(),
+  priority: priority.optional(),
+  projectId: z.uuid().optional(),
+  milestoneId: z.uuid().optional(),
+  labels: labelNames.optional(),
+  // The first date an issue is spawned for; also the template's schedule anchor.
+  firstDueDate: dateString,
+  intervalCount: z.number().int().positive(),
+  intervalUnit: recurrenceUnitValue,
+});
+export type CreateRecurringIssueInput = z.infer<typeof createRecurringIssueInput>;
+
+// `null` clears a nullable field; leaving a field out leaves it unchanged. No `firstDueDate` here —
+// it only ever sets the initial schedule; editing the schedule means the interval, or resuming after
+// a pause (which itself moves `nextRunAt`, in the service layer, not from client input).
+export const updateRecurringIssueInput = z.object({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().nullable().optional(),
+  priority: priority.optional(),
+  projectId: z.uuid().nullable().optional(),
+  milestoneId: z.uuid().nullable().optional(),
+  labels: labelNames.optional(),
+  intervalCount: z.number().int().positive().optional(),
+  intervalUnit: recurrenceUnitValue.optional(),
+  active: z.boolean().optional(),
+});
+export type UpdateRecurringIssueInput = z.infer<typeof updateRecurringIssueInput>;

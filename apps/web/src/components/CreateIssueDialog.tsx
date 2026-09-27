@@ -1,18 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Sparkles } from 'lucide-react';
+import { Box, Repeat, Sparkles, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { PRIORITIES } from '../lib/meta';
+import { PRIORITIES, RECURRENCE_UNITS, type RecurrenceUnit } from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 import { CreateIssueSheet } from './CreateIssueSheet';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineTextarea } from './InlineField';
 import { PriorityPicker } from './IssuePickers';
-import { PickerField } from './Picker';
+import { PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
+
+const UNIT_OPTIONS: PickerOption<RecurrenceUnit>[] = RECURRENCE_UNITS.map((u) => ({
+  value: u.value,
+  label: u.label,
+}));
 
 export function CreateIssueDialog({
   defaultTeamKey,
@@ -47,6 +52,12 @@ export function CreateIssueDialog({
   const [projectId, setProjectId] = useState(defaultProjectId ?? '');
   const [milestoneId, setMilestoneId] = useState(defaultMilestoneId ?? '');
   const [labels, setLabels] = useState('');
+  // The recurring form's "First due" reuses `dueDate`/`changeDueDate` — the two fields are never
+  // shown at once, so one date state serves both, and it keeps Fill with AI and toggling recurring
+  // on/off from silently dropping whichever date was already entered.
+  const [recurring, setRecurring] = useState(false);
+  const [intervalCount, setIntervalCount] = useState(1);
+  const [intervalUnit, setIntervalUnit] = useState<RecurrenceUnit>('week');
   const { data: milestones } = useQuery(
     trpc.milestone.list.queryOptions({ projectId }, { enabled: !!projectId }),
   );
@@ -80,6 +91,20 @@ export function CreateIssueDialog({
     }),
   );
 
+  const createRecurring = useMutation(
+    trpc.recurringIssue.create.mutationOptions({
+      onSuccess: async () => {
+        // A due-today template spawns its first issue synchronously (see recurring-issues.ts),
+        // so the issue list needs invalidating too, not just the recurring-templates list.
+        await Promise.all([
+          queryClient.invalidateQueries(trpc.recurringIssue.pathFilter()),
+          queryClient.invalidateQueries(trpc.issue.pathFilter()),
+        ]);
+        onClose();
+      },
+    }),
+  );
+
   // Local LLM: turns "call the dentist friday, urgent" into structured fields.
   const fill = useMutation(
     trpc.ai.parseQuickAdd.mutationOptions({
@@ -94,9 +119,32 @@ export function CreateIssueDialog({
     }),
   );
 
+  const canSubmit = !!title.trim() && (!recurring || !!dueDate);
+
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    if (!title.trim() || create.isPending) return;
+    if (!canSubmit) return;
+    const labelList = labels
+      .split(',')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (recurring) {
+      if (createRecurring.isPending) return;
+      createRecurring.mutate({
+        teamKey: teamKey || undefined,
+        title,
+        description: description || undefined,
+        priority,
+        projectId: projectId || undefined,
+        milestoneId: milestoneId || undefined,
+        labels: labelList,
+        firstDueDate: dueDate,
+        intervalCount,
+        intervalUnit,
+      });
+      return;
+    }
+    if (create.isPending) return;
     create.mutate({
       teamKey: teamKey || undefined,
       stateId: stateId || undefined,
@@ -107,14 +155,12 @@ export function CreateIssueDialog({
       dueTime: (dueDate && dueTime) || undefined,
       projectId: projectId || undefined,
       milestoneId: milestoneId || undefined,
-      labels: labels
-        .split(',')
-        .map((l) => l.trim())
-        .filter(Boolean),
+      labels: labelList,
     });
   };
 
-  const error = create.error ?? fill.error;
+  const error = create.error ?? createRecurring.error ?? fill.error;
+  const pending = create.isPending || createRecurring.isPending;
   const fillWithAI = () => title.trim() && fill.mutate({ text: title });
 
   const projectOptions = [
@@ -180,9 +226,16 @@ export function CreateIssueDialog({
           labels: { value: labels, onChange: setLabels },
           project: { value: projectId, options: projectOptions, onChange: changeProject },
           milestone: { value: milestoneId, options: milestoneOptions, onChange: setMilestoneId },
+          recurring: {
+            enabled: recurring,
+            onToggle: setRecurring,
+            firstDueDate: { value: dueDate, onChange: changeDueDate },
+            intervalCount: { value: intervalCount, onChange: setIntervalCount },
+            intervalUnit: { value: intervalUnit, options: UNIT_OPTIONS, onChange: setIntervalUnit },
+          },
         }}
-        canSubmit={!!title.trim()}
-        pending={create.isPending}
+        canSubmit={canSubmit}
+        pending={pending}
         error={error?.message}
         onSubmit={submit}
         onFill={fillWithAI}
@@ -226,23 +279,44 @@ export function CreateIssueDialog({
 
           <div className="mt-3 grid grid-cols-2 gap-2">
             <PriorityPicker value={priority} onChange={setPriority} />
-            <div className="flex gap-2">
-              <Input
-                type="date"
-                value={dueDate}
-                onChange={(e) => changeDueDate(e.target.value)}
-                className="min-w-0 flex-1"
-              />
-              {dueDate && (
+            {recurring ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setRecurring(false)}
+                className="justify-start font-normal"
+              >
+                <Repeat size={14} /> Recurring
+              </Button>
+            ) : (
+              <div className="flex gap-2">
                 <Input
-                  type="time"
-                  value={dueTime}
-                  onChange={(e) => setDueTime(e.target.value)}
-                  className="w-28 shrink-0"
-                  aria-label="Due time"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => changeDueDate(e.target.value)}
+                  className="min-w-0 flex-1"
                 />
-              )}
-            </div>
+                {dueDate && (
+                  <Input
+                    type="time"
+                    value={dueTime}
+                    onChange={(e) => setDueTime(e.target.value)}
+                    className="w-28 shrink-0"
+                    aria-label="Due time"
+                  />
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setRecurring(true)}
+                  aria-label="Make recurring"
+                  className="shrink-0"
+                >
+                  <Repeat />
+                </Button>
+              </div>
+            )}
             <Input
               value={labels}
               onChange={(e) => setLabels(e.target.value)}
@@ -274,6 +348,48 @@ export function CreateIssueDialog({
             )}
           </div>
 
+          {recurring && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-panel px-3 py-2 text-sm">
+              <span className="text-muted-foreground">First due</span>
+              <Input
+                type="date"
+                value={dueDate}
+                onChange={(e) => changeDueDate(e.target.value)}
+                className="w-40"
+              />
+              <span className="text-muted-foreground">repeats every</span>
+              <Input
+                type="number"
+                min={1}
+                step={1}
+                value={intervalCount}
+                onChange={(e) =>
+                  setIntervalCount(Math.max(1, Math.round(Number(e.target.value)) || 1))
+                }
+                className="w-16"
+                aria-label="Interval"
+              />
+              <div className="w-28">
+                <PickerField
+                  value={intervalUnit}
+                  options={UNIT_OPTIONS}
+                  onChange={setIntervalUnit}
+                  label="Interval unit"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Cancel recurring"
+                onClick={() => setRecurring(false)}
+                className="ml-auto"
+              >
+                <X />
+              </Button>
+            </div>
+          )}
+
           {error && <p className="mt-3 text-sm text-destructive">{error.message}</p>}
 
           <div className="mt-4 flex items-center justify-between">
@@ -290,8 +406,8 @@ export function CreateIssueDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={!title.trim() || create.isPending}>
-                {create.isPending ? 'Creating…' : 'Create issue'}
+              <Button type="submit" disabled={!canSubmit || pending}>
+                {pending ? 'Creating…' : recurring ? 'Create recurring issue' : 'Create issue'}
               </Button>
             </div>
           </div>

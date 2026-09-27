@@ -40,3 +40,13 @@ export type ProjectHealth = (typeof PROJECT_HEALTHS)[number]['value'];
 
 export const healthMeta = (health: ProjectHealth) =>
   PROJECT_HEALTHS.find((h) => h.value === health)!;
+
+// A recurring issue template's schedule unit (`recurrence_unit` in the DB).
+export const RECURRENCE_UNITS = [
+  { value: 'day', label: 'day' },
+  { value: 'week', label: 'week' },
+  { value: 'month', label: 'month' },
+  { value: 'year', label: 'year' },
+] as const;
+
+export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number]['value'];

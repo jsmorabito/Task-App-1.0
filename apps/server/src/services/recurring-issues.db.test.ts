@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+// Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
+// (never the real one — the name must say so), e.g.
+//   docker exec taskapp-db psql -U postgres -c 'create database taskapp_test'
+//   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5434/taskapp_test pnpm test
+const url = process.env.TEST_DATABASE_URL;
+const safe = !!url && /test|scratch/i.test(new URL(url).pathname);
+
+function addDays(iso: string, days: number) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(y!, m! - 1, d! + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate(),
+  ).padStart(2, '0')}`;
+}
+
+// A date far enough in the future that `createRecurringIssue`'s own opportunistic
+// `runDueRecurringIssues()` call never touches it, so tests that care about *scheduling*
+// (not spawning) can create a template without an immediate spawn racing their assertions.
+const FAR_FUTURE = '2099-01-01';
+
+test(
+  'recurring issues: create, schedule, spawn, pause/resume, delete',
+  { skip: !safe && 'set TEST_DATABASE_URL to a test/scratch database' },
+  async () => {
+    process.env.DATABASE_URL = url; // read when `db` is first imported, below
+    const { runMigrations } = await import('../db/migrate');
+    const { db, schema, pool } = await import('../db');
+    const { eq } = await import('drizzle-orm');
+    const { getIssue, listIssues } = await import('./issues');
+    const { createProject, deleteProject } = await import('./projects');
+    const { createMilestone } = await import('./milestones');
+    const { ensureDefaultTeam, listTeams } = await import('./teams');
+    const {
+      createRecurringIssue,
+      updateRecurringIssue,
+      deleteRecurringIssue,
+      listRecurringIssues,
+      runDueRecurringIssues,
+    } = await import('./recurring-issues');
+
+    // Backdates a template's `nextRunAt` directly (bypassing the service layer, so it never
+    // triggers `createRecurringIssue`'s own opportunistic spawn) to simulate "this template is
+    // due" independently of when it was created.
+    const backdate = (id: string, nextRunAt: string) =>
+      db.update(schema.recurringIssues).set({ nextRunAt }).where(eq(schema.recurringIssues.id, id));
+
+    await runMigrations();
+    await ensureDefaultTeam();
+    const [team] = await listTeams();
+
+    const project = await createProject({ name: 'Recurring test' });
+    const otherProject = await createProject({ name: 'Other project' });
+    const milestone = await createMilestone({ projectId: project.id, name: 'M1' });
+    const today = new Date().toISOString().slice(0, 10);
+
+    try {
+      // Minimal creation. Future-dated so `createRecurringIssue`'s own eager spawn check never
+      // touches it, and these assertions see exactly what was requested.
+      const minimal = await createRecurringIssue({
+        teamId: team!.id,
+        title: 'Water the plants',
+        firstDueDate: FAR_FUTURE,
+        intervalCount: 1,
+        intervalUnit: 'week',
+      });
+      assert.equal(minimal.active, true);
+      assert.equal(minimal.nextRunAt, FAR_FUTURE);
+      assert.equal(minimal.description, null);
+      await deleteRecurringIssue(minimal.id);
+
+      // Mismatched project/milestone: rejected, nothing created.
+      const countBefore = (await listRecurringIssues()).length;
+      await assert.rejects(
+        () =>
+          createRecurringIssue({
+            teamId: team!.id,
+            title: 'Bad',
+            projectId: otherProject.id,
+            milestoneId: milestone.id,
+            firstDueDate: FAR_FUTURE,
+            intervalCount: 1,
+            intervalUnit: 'week',
+          }),
+        /not in project/,
+      );
+      assert.equal((await listRecurringIssues()).length, countBefore);
+
+      // Pause/resume doesn't backfill: nextRunAt jumps to today, not left in the past. Created
+      // future-dated, then backdated directly so creation itself doesn't spawn anything.
+      const stale = await createRecurringIssue({
+        teamId: team!.id,
+        title: 'Stale schedule',
+        firstDueDate: FAR_FUTURE,
+        intervalCount: 1,
+        intervalUnit: 'day',
+      });
+      await backdate(stale.id, '2020-01-01');
+      const paused = await updateRecurringIssue(stale.id, { active: false });
+      assert.equal(paused.nextRunAt, '2020-01-01'); // pausing alone doesn't touch the schedule
+      const resumed = await updateRecurringIssue(stale.id, { active: true });
+      // Resuming jumps to today and (since it's now due and active) spawns immediately, advancing
+      // past today by one more interval — either way, never left in the past.
+      assert.ok(resumed.nextRunAt >= today, `expected ${resumed.nextRunAt} >= ${today}`);
+      await deleteRecurringIssue(stale.id);
+
+      // Spawning: due, not due, long-overdue (catch up by exactly one interval), and inactive. All
+      // created future-dated first — every create/update below performs its own opportunistic
+      // `runDueRecurringIssues()` sweep of the *whole* table, so backdating one row before another
+      // template is created would let that other create's sweep process it early. Backdating only
+      // after every create/update is done means only the explicit `runDueRecurringIssues()` call
+      // below triggers the spawns under test.
+      const due = await createRecurringIssue({
+        teamId: team!.id,
+        title: 'Due template',
+        description: 'stamped body',
+        priority: 2,
+        projectId: project.id,
+        milestoneId: milestone.id,
+        labels: ['chore'],
+        firstDueDate: FAR_FUTURE,
+        intervalCount: 2,
+        intervalUnit: 'day',
+      });
+      const notYetDue = await createRecurringIssue({
+        teamId: team!.id,
+        title: 'Future template',
+        firstDueDate: '2099-06-01',
+        intervalCount: 1,
+        intervalUnit: 'week',
+      });
+      const longOverdue = await createRecurringIssue({
+        teamId: team!.id,
+        // Avoid "...due template" as a substring (would collide with listIssues's search below).
+        title: 'Ancient chore template',
+        firstDueDate: FAR_FUTURE,
+        intervalCount: 3,
+        intervalUnit: 'day',
+      });
+      const inactive = await createRecurringIssue({
+        teamId: team!.id,
+        title: 'Inactive template',
+        firstDueDate: FAR_FUTURE,
+        intervalCount: 1,
+        intervalUnit: 'day',
+      });
+      await updateRecurringIssue(inactive.id, { active: false });
+
+      await backdate(due.id, today);
+      await backdate(longOverdue.id, '2020-01-01');
+      await backdate(inactive.id, '2020-01-01');
+
+      await runDueRecurringIssues();
+
+      const templates = await listRecurringIssues();
+      const afterDue = templates.find((r) => r.id === due.id)!;
+      assert.equal(afterDue.nextRunAt, addDays(today, 2));
+
+      const spawned = await listIssues({ query: 'Due template' });
+      assert.equal(spawned.length, 1);
+      assert.equal(spawned[0]!.description, 'stamped body');
+      assert.equal(spawned[0]!.priority, 2);
+      assert.equal(spawned[0]!.project?.id, project.id);
+      assert.equal(spawned[0]!.milestone?.id, milestone.id);
+      assert.equal(spawned[0]!.dueDate, today);
+      assert.deepEqual(
+        spawned[0]!.labels.map((l) => l.name),
+        ['chore'],
+      );
+      const spawnedDetail = await getIssue(spawned[0]!.identifier);
+      assert.equal(spawnedDetail.history[0]?.source, 'recurring');
+
+      const afterNotYetDue = templates.find((r) => r.id === notYetDue.id)!;
+      assert.equal(afterNotYetDue.nextRunAt, '2099-06-01');
+
+      const afterLongOverdue = templates.find((r) => r.id === longOverdue.id)!;
+      // Exactly one interval past the original nextRunAt, not caught up to today.
+      assert.equal(afterLongOverdue.nextRunAt, addDays('2020-01-01', 3));
+
+      const afterInactive = templates.find((r) => r.id === inactive.id)!;
+      assert.equal(afterInactive.nextRunAt, '2020-01-01'); // untouched: still inactive
+
+      // Delete: template gone, its spawned issue stays.
+      await deleteRecurringIssue(due.id);
+      assert.equal(
+        (await listRecurringIssues()).some((r) => r.id === due.id),
+        false,
+      );
+      const stillThere = await getIssue(spawned[0]!.identifier);
+      assert.equal(stillThere.title, 'Due template');
+
+      // Cleanup the templates this test created.
+      await deleteRecurringIssue(notYetDue.id);
+      await deleteRecurringIssue(longOverdue.id);
+      await deleteRecurringIssue(inactive.id);
+    } finally {
+      await deleteProject(project.id);
+      await deleteProject(otherProject.id);
+    }
+    await pool.end();
+  },
+);

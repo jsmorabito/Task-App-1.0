@@ -6,10 +6,11 @@ const { inboxState } = schema;
 
 /**
  * Sources that are the owner acting, so their changes never land in the inbox: the app itself,
- * and Obsidian (the owner editing the note, which would otherwise flood it on every autosave).
- * Everything else — Claude over MCP, webhooks, other connectors — is news.
+ * Obsidian (the owner editing the note, which would otherwise flood it on every autosave), and a
+ * recurring template (the owner's own scheduled automation, not an external actor). Everything
+ * else — Claude over MCP, webhooks, other connectors — is news.
  */
-const OWN_SOURCES = ['user', 'obsidian'];
+const OWN_SOURCES = ['user', 'obsidian', 'recurring'];
 
 const LIMIT = 100;
 

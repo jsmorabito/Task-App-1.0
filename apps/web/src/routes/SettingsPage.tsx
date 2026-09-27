@@ -1,5 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Circle, CircleX, Copy, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import {
+  Check,
+  Circle,
+  CircleX,
+  Copy,
+  Monitor,
+  Moon,
+  Repeat,
+  Sun,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
   PHOSPHORS,
@@ -25,6 +36,7 @@ import { SkyThumbnail } from '../components/SidebarSky';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Switch } from '@/components/ui/switch';
 import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
 
@@ -66,6 +78,7 @@ export function SettingsPage() {
       <AppearanceSection />
       <ThemeSection />
       <IntegrationsSection />
+      <RecurringSection />
       <CalendarSection />
       <AccountSection />
     </div>
@@ -350,6 +363,78 @@ function IntegrationsSection() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function RecurringSection() {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const { data: templates, error } = useQuery(trpc.recurringIssue.list.queryOptions());
+  const invalidate = () => queryClient.invalidateQueries(trpc.recurringIssue.pathFilter());
+  const toggle = useMutation(
+    trpc.recurringIssue.update.mutationOptions({
+      // Resuming a due template spawns its first issue synchronously (see recurring-issues.ts),
+      // so any issue list elsewhere in the app should pick it up too.
+      onSuccess: async () => {
+        await Promise.all([invalidate(), queryClient.invalidateQueries(trpc.issue.pathFilter())]);
+      },
+    }),
+  );
+  const remove = useMutation(
+    trpc.recurringIssue.delete.mutationOptions({ onSuccess: invalidate }),
+  );
+
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Recurring</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Templates that automatically create a new issue on a schedule.
+      </p>
+
+      {error && (
+        <p className="text-sm text-destructive">Couldn't load recurring issues: {error.message}</p>
+      )}
+
+      {templates && templates.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          None yet — turn on "Make recurring" when creating an issue.
+        </p>
+      )}
+
+      {templates && templates.length > 0 && (
+        <ul className="divide-y divide-border rounded-lg border border-border bg-panel">
+          {templates.map((t) => (
+            <li key={t.id} className="flex items-center gap-3 p-4">
+              <Repeat className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="truncate text-sm font-medium">{t.title}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{t.team.key}</span>
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Every {t.intervalCount} {t.intervalUnit}
+                  {t.intervalCount === 1 ? '' : 's'} · Next {t.nextRunAt}
+                </p>
+              </div>
+              <Switch
+                checked={t.active}
+                onCheckedChange={(active) => toggle.mutate({ id: t.id, patch: { active } })}
+                aria-label={t.active ? 'Pause' : 'Resume'}
+              />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Delete"
+                onClick={() => remove.mutate({ id: t.id })}
+                disabled={remove.isPending && remove.variables?.id === t.id}
+              >
+                <Trash2 />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

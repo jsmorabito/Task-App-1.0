@@ -1,0 +1,233 @@
+import { and, eq, inArray, lte } from 'drizzle-orm';
+import { db, schema, type Executor } from '../db';
+import { addDays, addMonths, addWeeks, addYears, todayISO } from '../lib/dates';
+import { NotFoundError } from './errors';
+import { createIssueTx, projectForMilestone } from './issues';
+import {
+  createIssueInput,
+  type CreateRecurringIssueInput,
+  type RecurrenceUnit,
+  type UpdateRecurringIssueInput,
+} from './schemas';
+import { resolveTeam } from './teams';
+
+const { recurringIssues, recurringIssueLabels, labels } = schema;
+
+const listWith = {
+  team: true,
+  project: true,
+  milestone: true,
+  labels: { with: { label: true } },
+} as const;
+
+/** Flattens the label join rows, like `issues.ts`'s `present`. */
+function present<T extends { labels: { label: typeof labels.$inferSelect }[] }>(row: T) {
+  const { labels: joined, ...rest } = row;
+  return { ...rest, labels: joined.map((l) => l.label) };
+}
+
+async function setRecurringIssueLabels(
+  ex: Executor,
+  recurringIssueId: string,
+  teamId: string,
+  names: string[],
+) {
+  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+  await ex
+    .delete(recurringIssueLabels)
+    .where(eq(recurringIssueLabels.recurringIssueId, recurringIssueId));
+  if (!unique.length) return;
+  await ex
+    .insert(labels)
+    .values(unique.map((name) => ({ teamId, name })))
+    .onConflictDoNothing();
+  const rows = await ex
+    .select({ id: labels.id })
+    .from(labels)
+    .where(and(eq(labels.teamId, teamId), inArray(labels.name, unique)));
+  await ex
+    .insert(recurringIssueLabels)
+    .values(rows.map((r) => ({ recurringIssueId, labelId: r.id })));
+}
+
+async function getRecurringIssue(id: string) {
+  const row = await db.query.recurringIssues.findFirst({
+    where: eq(recurringIssues.id, id),
+    with: listWith,
+  });
+  if (!row) throw new NotFoundError(`Recurring issue ${id} not found`);
+  return present(row);
+}
+
+export async function listRecurringIssues() {
+  const rows = await db.query.recurringIssues.findMany({ with: listWith });
+  return rows.map(present).toSorted((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
+}
+
+async function createRecurringIssueTx(ex: Executor, input: CreateRecurringIssueInput) {
+  const team = await resolveTeam(ex, input);
+  const projectId = input.milestoneId
+    ? await projectForMilestone(ex, input.milestoneId, input.projectId)
+    : input.projectId;
+
+  const [row] = await ex
+    .insert(recurringIssues)
+    .values({
+      teamId: team.id,
+      title: input.title,
+      description: input.description,
+      priority: input.priority ?? 0,
+      projectId,
+      milestoneId: input.milestoneId,
+      intervalCount: input.intervalCount,
+      intervalUnit: input.intervalUnit,
+      nextRunAt: input.firstDueDate,
+    })
+    .returning();
+
+  if (input.labels?.length) await setRecurringIssueLabels(ex, row!.id, team.id, input.labels);
+  return row!;
+}
+
+export async function createRecurringIssue(input: CreateRecurringIssueInput) {
+  const row = await db.transaction((tx) => createRecurringIssueTx(tx, input));
+  // Due today (or already overdue): spawn its first issue now rather than waiting for the next
+  // timer tick, up to INTERVAL_MS away. Awaited (not fire-and-forget) so callers — including a
+  // rapid follow-up like pausing right after create — see settled state; a failure here is
+  // swallowed so it never fails the create, since the timer will pick it up on its next pass anyway.
+  await runDueRecurringIssues().catch((err) => console.error('runDueRecurringIssues failed', err));
+  return getRecurringIssue(row.id);
+}
+
+export async function updateRecurringIssue(id: string, patch: UpdateRecurringIssueInput) {
+  await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(recurringIssues).where(eq(recurringIssues.id, id));
+    if (!current) throw new NotFoundError(`Recurring issue ${id} not found`);
+
+    const set: Partial<typeof recurringIssues.$inferInsert> = { updatedAt: new Date() };
+    if (patch.title !== undefined) set.title = patch.title;
+    if (patch.description !== undefined) set.description = patch.description;
+    if (patch.priority !== undefined) set.priority = patch.priority;
+    if (patch.projectId !== undefined) set.projectId = patch.projectId;
+    if (patch.milestoneId) {
+      set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
+      set.milestoneId = patch.milestoneId;
+    } else if (patch.milestoneId === null) {
+      set.milestoneId = null;
+    } else if (patch.projectId !== undefined && patch.projectId !== current.projectId) {
+      // Moved to another project (or none): the old project's milestone no longer applies.
+      set.milestoneId = null;
+    }
+    if (patch.intervalCount !== undefined) set.intervalCount = patch.intervalCount;
+    if (patch.intervalUnit !== undefined) set.intervalUnit = patch.intervalUnit;
+    if (patch.active !== undefined) {
+      set.active = patch.active;
+      // Resuming a paused template doesn't spawn once for every interval that passed while
+      // paused: jump the schedule to now instead of leaving it in the past.
+      const today = todayISO();
+      if (patch.active && !current.active && current.nextRunAt < today) set.nextRunAt = today;
+    }
+
+    await tx.update(recurringIssues).set(set).where(eq(recurringIssues.id, id));
+    if (patch.labels) await setRecurringIssueLabels(tx, id, current.teamId, patch.labels);
+  });
+  // Resuming a template that's now due today shouldn't wait for the next timer tick either. Same
+  // awaited, error-swallowing best-effort as createRecurringIssue.
+  if (patch.active) {
+    await runDueRecurringIssues().catch((err) => console.error('runDueRecurringIssues failed', err));
+  }
+  return getRecurringIssue(id);
+}
+
+export async function deleteRecurringIssue(id: string) {
+  const deleted = await db
+    .delete(recurringIssues)
+    .where(eq(recurringIssues.id, id))
+    .returning({ id: recurringIssues.id });
+  if (!deleted.length) throw new NotFoundError(`Recurring issue ${id} not found`);
+}
+
+function advance(nextRunAt: string, count: number, unit: RecurrenceUnit): string {
+  switch (unit) {
+    case 'day':
+      return addDays(nextRunAt, count);
+    case 'week':
+      return addWeeks(nextRunAt, count);
+    case 'month':
+      return addMonths(nextRunAt, count);
+    case 'year':
+      return addYears(nextRunAt, count);
+  }
+}
+
+/**
+ * Spawns one issue per active template whose `nextRunAt` has passed, then advances `nextRunAt` by
+ * one interval from its previous value — a single catch-up step per template per call, not a loop
+ * back to today, so a long outage produces exactly one issue, not a backlog (the next call catches
+ * up the next occurrence, if still due). Called by `services/recurring-runtime.ts`'s timer, and
+ * opportunistically after creating or resuming a template so a due-today one doesn't wait for the
+ * next tick.
+ *
+ * Two calls can legitimately overlap (the timer firing again before a slow prior call finishes, or
+ * an opportunistic call racing the timer) — `FOR UPDATE SKIP LOCKED` on the per-template re-check
+ * makes that safe: whichever call gets there first processes the row, the other skips it instead of
+ * spawning a duplicate. One throwing template is logged and skipped rather than aborting the whole
+ * batch, so it can never permanently block every other template's schedule.
+ */
+export async function runDueRecurringIssues() {
+  const today = todayISO();
+  const due = await db
+    .select({ id: recurringIssues.id })
+    .from(recurringIssues)
+    .where(and(eq(recurringIssues.active, true), lte(recurringIssues.nextRunAt, today)));
+
+  for (const { id } of due) {
+    try {
+      await db.transaction(async (tx) => {
+        const [template] = await tx
+          .select()
+          .from(recurringIssues)
+          .where(eq(recurringIssues.id, id))
+          .for('update', { skipLocked: true });
+        // Not found: already claimed by an overlapping call, or paused/edited/deleted since the
+        // select above. Either way, nothing to do.
+        if (!template || !template.active || template.nextRunAt > today) return;
+
+        const templateLabels = await tx
+          .select({ name: labels.name })
+          .from(recurringIssueLabels)
+          .innerJoin(labels, eq(labels.id, recurringIssueLabels.labelId))
+          .where(eq(recurringIssueLabels.recurringIssueId, template.id));
+
+        // Re-validate against the same schema every other issue-creation path goes through
+        // (createIssueTx itself doesn't), so a future tightening of createIssueInput still covers
+        // recurring spawns.
+        const spawn = createIssueInput.parse({
+          teamId: template.teamId,
+          title: template.title,
+          description: template.description ?? undefined,
+          priority: template.priority,
+          projectId: template.projectId ?? undefined,
+          milestoneId: template.milestoneId ?? undefined,
+          dueDate: template.nextRunAt,
+          labels: templateLabels.map((l) => l.name),
+        });
+        await createIssueTx(tx, spawn, 'recurring');
+
+        const nextRunAt = advance(
+          template.nextRunAt,
+          template.intervalCount,
+          template.intervalUnit,
+        );
+        await tx
+          .update(recurringIssues)
+          .set({ nextRunAt, updatedAt: new Date() })
+          .where(eq(recurringIssues.id, id));
+      });
+    } catch (err) {
+      // One broken template (e.g. its team lost its workflow states) must not stop the rest of
+      // the batch from spawning, or block them again on every future tick.
+      console.error(`runDueRecurringIssues: template ${id} failed`, err);
+    }
+  }
+}

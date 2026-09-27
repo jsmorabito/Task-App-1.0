@@ -1,15 +1,15 @@
-import { ArrowUp, Box, Sparkles, Tag, X } from 'lucide-react';
+import { ArrowUp, Box, Repeat, Sparkles, Tag, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useRef, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import type { StateType } from '../lib/meta';
+import type { RecurrenceUnit, StateType } from '../lib/meta';
 import { useVisualViewport } from '../lib/useViewport';
 import { Chip, DateChip, TimeChip } from './Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineTextarea } from './InlineField';
-import { Picker, type PickerOption } from './Picker';
+import { Picker, PickerField, type PickerOption } from './Picker';
 
 type Field<T> = { value: T; onChange: (value: T) => void };
 
@@ -26,6 +26,13 @@ export type SheetFields = {
   labels: Field<string>;
   project: Field<string> & { options: PickerOption<string>[] };
   milestone: Field<string> & { options: PickerOption<string>[] };
+  recurring: {
+    enabled: boolean;
+    onToggle: (enabled: boolean) => void;
+    firstDueDate: Field<string>;
+    intervalCount: Field<number>;
+    intervalUnit: Field<RecurrenceUnit> & { options: PickerOption<RecurrenceUnit>[] };
+  };
 };
 
 /**
@@ -120,7 +127,13 @@ export function CreateIssueSheet({
                 type="submit"
                 size="icon"
                 disabled={!canSubmit || pending}
-                aria-label={pending ? 'Creating…' : 'Create issue'}
+                aria-label={
+                  pending
+                    ? 'Creating…'
+                    : f.recurring.enabled
+                      ? 'Create recurring issue'
+                      : 'Create issue'
+                }
                 className="size-10 rounded-full [&_svg:not([class*='size-'])]:size-5"
               >
                 <ArrowUp />
@@ -180,10 +193,15 @@ export function CreateIssueSheet({
                   {f.priority.value ? priority?.label : 'Priority'}
                 </Chip>
               </Picker>
-              <DateChip value={f.dueDate.value} onChange={f.dueDate.onChange} />
-              {f.dueDate.value && (
-                <TimeChip value={f.dueTime.value} onChange={f.dueTime.onChange} />
+              {!f.recurring.enabled && (
+                <>
+                  <DateChip value={f.dueDate.value} onChange={f.dueDate.onChange} />
+                  {f.dueDate.value && (
+                    <TimeChip value={f.dueTime.value} onChange={f.dueTime.onChange} />
+                  )}
+                </>
               )}
+              <RecurringChip recurring={f.recurring} />
               <LabelsChip value={f.labels.value} onChange={f.labels.onChange} />
               <Picker
                 value={f.project.value}
@@ -225,6 +243,67 @@ export function CreateIssueSheet({
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+function RecurringChip({ recurring }: { recurring: SheetFields['recurring'] }) {
+  const { enabled, onToggle, firstDueDate, intervalCount, intervalUnit } = recurring;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Chip empty={!enabled}>
+          <Repeat /> {enabled ? `Every ${intervalCount.value} ${intervalUnit.value}` : 'Repeat'}
+        </Chip>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-3">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium">Recurring</span>
+          <Button
+            type="button"
+            variant={enabled ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => onToggle(!enabled)}
+          >
+            {enabled ? 'On' : 'Off'}
+          </Button>
+        </div>
+        {enabled && (
+          <div className="mt-3 flex flex-col gap-2">
+            <label className="text-xs text-muted-foreground">
+              First due
+              <Input
+                type="date"
+                value={firstDueDate.value}
+                onChange={(e) => firstDueDate.onChange(e.target.value)}
+                className="mt-1"
+              />
+            </label>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Repeats every</span>
+              <Input
+                type="number"
+                min={1}
+                step={1}
+                value={intervalCount.value}
+                onChange={(e) =>
+                  intervalCount.onChange(Math.max(1, Math.round(Number(e.target.value)) || 1))
+                }
+                className="w-16"
+                aria-label="Interval"
+              />
+              <div className="w-24">
+                <PickerField
+                  value={intervalUnit.value}
+                  options={intervalUnit.options}
+                  onChange={intervalUnit.onChange}
+                  label="Interval unit"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 

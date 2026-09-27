@@ -37,6 +37,7 @@ export const projectStatus = pgEnum('project_status', [
 ]);
 export const projectHealth = pgEnum('project_health', ['on_track', 'at_risk', 'off_track']);
 export const relationType = pgEnum('relation_type', ['blocks', 'duplicate', 'related']);
+export const recurrenceUnit = pgEnum('recurrence_unit', ['day', 'week', 'month', 'year']);
 
 export const teams = pgTable('teams', {
   id: id(),
@@ -180,6 +181,52 @@ export const issueLabels = pgTable(
       .references(() => labels.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.issueId, t.labelId] })],
+);
+
+// A template for Linear-style recurring issues: the fields to stamp onto each spawned issue, plus
+// a fixed-interval schedule. Never appears as an issue itself — services/recurring-issues.ts spawns
+// real issues from it via createIssue(), and services/recurring-runtime.ts is the timer that checks
+// nextRunAt. Milestone/project consistency is enforced the same way as on issues (service layer).
+export const recurringIssues = pgTable(
+  'recurring_issues',
+  {
+    id: id(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    priority: integer('priority').notNull().default(0),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    milestoneId: uuid('milestone_id').references(() => projectMilestones.id, {
+      onDelete: 'set null',
+    }),
+    intervalCount: integer('interval_count').notNull().default(1),
+    intervalUnit: recurrenceUnit('interval_unit').notNull(),
+    // Local-calendar date (like issues.dueDate) of the next issue to spawn.
+    nextRunAt: date('next_run_at').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('recurring_issues_next_run_idx').on(t.nextRunAt),
+    index('recurring_issues_project_idx').on(t.projectId),
+    index('recurring_issues_milestone_idx').on(t.milestoneId),
+  ],
+);
+
+export const recurringIssueLabels = pgTable(
+  'recurring_issue_labels',
+  {
+    recurringIssueId: uuid('recurring_issue_id')
+      .notNull()
+      .references(() => recurringIssues.id, { onDelete: 'cascade' }),
+    labelId: uuid('label_id')
+      .notNull()
+      .references(() => labels.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.recurringIssueId, t.labelId] })],
 );
 
 export const issueRelations = pgTable(
@@ -372,6 +419,24 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
 export const issueLabelsRelations = relations(issueLabels, ({ one }) => ({
   issue: one(issues, { fields: [issueLabels.issueId], references: [issues.id] }),
   label: one(labels, { fields: [issueLabels.labelId], references: [labels.id] }),
+}));
+
+export const recurringIssuesRelations = relations(recurringIssues, ({ one, many }) => ({
+  team: one(teams, { fields: [recurringIssues.teamId], references: [teams.id] }),
+  project: one(projects, { fields: [recurringIssues.projectId], references: [projects.id] }),
+  milestone: one(projectMilestones, {
+    fields: [recurringIssues.milestoneId],
+    references: [projectMilestones.id],
+  }),
+  labels: many(recurringIssueLabels),
+}));
+
+export const recurringIssueLabelsRelations = relations(recurringIssueLabels, ({ one }) => ({
+  recurringIssue: one(recurringIssues, {
+    fields: [recurringIssueLabels.recurringIssueId],
+    references: [recurringIssues.id],
+  }),
+  label: one(labels, { fields: [recurringIssueLabels.labelId], references: [labels.id] }),
 }));
 
 export const commentsRelations = relations(comments, ({ one }) => ({

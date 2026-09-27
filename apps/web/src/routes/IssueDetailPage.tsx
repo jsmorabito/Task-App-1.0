@@ -195,7 +195,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               <TimeInput
                 value={issue.dueTime ?? ''}
                 onChange={(dueTime) => patch({ dueTime: dueTime || null })}
-                className="w-28 shrink-0"
+                className="shrink-0"
               />
             )}
           </div>

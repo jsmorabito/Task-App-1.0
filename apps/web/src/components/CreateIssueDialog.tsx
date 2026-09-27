@@ -299,7 +299,7 @@ export function CreateIssueDialog({
                   className="min-w-0 flex-1"
                 />
                 {dueDate && (
-                  <TimeInput value={dueTime} onChange={setDueTime} className="w-28 shrink-0" />
+                  <TimeInput value={dueTime} onChange={setDueTime} className="shrink-0" />
                 )}
                 <Button
                   type="button"

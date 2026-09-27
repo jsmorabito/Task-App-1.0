@@ -27,6 +27,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     shortcuts: [
       { label: 'Open the command palette', keys: [[MOD, 'K']] },
       { label: 'Create an issue', keys: [['C']] },
+      { label: 'Toggle the sidebar', keys: [[MOD, '\\']] },
       { label: 'Show keyboard shortcuts', keys: [['?']] },
     ],
   },

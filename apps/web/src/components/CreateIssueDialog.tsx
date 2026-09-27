@@ -297,13 +297,25 @@ export function CreateIssueDialog({
                   className="min-w-0 flex-1"
                 />
                 {dueDate && (
-                  <Input
-                    type="time"
-                    value={dueTime}
-                    onChange={(e) => setDueTime(e.target.value)}
-                    className="w-28 shrink-0"
-                    aria-label="Due time"
-                  />
+                  <div className="relative w-28 shrink-0">
+                    <Input
+                      type="time"
+                      value={dueTime}
+                      onChange={(e) => setDueTime(e.target.value)}
+                      className={dueTime ? 'pr-6' : undefined}
+                      aria-label="Due time"
+                    />
+                    {dueTime && (
+                      <button
+                        type="button"
+                        aria-label="Clear due time"
+                        onClick={() => setDueTime('')}
+                        className="absolute inset-y-0 right-1 flex items-center text-muted-foreground"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
                 )}
                 <Button
                   type="button"

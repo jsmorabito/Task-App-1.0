@@ -122,7 +122,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             e.target.value !== (issue.description ?? '') &&
             patch({ description: e.target.value || null })
           }
-          placeholder="Add a description (Markdown)…"
+          placeholder="Add a description…"
           rows={10}
           className="mt-3 rounded-md text-sm leading-relaxed focus:bg-panel"
         />

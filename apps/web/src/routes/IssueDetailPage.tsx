@@ -18,6 +18,7 @@ import {
   ProjectPicker,
   StatusPicker,
 } from '../components/IssuePickers';
+import { TimeInput } from '../components/TimeInput';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
@@ -191,26 +192,11 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               className="min-w-0 flex-1"
             />
             {issue.dueDate && (
-              <div className="relative w-28 shrink-0">
-                <Input
-                  type="time"
-                  autoComplete="off"
-                  value={issue.dueTime ?? ''}
-                  onChange={(e) => patch({ dueTime: e.target.value || null })}
-                  className={issue.dueTime ? 'pr-6' : undefined}
-                  aria-label="Due time"
-                />
-                {issue.dueTime && (
-                  <button
-                    type="button"
-                    aria-label="Clear due time"
-                    onClick={() => patch({ dueTime: null })}
-                    className="absolute inset-y-0 right-1 flex items-center text-muted-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </div>
+              <TimeInput
+                value={issue.dueTime ?? ''}
+                onChange={(dueTime) => patch({ dueTime: dueTime || null })}
+                className="w-28 shrink-0"
+              />
             )}
           </div>
         </Field>

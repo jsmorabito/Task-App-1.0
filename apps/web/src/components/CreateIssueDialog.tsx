@@ -13,6 +13,7 @@ import { InlineInput, InlineTextarea } from './InlineField';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
+import { TimeInput } from './TimeInput';
 
 const UNIT_OPTIONS: PickerOption<RecurrenceUnit>[] = RECURRENCE_UNITS.map((u) => ({
   value: u.value,
@@ -298,26 +299,7 @@ export function CreateIssueDialog({
                   className="min-w-0 flex-1"
                 />
                 {dueDate && (
-                  <div className="relative w-28 shrink-0">
-                    <Input
-                      type="time"
-                      autoComplete="off"
-                      value={dueTime}
-                      onChange={(e) => setDueTime(e.target.value)}
-                      className={dueTime ? 'pr-6' : undefined}
-                      aria-label="Due time"
-                    />
-                    {dueTime && (
-                      <button
-                        type="button"
-                        aria-label="Clear due time"
-                        onClick={() => setDueTime('')}
-                        className="absolute inset-y-0 right-1 flex items-center text-muted-foreground"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  <TimeInput value={dueTime} onChange={setDueTime} className="w-28 shrink-0" />
                 )}
                 <Button
                   type="button"

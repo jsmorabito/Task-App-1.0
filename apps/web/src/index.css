@@ -34,6 +34,10 @@
   --border: #e6e8ec;
   --input: #dfe2e7;
   --ring: #5b63d3;
+  /* Derived from --primary, so this doesn't need repeating in the other theme blocks below — the
+     cascade re-resolves it per theme. Shared with the markdown editor's selection highlight
+     (lib/markdown/theme.ts) so the two never drift apart. */
+  --selection-bg: color-mix(in srgb, var(--primary) 35%, transparent);
   --radius: 0.4rem;
 
   --panel: #f7f8fa;
@@ -414,5 +418,5 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--primary) 35%, transparent);
+  background: var(--selection-bg);
 }

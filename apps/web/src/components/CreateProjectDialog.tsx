@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import type { ProjectStatus } from '../lib/meta';
+import { isSubmitChord } from '../lib/shortcuts';
 import { useTRPC } from '../lib/trpc';
-import { InlineInput, InlineTextarea } from './InlineField';
+import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { ProjectStatusPicker } from './IssuePickers';
 
 export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
@@ -49,7 +50,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
           onSubmit={submit}
           onKeyDown={(e) => {
             if (!e.currentTarget.contains(e.target as Node)) return;
-            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
+            if (isSubmitChord(e)) submit();
           }}
         >
           <InlineInput
@@ -59,10 +60,10 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
             placeholder="Project name"
             className="text-base"
           />
-          <InlineTextarea
+          <InlineMarkdownEditor
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Description (Markdown)"
+            onChange={setDescription}
+            placeholder="Description"
             rows={4}
             className="mt-2 resize-none text-sm"
           />

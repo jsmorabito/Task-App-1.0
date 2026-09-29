@@ -6,9 +6,10 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { RecurrenceUnit, StateType } from '../lib/meta';
 import { useVisualViewport } from '../lib/useViewport';
+import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { Chip, DateChip, TimeChip } from './Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
-import { InlineInput, InlineTextarea } from './InlineField';
+import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { Picker, PickerField, type PickerOption } from './Picker';
 
 type Field<T> = { value: T; onChange: (value: T) => void };
@@ -60,7 +61,7 @@ export function CreateIssueSheet({
   onClose: () => void;
 }) {
   const viewport = useVisualViewport();
-  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const descriptionRef = useRef<MarkdownEditorHandle>(null);
 
   const team = f.team.options.find((o) => o.value === f.team.value);
   const status = f.status.options.find((o) => o.value === f.status.value);
@@ -155,10 +156,10 @@ export function CreateIssueSheet({
                 }}
                 className="text-2xl font-semibold md:text-2xl"
               />
-              <InlineTextarea
+              <InlineMarkdownEditor
                 ref={descriptionRef}
                 value={f.description.value}
-                onChange={(e) => f.description.onChange(e.target.value)}
+                onChange={f.description.onChange}
                 placeholder="Description…"
                 // Fills the sheet, so a tap anywhere below the title lands in it.
                 className="mt-2 min-h-0 flex-1 resize-none text-base md:text-base"

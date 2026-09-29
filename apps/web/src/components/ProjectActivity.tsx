@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { MoreHorizontal, Trash2 } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -12,9 +12,10 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { dueState, formatMonthDay, toISODate } from '../lib/dates';
 import { healthMeta, type ProjectHealth } from '../lib/meta';
+import { isSubmitChord } from '../lib/shortcuts';
 import { useTRPC, type ProjectActivityEntry, type ProjectDetail } from '../lib/trpc';
 import { HealthIcon } from './Icons';
-import { InlineTextarea } from './InlineField';
+import { InlineMarkdownEditor } from './InlineField';
 import { ProjectHealthPicker } from './IssuePickers';
 import { Actor, When } from './IssueActivity';
 
@@ -76,7 +77,7 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
     else postUpdate.mutate({ projectId: project.id, health, body });
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    if (isSubmitChord(e)) {
       e.preventDefault();
       post();
     }
@@ -137,9 +138,9 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
         )}
       </div>
 
-      <InlineTextarea
+      <InlineMarkdownEditor
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={setBody}
         onKeyDown={onKeyDown}
         aria-label={mode === 'comment' ? 'Comment' : 'Project update'}
         placeholder={mode === 'comment' ? 'Leave a comment…' : 'Write a project update…'}

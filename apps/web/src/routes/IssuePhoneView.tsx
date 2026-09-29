@@ -22,11 +22,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Textarea } from '@/components/ui/textarea';
+import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { Chip, DateChip, TimeChip } from '../components/Chip';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
-import { InlineInput, InlineTextarea } from '../components/InlineField';
+import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import {
   MilestonePicker,
   PriorityPicker,
@@ -127,16 +127,15 @@ export function IssuePhoneView({
       </div>
 
       <div className="px-4">
-        <InlineTextarea
+        <InlineMarkdownEditor
           defaultValue={issue.description ?? ''}
-          onBlur={(e) =>
-            e.target.value !== (issue.description ?? '') &&
-            patch({ description: e.target.value || null })
+          onBlur={(value) =>
+            value !== (issue.description ?? '') && patch({ description: value || null })
           }
           placeholder="Add description…"
           rows={3}
           // Grows with its content, like a document, instead of scrolling inside the page.
-          style={{ fieldSizing: 'content' }}
+          autoGrow
           className="mt-4 resize-none text-base leading-relaxed md:text-base"
         />
 
@@ -326,13 +325,13 @@ function CommentComposer({
       )}
     >
       <Plus aria-hidden className="m-2.5 size-5 shrink-0 text-muted-foreground" />
-      <Textarea
+      <MarkdownEditor
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={setBody}
         placeholder="Comment"
         aria-label="Comment"
-        rows={1}
-        className="max-h-40 min-h-10 flex-1 resize-none border-none bg-transparent px-0 py-2 text-base shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
+        autoGrow
+        className="max-h-40 min-h-10 flex-1 overflow-y-auto border-none bg-transparent px-0 py-2 text-base shadow-none focus-within:ring-0 md:text-base dark:bg-transparent"
       />
       <Button
         type="submit"

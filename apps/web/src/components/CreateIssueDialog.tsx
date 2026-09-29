@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PRIORITIES, RECURRENCE_UNITS, type RecurrenceUnit } from '../lib/meta';
+import { isSubmitChord } from '../lib/shortcuts';
 import { useTRPC } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 import { CreateIssueSheet } from './CreateIssueSheet';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
-import { InlineInput, InlineTextarea } from './InlineField';
+import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
@@ -260,7 +261,7 @@ export function CreateIssueDialog({
             // The pickers' popovers are portaled out of the form in the DOM but not in React, so
             // their key presses bubble here; only submit for keys pressed inside the form itself.
             if (!e.currentTarget.contains(e.target as Node)) return;
-            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
+            if (isSubmitChord(e)) submit();
           }}
         >
           <InlineInput
@@ -270,10 +271,10 @@ export function CreateIssueDialog({
             placeholder="Issue title — or describe it loosely and click ✨"
             className="text-base"
           />
-          <InlineTextarea
+          <InlineMarkdownEditor
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Description (Markdown)"
+            onChange={setDescription}
+            placeholder="Description"
             rows={4}
             className="mt-2 resize-none text-sm"
           />

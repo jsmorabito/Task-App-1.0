@@ -6,11 +6,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Textarea } from '@/components/ui/textarea';
+import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import { IssueActivity } from '../components/IssueActivity';
-import { InlineInput, InlineTextarea } from '../components/InlineField';
+import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import { Loading } from '../components/Loading';
 import {
   MilestonePicker,
@@ -116,15 +116,14 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           className="text-xl font-semibold tracking-tight md:text-xl"
         />
 
-        <InlineTextarea
+        <InlineMarkdownEditor
           defaultValue={issue.description ?? ''}
-          onBlur={(e) =>
-            e.target.value !== (issue.description ?? '') &&
-            patch({ description: e.target.value || null })
+          onBlur={(value) =>
+            value !== (issue.description ?? '') && patch({ description: value || null })
           }
           placeholder="Add a description…"
           rows={10}
-          className="mt-3 rounded-md text-sm leading-relaxed focus:bg-panel"
+          className="mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel"
         />
 
         {issue.children.length > 0 && (
@@ -147,9 +146,9 @@ function IssueView({ issue }: { issue: IssueDetail }) {
         <div className="mt-6 border-t border-border pt-3">
           <h2 className="mb-3 text-xs font-medium text-muted-foreground">Activity</h2>
           <IssueActivity issue={issue} />
-          <Textarea
+          <MarkdownEditor
             value={comment}
-            onChange={(e) => setComment(e.target.value)}
+            onChange={setComment}
             placeholder="Leave a comment…"
             rows={3}
           />

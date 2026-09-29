@@ -1,5 +1,6 @@
 import { cn } from 'cn';
 import { Input } from '@/components/ui/input';
+import { MarkdownEditor, type MarkdownEditorProps } from '@/components/ui/markdown-editor';
 import { Textarea } from '@/components/ui/textarea';
 
 /**
@@ -31,6 +32,21 @@ export function InlineTextarea({
       // (`field-sizing-content` compiles after it regardless of class-string order); an inline
       // style always wins, so that's used instead.
       style={{ fieldSizing: 'fixed', ...style }}
+      {...props}
+    />
+  );
+}
+
+/**
+ * Same chrome-stripped treatment as `InlineTextarea`, over `MarkdownEditor` instead. Its focus
+ * ring is `focus-within` rather than `focus-visible` (the focusable node is a nested CodeMirror
+ * `contenteditable`, not the element the classes are on), so it needs its own cancellation on top
+ * of `inlineCls`'s `focus-visible:ring-0`.
+ */
+export function InlineMarkdownEditor({ className, ...props }: MarkdownEditorProps) {
+  return (
+    <MarkdownEditor
+      className={cn(inlineCls, 'focus-within:ring-0', 'resize-y', className)}
       {...props}
     />
   );

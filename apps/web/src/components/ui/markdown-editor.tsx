@@ -1,0 +1,175 @@
+import { Compartment, EditorState } from '@codemirror/state';
+import { EditorView, placeholder as placeholderExt } from '@codemirror/view';
+import { cn } from 'cn';
+import { useEffect, useImperativeHandle, useRef } from 'react';
+import { markdownExtensions } from '@/lib/markdown/extensions';
+
+export type MarkdownEditorHandle = { focus: () => void };
+
+export type MarkdownEditorProps = {
+  /** Uncontrolled: set once, on mount, like a `<textarea defaultValue>`. */
+  defaultValue?: string;
+  onBlur?: (value: string) => void;
+  /** Controlled: resynced into the document whenever it changes from outside. */
+  value?: string;
+  onChange?: (value: string) => void;
+  placeholder?: string;
+  /** Initial visible height, in line units (like `<textarea rows>`). */
+  rows?: number;
+  /** No height ceiling — grows with content instead of scrolling internally. */
+  autoGrow?: boolean;
+  disabled?: boolean;
+  className?: string;
+  /** Native event: there's no real `<textarea>` underneath to produce a synthetic one. */
+  onKeyDown?: (e: KeyboardEvent) => void;
+  'aria-label'?: string;
+  ref?: React.Ref<MarkdownEditorHandle>;
+};
+
+/**
+ * A live-formatting markdown text field backed by CodeMirror 6 (see `lib/markdown/`): the
+ * document is always the plain markdown string this returns via `value`/`onChange`/`onBlur` —
+ * only the display is decorated (hidden syntax, rendered lists/emphasis/checkboxes), never the
+ * stored text. Styled like `ui/textarea.tsx` by default; `InlineMarkdownEditor` in
+ * `InlineField.tsx` strips the chrome for the borderless "big field" look.
+ */
+function MarkdownEditor({
+  defaultValue,
+  onBlur,
+  value,
+  onChange,
+  placeholder,
+  rows,
+  autoGrow = false,
+  disabled,
+  className,
+  onKeyDown,
+  'aria-label': ariaLabel,
+  ref,
+}: MarkdownEditorProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const ariaLabelCompartment = useRef(new Compartment());
+  const placeholderCompartment = useRef(new Compartment());
+  const disabledCompartment = useRef(new Compartment());
+  const lastEmitted = useRef(value ?? defaultValue ?? '');
+  const onChangeRef = useRef(onChange);
+  const onBlurRef = useRef(onBlur);
+  onChangeRef.current = onChange;
+  onBlurRef.current = onBlur;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const state = EditorState.create({
+      doc: lastEmitted.current,
+      extensions: [
+        markdownExtensions(),
+        disabledCompartment.current.of(EditorView.editable.of(!disabled)),
+        ariaLabelCompartment.current.of(
+          EditorView.contentAttributes.of(ariaLabel ? { 'aria-label': ariaLabel } : {}),
+        ),
+        placeholderCompartment.current.of(placeholder ? placeholderExt(placeholder) : []),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) {
+            const text = u.state.doc.toString();
+            lastEmitted.current = text;
+            onChangeRef.current?.(text);
+          }
+        }),
+        EditorView.domEventHandlers({
+          blur: (_event, view) => onBlurRef.current?.(view.state.doc.toString()),
+        }),
+      ],
+    });
+    const view = new EditorView({ state, parent: host });
+    viewRef.current = view;
+    return () => {
+      // `blur` only fires if the view still has focus when it's removed, and CodeMirror's own
+      // listener for it is torn down by `destroy()` before that's guaranteed to happen (e.g. an
+      // SPA route change that unmounts this component without the user clicking away first) — so
+      // an uncontrolled field's `onBlur`-only save must also be flushed unconditionally here.
+      onBlurRef.current?.(view.state.doc.toString());
+      view.destroy();
+      viewRef.current = null;
+    };
+    // The view is created once from `defaultValue`/the initial `value` — later `defaultValue`
+    // changes are ignored (matches uncontrolled <textarea> semantics; every uncontrolled call
+    // site already remounts via `key` on identity change). Controlled `value` changes resync below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Controlled resync: only when `value` changes from something other than what this editor
+  // itself just emitted, so typing doesn't fight the cursor position on every keystroke.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || value === undefined || value === lastEmitted.current) return;
+    lastEmitted.current = value;
+    // No explicit `selection` would leave the cursor wherever CodeMirror's default mapping lands
+    // for a fully-replaced document (its start) — put it at the end of the new text instead, so
+    // e.g. "Fill with AI" replacing an empty description leaves the cursor ready to keep typing.
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+      selection: { anchor: value.length },
+    });
+  }, [value]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: disabledCompartment.current.reconfigure(EditorView.editable.of(!disabled)),
+    });
+  }, [disabled]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: ariaLabelCompartment.current.reconfigure(
+        EditorView.contentAttributes.of(ariaLabel ? { 'aria-label': ariaLabel } : {}),
+      ),
+    });
+  }, [ariaLabel]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: placeholderCompartment.current.reconfigure(
+        placeholder ? placeholderExt(placeholder) : [],
+      ),
+    });
+  }, [placeholder]);
+
+  // Registered on the wrapper (not via CodeMirror's own `domEventHandlers`) so it observes the
+  // native event bubbling up *after* CodeMirror's own keymap has run, exactly like a keydown
+  // handler on a real `<textarea>` bubbling to an ancestor would.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !onKeyDown) return;
+    const handler = (e: KeyboardEvent) => onKeyDown(e);
+    host.addEventListener('keydown', handler);
+    return () => host.removeEventListener('keydown', handler);
+  }, [onKeyDown]);
+
+  useImperativeHandle(ref, () => ({ focus: () => viewRef.current?.focus() }), []);
+
+  return (
+    <div
+      ref={hostRef}
+      data-slot="markdown-editor"
+      className={cn(
+        'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 md:text-sm',
+        disabled && 'cursor-not-allowed opacity-50',
+        className,
+      )}
+      style={{
+        height: !autoGrow && rows ? `calc(${rows} * 1.6em)` : undefined,
+        overflow: autoGrow ? undefined : 'auto',
+      }}
+    />
+  );
+}
+
+export { MarkdownEditor };

@@ -11,6 +11,16 @@ export function shortcutsSuspended(target: EventTarget | null): boolean {
   return document.querySelector('[role="dialog"][data-state="open"]') !== null;
 }
 
+/**
+ * The Cmd/Ctrl+Enter chord used to submit a form from inside a text field (`CreateIssueDialog`,
+ * `CreateProjectDialog`, `ProjectActivity`'s composer). Takes the key/modifier shape both React's
+ * synthetic `KeyboardEvent` and the native DOM one share, since some of those call sites get a
+ * native event (from `MarkdownEditor`'s `onKeyDown`) and some get React's.
+ */
+export function isSubmitChord(e: { key: string; metaKey: boolean; ctrlKey: boolean }): boolean {
+  return e.key === 'Enter' && (e.metaKey || e.ctrlKey);
+}
+
 /** One row of the shortcuts sheet: alternatives, each a chord (keys pressed together). */
 export type Shortcut = { label: string; keys: string[][] };
 

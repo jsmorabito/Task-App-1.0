@@ -199,7 +199,7 @@ export function Layout() {
   );
 
   return (
-    <div className="flex h-full md:gap-2 md:bg-panel md:p-2">
+    <div className="relative flex h-full md:gap-2 md:bg-panel md:p-2">
       {!collapsed && (
         // `relative isolate` holds the Humongous sky canvas behind the content.
         <aside
@@ -211,22 +211,24 @@ export function Layout() {
       )}
 
       {collapsed && (
-        // The hover strip left of the content; hovering it floats the sidebar over the content,
-        // like Linear's collapsed sidebar.
+        // `absolute` (not a flex item) so it takes no layout space — the content pane's left gap
+        // then matches the other three sides. Hovering it floats the sidebar over the content, like
+        // Linear's collapsed sidebar; the sidebar stays mounted as a child so leaving it for the
+        // strip (or vice versa) doesn't fire this element's onMouseLeave.
         <div
-          className="relative hidden shrink-0 md:block"
-          style={{ width: 16 }}
+          className="absolute inset-y-2 left-2 z-20 hidden md:block"
+          style={{ width: 20 }}
           onMouseEnter={() => setPeeking(true)}
           onMouseLeave={() => setPeeking(false)}
         >
-          {peeking && (
-            <aside
-              data-sidebar
-              className="absolute inset-y-0 left-0 isolate z-30 flex w-56 flex-col gap-3 overflow-hidden rounded-lg border border-border bg-panel p-2 shadow-xl"
-            >
-              {sidebarContent}
-            </aside>
-          )}
+          <aside
+            data-sidebar
+            className={`absolute inset-y-0 left-0 isolate z-30 flex w-56 flex-col gap-3 overflow-hidden rounded-lg border border-border bg-panel p-2 shadow-xl transition-[opacity,transform] duration-150 ease-out ${
+              peeking ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-1 opacity-0'
+            }`}
+          >
+            {sidebarContent}
+          </aside>
         </div>
       )}
 

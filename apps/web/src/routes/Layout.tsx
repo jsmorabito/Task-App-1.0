@@ -211,25 +211,39 @@ export function Layout() {
       )}
 
       {collapsed && (
-        // `absolute` (not a flex item) so it takes no layout space — the content pane's left gap
-        // then matches the other three sides. Hovering it floats the sidebar over the content, like
-        // Linear's collapsed sidebar; the sidebar stays mounted as a child so leaving it for the
-        // strip (or vice versa) doesn't fire this element's onMouseLeave.
-        <div
-          className="absolute inset-y-2 left-2 z-20 hidden md:block"
-          style={{ width: 20 }}
-          onMouseEnter={() => setPeeking(true)}
-          onMouseLeave={() => setPeeking(false)}
-        >
-          <aside
-            data-sidebar
-            className={`absolute inset-y-0 left-0 isolate z-30 flex w-56 flex-col gap-3 overflow-hidden rounded-lg border border-border bg-panel p-2 shadow-xl transition-[opacity,transform] duration-150 ease-out ${
-              peeking ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-1 opacity-0'
+        <>
+          {/* A dimming layer behind the floating sidebar; `pointer-events-none` so it never
+              interferes with hovering/clicking the content underneath. */}
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-300 ease-out md:block ${
+              peeking ? 'opacity-100' : 'opacity-0'
             }`}
+          />
+          {/* `absolute` (not a flex item) so it takes no layout space — the content pane's left gap
+              then matches the other three sides. Sized to just the empty gap itself, so the sidebar
+              only opens once the pointer actually reaches it, not from inside the content. Hovering
+              it floats the sidebar over the content, like Linear's collapsed sidebar; the sidebar
+              stays mounted as a child so leaving it for the strip (or vice versa) doesn't fire this
+              element's onMouseLeave. */}
+          <div
+            className="absolute inset-y-2 left-0 z-20 hidden md:block"
+            style={{ width: 8 }}
+            onMouseEnter={() => setPeeking(true)}
+            onMouseLeave={() => setPeeking(false)}
           >
-            {sidebarContent}
-          </aside>
-        </div>
+            <aside
+              data-sidebar
+              className={`absolute inset-y-0 left-2 isolate z-30 flex w-56 flex-col gap-3 overflow-hidden rounded-lg border border-border bg-panel p-2 shadow-xl transition-[opacity,transform] duration-300 ease-out ${
+                peeking
+                  ? 'translate-x-0 opacity-100'
+                  : 'pointer-events-none -translate-x-1 opacity-0'
+              }`}
+            >
+              {sidebarContent}
+            </aside>
+          </div>
+        </>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col md:overflow-hidden md:rounded-lg md:border md:border-border md:bg-background">

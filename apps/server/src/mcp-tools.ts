@@ -2,6 +2,7 @@
 // (routes/mcp.ts, when the app is hosted). Same tools either way.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { db } from './db';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
 import {
   createMilestone,
@@ -31,7 +32,7 @@ import {
   updateMilestoneInput,
   updateProjectInput,
 } from './services/schemas';
-import { listTeams } from './services/teams';
+import { listTeams, resolveTeam, updateTeam } from './services/teams';
 
 const json = (data: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
@@ -55,15 +56,40 @@ export function createMcpServer() {
 
   server.registerTool(
     'list_teams',
-    { description: 'List teams and their keys (the prefix of issue identifiers, e.g. TSK).' },
+    {
+      description:
+        'List teams and their keys (the prefix of issue identifiers, e.g. TSK), in hierarchy order. A sub-team has a `parentId`; `depth` is 0 for a top-level team.',
+    },
     async () => json(await listTeams()),
+  );
+
+  server.registerTool(
+    'set_team_parent',
+    {
+      description:
+        "Nest a team under another as its sub-team, or un-nest it (parent null). Its own sub-teams move with it. At most 5 levels deep. Labels its issues used from former ancestors become the team's own copies.",
+      inputSchema: {
+        teamKey: z.string().trim().min(1).describe('The team to move, e.g. WEB'),
+        parentKey: z
+          .string()
+          .trim()
+          .min(1)
+          .nullable()
+          .describe('The new parent team key, or null for top level'),
+      },
+    },
+    async ({ teamKey, parentKey }) => {
+      const team = await resolveTeam(db, { teamKey });
+      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
+      return json(await updateTeam({ id: team.id, parentId: parent?.id ?? null }));
+    },
   );
 
   server.registerTool(
     'list_issues',
     {
       description:
-        'List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text.',
+        "List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text. A team filter includes its sub-teams' issues unless includeSubTeams is false.",
       inputSchema: listIssuesInput.shape,
     },
     async (args) => json((await listIssues(args)).map(summarize)),

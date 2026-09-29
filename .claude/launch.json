@@ -12,6 +12,36 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@task-app/web", "dev"],
       "port": 3100
+    },
+    {
+      "name": "api-scratch",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DATABASE_URL=postgres://postgres:postgres@localhost:5434/taskapp_test",
+        "PORT=4200",
+        "WEB_ORIGIN=http://localhost:3200",
+        "pnpm",
+        "--filter",
+        "@task-app/server",
+        "dev"
+      ],
+      "port": 4200
+    },
+    {
+      "name": "web-scratch",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "API_URL=http://localhost:4200",
+        "pnpm",
+        "--filter",
+        "@task-app/web",
+        "exec",
+        "vite",
+        "--port",
+        "3200",
+        "--strictPort"
+      ],
+      "port": 3200
     }
   ]
 }

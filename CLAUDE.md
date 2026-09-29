@@ -381,6 +381,15 @@ Behavior spec: the OpenSpec capability `project-activity`.
 edited. `createTeam()` rejects a key already in use with a `BadRequestError`, not a unique-violation 500. On phones
 the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
 
+**Sub-teams** (`teams.parentId`, Linear's): at most 5 levels, no cycles — checked by the pure `services/team-tree.ts`
+(mirrored client-side in `lib/teamTree.ts` so the parent picker only offers legal moves) under an advisory lock.
+`listTeams()` returns tree order with `depth`; indent with `TeamIndent` in rows, or `PickerOption.indent` in pickers
+(it indents only the list row, not the trigger). A team filter on `listIssues` includes the whole subtree
+(`includeSubTeams: false` to opt out). Labels resolve through `services/labels.ts` (`labelIdsFor`: nearest of
+team → ancestors, else a new label of the team) — don't insert labels directly. Moving a team calls
+`detachInheritedLabels`, which gives the subtree its own copies of labels borrowed from ex-ancestors. Statuses,
+cycles and estimates are _not_ inherited (every team has its own). Behavior spec: the OpenSpec capability `sub-teams`.
+
 Team icons: `teams.icon` stores a lucide name (`flask-conical`); null = the key's first letter on a tile. Any lucide
 icon can be picked. `TEAM_ICONS` (`components/TeamIcon.tsx`) is a bundled set of ~75 suggestions shown first; the full
 set (~1,850, 150 KB gzipped) is `lib/lucideIcons.ts`, only ever imported dynamically so it is its own chunk, fetched when

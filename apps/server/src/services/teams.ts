@@ -1,6 +1,8 @@
-import { and, asc, eq, ilike } from 'drizzle-orm';
+import { and, asc, eq, ilike, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError } from './errors';
+import { detachInheritedLabels } from './labels';
+import { nestingError, subtreeIds, treeOrder } from './team-tree';
 
 const { teams, workflowStates } = schema;
 
@@ -19,7 +21,22 @@ function normalizeIcon(icon: string | null | undefined) {
   return icon;
 }
 
-export async function createTeam(input: { key: string; name: string; icon?: string | null }) {
+/** Serializes hierarchy changes, so two concurrent moves can't together form a cycle. */
+const lockHierarchy = (tx: Executor) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext('team-hierarchy'))`);
+
+async function checkNesting(ex: Executor, id: string | undefined, parentId: string) {
+  const all = await ex.select({ id: teams.id, parentId: teams.parentId }).from(teams);
+  const error = nestingError(all, id, parentId);
+  if (error) throw new BadRequestError(error);
+}
+
+export async function createTeam(input: {
+  key: string;
+  name: string;
+  icon?: string | null;
+  parentId?: string | null;
+}) {
   const key = input.key.trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9]{0,4}$/.test(key)) {
     throw new BadRequestError('Team key must be 1-5 letters/digits and start with a letter');
@@ -30,7 +47,12 @@ export async function createTeam(input: { key: string; name: string; icon?: stri
   return db.transaction(async (tx) => {
     const [taken] = await tx.select({ id: teams.id }).from(teams).where(eq(teams.key, key));
     if (taken) throw new BadRequestError(`Team key "${key}" is already in use`);
-    const [team] = await tx.insert(teams).values({ key, name, icon }).returning();
+    const parentId = input.parentId ?? null;
+    if (parentId) {
+      await lockHierarchy(tx);
+      await checkNesting(tx, undefined, parentId);
+    }
+    const [team] = await tx.insert(teams).values({ key, name, icon, parentId }).returning();
     await tx
       .insert(workflowStates)
       .values(DEFAULT_STATES.map((s, position) => ({ ...s, position, teamId: team!.id })));
@@ -38,17 +60,48 @@ export async function createTeam(input: { key: string; name: string; icon?: stri
   });
 }
 
-export async function updateTeam(input: { id: string; icon?: string | null }) {
+/**
+ * `parentId` nests the team under another (Linear's "Team hierarchy"); null un-nests it. Its own
+ * sub-teams move with it. Labels its issues borrowed from teams that are no longer its ancestors
+ * become its own copies (`detachInheritedLabels`).
+ */
+export async function updateTeam(input: {
+  id: string;
+  icon?: string | null;
+  parentId?: string | null;
+}) {
   const patch: Partial<typeof teams.$inferInsert> = {};
   if (input.icon !== undefined) patch.icon = normalizeIcon(input.icon);
+  if (input.parentId !== undefined) patch.parentId = input.parentId;
   if (Object.keys(patch).length === 0) throw new BadRequestError('Nothing to update');
-  const [team] = await db.update(teams).set(patch).where(eq(teams.id, input.id)).returning();
-  if (!team) throw new BadRequestError('Unknown team');
-  return team;
+  return db.transaction(async (tx) => {
+    if (input.parentId !== undefined) await lockHierarchy(tx);
+    const [current] = await tx.select().from(teams).where(eq(teams.id, input.id));
+    if (!current) throw new BadRequestError('Unknown team');
+    if (input.parentId) await checkNesting(tx, input.id, input.parentId);
+    const [team] = await tx.update(teams).set(patch).where(eq(teams.id, input.id)).returning();
+    if (input.parentId !== undefined && input.parentId !== current.parentId) {
+      const all = await tx.select({ id: teams.id, parentId: teams.parentId }).from(teams);
+      await detachInheritedLabels(tx, subtreeIds(all, input.id));
+    }
+    return team!;
+  });
 }
 
-export function listTeams() {
-  return db.select().from(teams).orderBy(asc(teams.createdAt));
+/** Every team in hierarchy order — each followed by its sub-teams — with `depth` (0 = top level). */
+export async function listTeams() {
+  return treeOrder(await db.select().from(teams).orderBy(asc(teams.createdAt)));
+}
+
+/** Ids of the team `ref` names and all its sub-teams (a parent team's views include them). */
+export async function teamSubtreeIds(ex: Executor, ref: { teamId?: string; teamKey?: string }) {
+  const all = await ex
+    .select({ id: teams.id, key: teams.key, parentId: teams.parentId })
+    .from(teams);
+  const root = ref.teamId
+    ? all.find((t) => t.id === ref.teamId)
+    : all.find((t) => t.key === ref.teamKey?.toUpperCase());
+  return root ? subtreeIds(all, root.id) : [];
 }
 
 /** First-run: a fresh database gets one team so the app is usable immediately. */

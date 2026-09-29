@@ -67,6 +67,8 @@ export type PlaceIssuesInput = z.infer<typeof placeIssuesInput>;
 export const listIssuesInput = z.object({
   teamId: z.uuid().optional(),
   teamKey: z.string().optional(),
+  // With a team: also its sub-teams' issues, at any depth (default true, as in Linear).
+  includeSubTeams: z.boolean().optional(),
   // State name, case-insensitive.
   status: z.string().optional(),
   stateType: z.enum(['backlog', 'unstarted', 'started', 'completed', 'canceled']).optional(),

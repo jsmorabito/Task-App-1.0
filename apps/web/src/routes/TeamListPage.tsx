@@ -6,14 +6,16 @@ import { Button } from '@/components/ui/button';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { Loading } from '../components/Loading';
 import { RoundButton } from '../components/PhoneHeader';
-import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
+import { ParentTeamButton } from '../components/ParentTeamPicker';
+import { TeamIcon, TeamIconPicker, TeamIndent } from '../components/TeamIcon';
 import { useTRPC, type RouterOutputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 
 type Team = RouterOutputs['team']['list'][number];
 
 /**
- * `/teams`: every team, each opening its issue list (a click on its icon changes the icon), and
+ * `/teams`: every team in hierarchy order (sub-teams indented under their parent), each opening its
+ * issue list (a click on its icon changes the icon, the tree button nests or un-nests it), and
  * where new teams are created. On phones it follows Linear's iOS Teams screen: a big title with a
  * round compose button, and tall rows.
  */
@@ -30,6 +32,14 @@ export function TeamListPage() {
   );
   // The row's icon is a button that changes it; the rest of the row opens the team. A button
   // can't nest inside a link, so the row is a div with the two side by side (like issue rows).
+  const parentButton = (team: Team, className?: string) => (
+    <ParentTeamButton
+      team={team}
+      teams={teams ?? []}
+      onChange={(parentId) => update.mutate({ id: team.id, parentId })}
+      className={className}
+    />
+  );
   const iconButton = (team: Team, size: 'sm' | 'lg') => (
     <TeamIconPicker value={team.icon} onChange={(icon) => update.mutate({ id: team.id, icon })}>
       <Button
@@ -55,7 +65,7 @@ export function TeamListPage() {
       {isPending && <Loading />}
       {update.error && (
         <p className="p-4 text-sm text-destructive">
-          Couldn't change the icon: {update.error.message}
+          Couldn't change the team: {update.error.message}
         </p>
       )}
     </>
@@ -75,6 +85,7 @@ export function TeamListPage() {
         <nav className="flex flex-col px-2 pt-2">
           {teams?.map((team) => (
             <div key={team.id} className="flex h-14 items-center gap-1 rounded-xl">
+              <TeamIndent depth={team.depth} step={20} />
               {iconButton(team, 'lg')}
               <Link
                 to={`/team/${team.key}`}
@@ -83,6 +94,7 @@ export function TeamListPage() {
                 <span className="min-w-0 flex-1 truncate">{team.name}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
+              {parentButton(team, 'size-11 rounded-xl text-muted-foreground')}
             </div>
           ))}
         </nav>
@@ -103,16 +115,18 @@ export function TeamListPage() {
       {teams?.map((team) => (
         <div
           key={team.id}
-          className="flex h-9 items-center gap-1 border-b border-border/60 pl-2.5 hover:bg-accent"
+          className="flex h-9 items-center gap-1 border-b border-border/60 pr-2 pl-2.5 hover:bg-accent"
         >
+          <TeamIndent depth={team.depth} step={20} />
           {iconButton(team, 'sm')}
           <Link
             to={`/team/${team.key}`}
-            className="flex h-full min-w-0 flex-1 items-center gap-3 pr-4 pl-1"
+            className="flex h-full min-w-0 flex-1 items-center gap-3 pr-2 pl-1"
           >
             <span className="min-w-0 flex-1 truncate">{team.name}</span>
             <span className="shrink-0 font-mono text-xs text-muted-foreground">{team.key}</span>
           </Link>
+          {parentButton(team)}
         </div>
       ))}
       {dialog}

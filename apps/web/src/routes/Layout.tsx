@@ -24,7 +24,7 @@ import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
-import { TeamIcon } from '../components/TeamIcon';
+import { TeamIcon, TeamIndent } from '../components/TeamIcon';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useTRPC } from '../lib/trpc';
@@ -178,6 +178,7 @@ export function Layout() {
           {teams?.map((team) => (
             <NavLink key={team.id} to={`/team/${team.key}`} className={navCls}>
               <span className="flex min-w-0 items-center gap-2">
+                <TeamIndent depth={team.depth} />
                 <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
                 <span className="truncate">{team.name}</span>
               </span>

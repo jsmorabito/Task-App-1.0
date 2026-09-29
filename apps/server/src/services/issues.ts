@@ -5,6 +5,7 @@ import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, recordCreated, snapshotIssue } from './history';
+import { labelIdsFor } from './labels';
 import {
   createIssueInput,
   type CreateIssueInput,
@@ -12,7 +13,7 @@ import {
   type PlaceIssuesInput,
   type UpdateIssueInput,
 } from './schemas';
-import { resolveState, resolveTeam } from './teams';
+import { resolveState, resolveTeam, teamSubtreeIds } from './teams';
 
 const {
   issues,
@@ -86,14 +87,13 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export async function listIssues(filter: ListIssuesInput = {}) {
   const conditions: (SQL | undefined)[] = [];
-  if (filter.teamId) conditions.push(eq(issues.teamId, filter.teamId));
-  if (filter.teamKey) {
-    conditions.push(
-      inArray(
-        issues.teamId,
-        db.select({ id: teams.id }).from(teams).where(eq(teams.key, filter.teamKey.toUpperCase())),
-      ),
-    );
+  if (filter.teamId || filter.teamKey) {
+    // Like Linear, a parent team's view includes its sub-teams' issues unless asked not to.
+    const teamIds =
+      filter.includeSubTeams === false
+        ? (await teamSubtreeIds(db, filter)).slice(0, 1)
+        : await teamSubtreeIds(db, filter);
+    conditions.push(teamIds.length ? inArray(issues.teamId, teamIds) : sql`false`);
   }
   if (filter.status) {
     conditions.push(
@@ -179,18 +179,9 @@ export async function projectForMilestone(
 }
 
 async function setIssueLabels(ex: Executor, issueId: string, teamId: string, names: string[]) {
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
   await ex.delete(issueLabels).where(eq(issueLabels.issueId, issueId));
-  if (!unique.length) return;
-  await ex
-    .insert(labels)
-    .values(unique.map((name) => ({ teamId, name })))
-    .onConflictDoNothing();
-  const rows = await ex
-    .select({ id: labels.id })
-    .from(labels)
-    .where(and(eq(labels.teamId, teamId), inArray(labels.name, unique)));
-  await ex.insert(issueLabels).values(rows.map((r) => ({ issueId, labelId: r.id })));
+  const ids = await labelIdsFor(ex, teamId, names);
+  if (ids.length) await ex.insert(issueLabels).values(ids.map((labelId) => ({ issueId, labelId })));
 }
 
 /** Exported so `services/recurring-issues.ts` can spawn an issue in its own transaction, atomically

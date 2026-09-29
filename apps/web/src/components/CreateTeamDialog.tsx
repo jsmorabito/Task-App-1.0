@@ -1,10 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useTRPC } from '../lib/trpc';
+import { ParentTeamField } from './ParentTeamPicker';
 import { TeamIcon, TeamIconPicker } from './TeamIcon';
 
 /**
@@ -18,8 +19,17 @@ export function suggestTeamKey(name: string) {
   return raw.replace(/^[0-9]+/, '').slice(0, 5);
 }
 
-export function CreateTeamDialog({ onClose }: { onClose: () => void }) {
+export function CreateTeamDialog({
+  onClose,
+  defaultParentId,
+}: {
+  onClose: () => void;
+  /** Open it as "New sub-team" of this team. */
+  defaultParentId?: string;
+}) {
   const trpc = useTRPC();
+  const { data: teams } = useQuery(trpc.team.list.queryOptions());
+  const [parentId, setParentId] = useState(defaultParentId ?? '');
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -43,7 +53,7 @@ export function CreateTeamDialog({ onClose }: { onClose: () => void }) {
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (!valid || create.isPending) return;
-    create.mutate({ name, key, icon });
+    create.mutate({ name, key, icon, parentId: parentId || null });
   };
 
   return (
@@ -103,6 +113,15 @@ export function CreateTeamDialog({ onClose }: { onClose: () => void }) {
               Used in issue IDs{key ? `, like ${key}-1` : ''}. 1-5 letters or digits.
             </span>
           </label>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Parent team</span>
+            <ParentTeamField teams={teams ?? []} value={parentId} onChange={setParentId} />
+            <span className="text-xs text-muted-foreground">
+              Optional. A parent team's views include its sub-teams' issues, and sub-teams can use
+              its labels.
+            </span>
+          </div>
 
           {create.error && <p className="text-sm text-destructive">{create.error.message}</p>}
 

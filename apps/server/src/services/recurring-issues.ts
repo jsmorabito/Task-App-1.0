@@ -3,6 +3,7 @@ import { db, schema, type Executor } from '../db';
 import { addDays, addMonths, addWeeks, addYears, todayISO } from '../lib/dates';
 import { NotFoundError } from './errors';
 import { createIssueTx, projectForMilestone } from './issues';
+import { labelIdsFor } from './labels';
 import {
   createIssueInput,
   type CreateRecurringIssueInput,
@@ -32,22 +33,15 @@ async function setRecurringIssueLabels(
   teamId: string,
   names: string[],
 ) {
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
   await ex
     .delete(recurringIssueLabels)
     .where(eq(recurringIssueLabels.recurringIssueId, recurringIssueId));
-  if (!unique.length) return;
-  await ex
-    .insert(labels)
-    .values(unique.map((name) => ({ teamId, name })))
-    .onConflictDoNothing();
-  const rows = await ex
-    .select({ id: labels.id })
-    .from(labels)
-    .where(and(eq(labels.teamId, teamId), inArray(labels.name, unique)));
-  await ex
-    .insert(recurringIssueLabels)
-    .values(rows.map((r) => ({ recurringIssueId, labelId: r.id })));
+  const ids = await labelIdsFor(ex, teamId, names);
+  if (ids.length) {
+    await ex
+      .insert(recurringIssueLabels)
+      .values(ids.map((labelId) => ({ recurringIssueId, labelId })));
+  }
 }
 
 async function getRecurringIssue(id: string) {
@@ -134,7 +128,9 @@ export async function updateRecurringIssue(id: string, patch: UpdateRecurringIss
   // Resuming a template that's now due today shouldn't wait for the next timer tick either. Same
   // awaited, error-swallowing best-effort as createRecurringIssue.
   if (patch.active) {
-    await runDueRecurringIssues().catch((err) => console.error('runDueRecurringIssues failed', err));
+    await runDueRecurringIssues().catch((err) =>
+      console.error('runDueRecurringIssues failed', err),
+    );
   }
   return getRecurringIssue(id);
 }

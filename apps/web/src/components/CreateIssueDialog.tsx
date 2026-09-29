@@ -64,7 +64,8 @@ export function CreateIssueDialog({
     trpc.milestone.list.queryOptions({ projectId }, { enabled: !!projectId }),
   );
 
-  // No explicit choice means the server's default: the first team.
+  // No explicit choice shows the first team in the list, and that is the team sent: `team.list` is
+  // in hierarchy order, so it isn't necessarily the server's default (the oldest team).
   const team = teams?.find((t) => t.key === teamKey) ?? teams?.[0];
   // Only the phone sheet has a status chip.
   const { data: states } = useQuery(
@@ -133,7 +134,7 @@ export function CreateIssueDialog({
     if (recurring) {
       if (createRecurring.isPending) return;
       createRecurring.mutate({
-        teamKey: teamKey || undefined,
+        teamKey: team?.key ?? (teamKey || undefined),
         title,
         description: description || undefined,
         priority,
@@ -148,7 +149,7 @@ export function CreateIssueDialog({
     }
     if (create.isPending) return;
     create.mutate({
-      teamKey: teamKey || undefined,
+      teamKey: team?.key ?? (teamKey || undefined),
       stateId: stateId || undefined,
       title,
       description: description || undefined,
@@ -181,6 +182,7 @@ export function CreateIssueDialog({
     value: t.key,
     label: t.name,
     keywords: [t.key],
+    indent: t.depth,
     icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
   }));
   const changeProject = (id: string) => {

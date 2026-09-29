@@ -239,6 +239,12 @@ export function useTeamIcon(name: string | null | undefined) {
   return teamIconFor(name, all);
 }
 
+/** Indents a sub-team's row by its depth in the hierarchy (0 = top level renders nothing). */
+export function TeamIndent({ depth, step = 12 }: { depth: number; step?: number }) {
+  if (!depth) return null;
+  return <span aria-hidden className="shrink-0" style={{ width: depth * step }} />;
+}
+
 /**
  * A team's icon: its lucide icon, or (none chosen) its key's first letter on a quiet tile. Size it
  * with a `size-*` class; the letter scales with a `text-*` class.

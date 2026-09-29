@@ -46,6 +46,10 @@ export const teams = pgTable('teams', {
   name: text('name').notNull(),
   // A lucide icon name ("rocket"); null = the key's first letter on a tile.
   icon: text('icon'),
+  // Linear's sub-teams: a team nested under another (at most 5 levels, no cycles — enforced in
+  // services/teams.ts). A parent's views include its sub-teams' issues, and a sub-team's issues can
+  // use its ancestors' labels.
+  parentId: uuid('parent_id').references((): AnyPgColumn => teams.id, { onDelete: 'set null' }),
   // Incremented inside the create-issue transaction to hand out issue numbers.
   issueCounter: integer('issue_counter').notNull().default(0),
   createdAt: createdAt(),

@@ -23,6 +23,8 @@ export type PickerOption<V extends string | number> = {
   icon?: ReactNode;
   /** Extra words the search matches besides the label. */
   keywords?: string[];
+  /** Nesting level, for a tree like the team hierarchy: indents the option's row (not the trigger). */
+  indent?: number;
 };
 
 // cmdk's default filter is fuzzy ("sett" matches half the list); these lists are short, so match
@@ -111,6 +113,7 @@ export function Picker<V extends string | number>({
                   value={`option:${option.value}`}
                   keywords={[option.label, ...(option.keywords ?? [])]}
                   data-checked={option.value === value}
+                  style={option.indent ? { paddingLeft: 8 + option.indent * 12 } : undefined}
                   onSelect={() => {
                     changeOpen(false);
                     if (option.value !== value) onChange(option.value);
@@ -302,6 +305,7 @@ function PickerModal<V extends string | number>({
               role="option"
               aria-selected={selected}
               onClick={() => onSelect(option.value)}
+              style={option.indent ? { paddingLeft: 12 + option.indent * 20 } : undefined}
               className="h-12 w-full justify-start gap-3 rounded-xl px-3 text-lg font-normal [&_svg:not([class*='size-'])]:size-5"
             >
               {option.icon}

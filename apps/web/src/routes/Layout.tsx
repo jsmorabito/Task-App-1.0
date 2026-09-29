@@ -81,9 +81,11 @@ export function Layout() {
     }, [setCollapsed]),
   );
 
-  const sidebarContent: ReactNode = (
+  // `skyActive` is false for the floating (collapsed) sidebar while it isn't being shown, so its
+  // canvas — a ResizeObserver plus a once-a-minute day/night redraw — doesn't run for nothing.
+  const renderSidebarContent = (skyActive: boolean): ReactNode => (
     <>
-      {pixel && <SidebarSky />}
+      {pixel && skyActive && <SidebarSky />}
       <div className="flex h-7 items-center justify-between px-2">
         <span className="flex items-center gap-2 font-semibold tracking-tight">
           <img src="/logo.svg" alt="" className="size-5 rounded-[5px]" />
@@ -206,41 +208,48 @@ export function Layout() {
           data-sidebar
           className="relative isolate hidden w-56 shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
         >
-          {sidebarContent}
+          {renderSidebarContent(true)}
         </aside>
       )}
 
       {collapsed && (
         <>
-          {/* A dimming layer behind the floating sidebar; `pointer-events-none` so it never
-              interferes with hovering/clicking the content underneath. */}
+          {/* A dimming layer behind the floating sidebar. Clickable (like a dialog backdrop) so a
+              tap dismisses it on touch, where there's no "move the mouse away" equivalent. */}
           <div
             aria-hidden
-            className={`pointer-events-none absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-300 ease-out md:block ${
-              peeking ? 'opacity-100' : 'opacity-0'
+            onClick={() => setPeeking(false)}
+            className={`absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-300 ease-out md:block ${
+              peeking ? 'opacity-100' : 'pointer-events-none opacity-0'
             }`}
           />
           {/* `absolute` (not a flex item) so it takes no layout space — the content pane's left gap
               then matches the other three sides. Sized to just the empty gap itself, so the sidebar
               only opens once the pointer actually reaches it, not from inside the content. Hovering
-              it floats the sidebar over the content, like Linear's collapsed sidebar; the sidebar
-              stays mounted as a child so leaving it for the strip (or vice versa) doesn't fire this
-              element's onMouseLeave. */}
+              it floats the sidebar over the content, like Linear's collapsed sidebar; `onClick` is
+              the touch/no-hover equivalent. The sidebar stays mounted as a child so leaving it for
+              the strip (or vice versa) doesn't fire this element's onMouseLeave. */}
           <div
             className="absolute inset-y-2 left-0 z-20 hidden md:block"
             style={{ width: 8 }}
             onMouseEnter={() => setPeeking(true)}
             onMouseLeave={() => setPeeking(false)}
+            // Ignore clicks bubbled up from inside the (once peeking) aside — e.g. its own pin
+            // button, which already sets peeking itself — and only react to the empty strip itself.
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPeeking(true);
+            }}
           >
+            {/* `inert` while not peeking so its links aren't keyboard-focusable/clickable while
+                invisible — opacity/pointer-events alone don't remove an element from tab order. */}
             <aside
               data-sidebar
+              inert={!peeking}
               className={`absolute inset-y-0 left-2 isolate z-30 flex w-56 flex-col gap-3 overflow-hidden rounded-lg border border-border bg-panel p-2 shadow-xl transition-[opacity,transform] duration-300 ease-out ${
-                peeking
-                  ? 'translate-x-0 opacity-100'
-                  : 'pointer-events-none -translate-x-1 opacity-0'
+                peeking ? 'translate-x-0 opacity-100' : '-translate-x-1 opacity-0'
               }`}
             >
-              {sidebarContent}
+              {renderSidebarContent(peeking)}
             </aside>
           </div>
         </>

@@ -204,7 +204,7 @@ export function Layout() {
         // `relative isolate` holds the Humongous sky canvas behind the content.
         <aside
           data-sidebar
-          className="relative isolate hidden w-56 shrink-0 flex-col gap-3 overflow-hidden border-r border-border bg-panel p-2 md:flex md:rounded-lg md:border"
+          className="relative isolate hidden w-56 shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
         >
           {sidebarContent}
         </aside>

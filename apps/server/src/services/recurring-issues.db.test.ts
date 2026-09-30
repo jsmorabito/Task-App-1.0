@@ -28,7 +28,7 @@ test(
     process.env.DATABASE_URL = url; // read when `db` is first imported, below
     const { runMigrations } = await import('../db/migrate');
     const { db, schema, pool } = await import('../db');
-    const { eq } = await import('drizzle-orm');
+    const { eq, like } = await import('drizzle-orm');
     const { getIssue, listIssues } = await import('./issues');
     const { createProject, deleteProject } = await import('./projects');
     const { createMilestone } = await import('./milestones');
@@ -55,13 +55,18 @@ test(
     const otherProject = await createProject({ name: 'Other project' });
     const milestone = await createMilestone({ projectId: project.id, name: 'M1' });
     const today = new Date().toISOString().slice(0, 10);
+    // Every title carries a per-run suffix, so issues spawned by an earlier run of this test (or
+    // one that failed before cleanup) can't match this run's searches, and `finally` can find
+    // everything this run created.
+    const run = Math.random().toString(36).slice(2, 10);
+    const t = (title: string) => `${title} ${run}`;
 
     try {
       // Minimal creation. Future-dated so `createRecurringIssue`'s own eager spawn check never
       // touches it, and these assertions see exactly what was requested.
       const minimal = await createRecurringIssue({
         teamId: team!.id,
-        title: 'Water the plants',
+        title: t('Water the plants'),
         firstDueDate: FAR_FUTURE,
         intervalCount: 1,
         intervalUnit: 'week',
@@ -77,7 +82,7 @@ test(
         () =>
           createRecurringIssue({
             teamId: team!.id,
-            title: 'Bad',
+            title: t('Bad'),
             projectId: otherProject.id,
             milestoneId: milestone.id,
             firstDueDate: FAR_FUTURE,
@@ -92,7 +97,7 @@ test(
       // future-dated, then backdated directly so creation itself doesn't spawn anything.
       const stale = await createRecurringIssue({
         teamId: team!.id,
-        title: 'Stale schedule',
+        title: t('Stale schedule'),
         firstDueDate: FAR_FUTURE,
         intervalCount: 1,
         intervalUnit: 'day',
@@ -114,7 +119,7 @@ test(
       // below triggers the spawns under test.
       const due = await createRecurringIssue({
         teamId: team!.id,
-        title: 'Due template',
+        title: t('Due template'),
         description: 'stamped body',
         priority: 2,
         projectId: project.id,
@@ -126,7 +131,7 @@ test(
       });
       const notYetDue = await createRecurringIssue({
         teamId: team!.id,
-        title: 'Future template',
+        title: t('Future template'),
         firstDueDate: '2099-06-01',
         intervalCount: 1,
         intervalUnit: 'week',
@@ -134,14 +139,14 @@ test(
       const longOverdue = await createRecurringIssue({
         teamId: team!.id,
         // Avoid "...due template" as a substring (would collide with listIssues's search below).
-        title: 'Ancient chore template',
+        title: t('Ancient chore template'),
         firstDueDate: FAR_FUTURE,
         intervalCount: 3,
         intervalUnit: 'day',
       });
       const inactive = await createRecurringIssue({
         teamId: team!.id,
-        title: 'Inactive template',
+        title: t('Inactive template'),
         firstDueDate: FAR_FUTURE,
         intervalCount: 1,
         intervalUnit: 'day',
@@ -158,7 +163,7 @@ test(
       const afterDue = templates.find((r) => r.id === due.id)!;
       assert.equal(afterDue.nextRunAt, addDays(today, 2));
 
-      const spawned = await listIssues({ query: 'Due template' });
+      const spawned = await listIssues({ query: t('Due template') });
       assert.equal(spawned.length, 1);
       assert.equal(spawned[0]!.description, 'stamped body');
       assert.equal(spawned[0]!.priority, 2);
@@ -189,13 +194,11 @@ test(
         false,
       );
       const stillThere = await getIssue(spawned[0]!.identifier);
-      assert.equal(stillThere.title, 'Due template');
-
-      // Cleanup the templates this test created.
-      await deleteRecurringIssue(notYetDue.id);
-      await deleteRecurringIssue(longOverdue.id);
-      await deleteRecurringIssue(inactive.id);
+      assert.equal(stillThere.title, t('Due template'));
     } finally {
+      // Issues spawned from the templates (they outlive their template), then the templates.
+      await db.delete(schema.issues).where(like(schema.issues.title, `% ${run}`));
+      await db.delete(schema.recurringIssues).where(like(schema.recurringIssues.title, `% ${run}`));
       await deleteProject(project.id);
       await deleteProject(otherProject.id);
     }

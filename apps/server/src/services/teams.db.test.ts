@@ -17,6 +17,7 @@ test(
     const { createIssue, getIssue, listIssues } = await import('./issues');
     const { createTeam, listTeams, updateTeam } = await import('./teams');
     const { createRecurringIssue, deleteRecurringIssue } = await import('./recurring-issues');
+    const { listLabelsFor } = await import('./labels');
 
     await runMigrations();
     // Unique keys per run, so the test can be re-run against the same scratch database.
@@ -98,6 +99,22 @@ test(
       ids.push(top.id);
       await assert.rejects(updateTeam({ id: parent.id, parentId: top.id }), /5 levels/);
       await updateTeam({ id: l4.id, parentId: top.id }); // L4 > L5 under Top: 3 levels, fine
+
+      // Another team's labels are offered too, one per name (the team's own chain wins); picking
+      // one gives the team its own copy in the same color.
+      const name = `elsewhere-${k('X')}`;
+      const used = (await createIssue({ teamId: parent.id, title: 'e', labels: [name] }))
+        .labels[0]!;
+      await db.update(schema.labels).set({ color: '#123456' }).where(eq(schema.labels.id, used.id));
+      const offered = await listLabelsFor(db, top.id);
+      assert.deepEqual(
+        offered.filter((l) => l.name === name).map((l) => l.id),
+        [used.id],
+      );
+      assert.equal(offered.filter((l) => l.name === 'shared').length, 1);
+      const picked = (await createIssue({ teamId: top.id, title: 't', labels: [name] })).labels[0]!;
+      assert.equal(picked.teamId, top.id);
+      assert.equal(picked.color, '#123456');
     } finally {
       await db.update(schema.teams).set({ parentId: null }).where(inArray(schema.teams.id, ids));
       await db.delete(schema.teams).where(inArray(schema.teams.id, ids));

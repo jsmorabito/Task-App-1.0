@@ -1,11 +1,11 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema } from '../../db';
-import { labelTeamIds } from '../../services/labels';
+import { listLabelsFor } from '../../services/labels';
 import { createTeam, listTeams, updateTeam } from '../../services/teams';
 import { procedure, router } from '../trpc';
 
-const { workflowStates, labels } = schema;
+const { workflowStates } = schema;
 
 export const teamRouter = router({
   list: procedure.query(() => listTeams()),
@@ -43,12 +43,8 @@ export const stateRouter = router({
 });
 
 export const labelRouter = router({
-  // The labels the team's issues can use: its own and its ancestors'.
-  list: procedure.input(z.object({ teamId: z.uuid() })).query(async ({ input }) =>
-    db
-      .select()
-      .from(labels)
-      .where(inArray(labels.teamId, await labelTeamIds(db, input.teamId)))
-      .orderBy(asc(labels.name)),
-  ),
+  // The labels offered to the team's issues: its own and its ancestors', then other teams'.
+  list: procedure
+    .input(z.object({ teamId: z.uuid() }))
+    .query(({ input }) => listLabelsFor(db, input.teamId)),
 });

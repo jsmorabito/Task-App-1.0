@@ -100,7 +100,8 @@ export function IssuePhoneView({
             />
           )}
           <LabelsChip
-            labels={issue.labels.map((l) => l.name)}
+            scope={{ teamId: issue.teamId }}
+            labels={issue.labels}
             onChange={(labels) => patch({ labels })}
           />
           <ProjectPicker

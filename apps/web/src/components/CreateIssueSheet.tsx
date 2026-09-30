@@ -1,4 +1,4 @@
-import { ArrowUp, Box, Repeat, Sparkles, Tag, X } from 'lucide-react';
+import { ArrowUp, Box, Repeat, Sparkles, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useRef, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { Chip, DateChip, TimeChip } from './Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
+import { LabelsChip } from './Labels';
 import { MarkdownToolbar } from './MarkdownToolbar';
 import { Picker, PickerField, type PickerOption } from './Picker';
 
@@ -26,7 +27,7 @@ export type SheetFields = {
   priority: Field<number> & { options: PickerOption<number>[] };
   dueDate: Field<string>;
   dueTime: Field<string>;
-  labels: Field<string>;
+  labels: Field<string[]> & { teamId?: string };
   project: Field<string> & { options: PickerOption<string>[] };
   milestone: Field<string> & { options: PickerOption<string>[] };
   recurring: {
@@ -209,7 +210,13 @@ export function CreateIssueSheet({
                 </>
               )}
               <RecurringChip recurring={f.recurring} />
-              <LabelsChip value={f.labels.value} onChange={f.labels.onChange} />
+              <LabelsChip
+                variant="outline"
+                scope={f.labels.teamId ? { teamId: f.labels.teamId } : undefined}
+                labels={f.labels.value.map((name) => ({ name }))}
+                onChange={f.labels.onChange}
+                className="max-w-56"
+              />
               <Picker
                 value={f.project.value}
                 options={f.project.options}
@@ -312,31 +319,6 @@ function RecurringChip({ recurring }: { recurring: SheetFields['recurring'] }) {
             </div>
           </div>
         )}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function LabelsChip({ value, onChange }: Field<string>) {
-  const count = value
-    .split(',')
-    .map((l) => l.trim())
-    .filter(Boolean).length;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Chip empty={!count} className="max-w-56">
-          <Tag /> <span className="truncate">{count ? value : 'Labels'}</span>
-        </Chip>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-1.5">
-        <Input
-          autoFocus
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Labels, comma separated"
-          enterKeyHint="done"
-        />
       </PopoverContent>
     </Popover>
   );

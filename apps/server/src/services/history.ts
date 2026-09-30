@@ -1,6 +1,12 @@
 import { desc, eq } from 'drizzle-orm';
 import { schema, type Executor } from '../db';
-import { diffSnapshots, sameValue, type HistoryEntry, type IssueSnapshot } from './history-diff';
+import {
+  diffSnapshots,
+  sameValue,
+  type HistoryEntry,
+  type IssueSnapshot,
+  type LinkSnapshot,
+} from './history-diff';
 
 const { issues, issueHistory } = schema;
 
@@ -69,6 +75,37 @@ export async function recordRestored(ex: Executor, issueId: string, source: stri
     return;
   }
   await ex.insert(issueHistory).values({ issueId, field: 'restored', source, createdAt: now });
+}
+
+/** A resource linked (`from` null) or removed (`to` null). Removing a link one just added erases both. */
+export async function recordLink(
+  ex: Executor,
+  issueId: string,
+  change: { from: LinkSnapshot | null; to: LinkSnapshot | null },
+  source: string,
+) {
+  const now = new Date();
+  if (change.from && !change.to) {
+    const [last] = await ex
+      .select()
+      .from(issueHistory)
+      .where(eq(issueHistory.issueId, issueId))
+      .orderBy(desc(issueHistory.createdAt))
+      .limit(1);
+    if (
+      last?.field === 'link' &&
+      last.source === source &&
+      !last.from &&
+      (last.to as LinkSnapshot | null)?.url === change.from.url &&
+      now.getTime() - last.createdAt.getTime() < COALESCE_MS
+    ) {
+      await ex.delete(issueHistory).where(eq(issueHistory.id, last.id));
+      return;
+    }
+  }
+  await ex
+    .insert(issueHistory)
+    .values({ issueId, field: 'link', from: change.from, to: change.to, source, createdAt: now });
 }
 
 async function record(ex: Executor, issueId: string, entry: HistoryEntry, source: string) {

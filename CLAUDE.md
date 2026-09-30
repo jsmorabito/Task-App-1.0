@@ -78,7 +78,7 @@ Anywhere an issue is referenced (`ref`) it may be a uuid **or** an identifier �
 ### Activity history (`services/history.ts`, `history-diff.ts`, web `components/IssueActivity.tsx`)
 
 `issue_history` records each change to an issue (created, status, title, description, priority, due date, project,
-milestone, labels, deleted/restored) with a `source` like `comments.source` (`user`, `mcp`, or a connector id — `createIssue`/`updateIssue`
+milestone, labels, deleted/restored, links added/removed) with a `source` like `comments.source` (`user`, `mcp`, or a connector id — `createIssue`/`updateIssue`
 take it as a last argument). Writers snapshot the issue before the write and `recordChanges()` diffs it after, inside
 the same transaction, so every path (tRPC, MCP, connectors, the week board's `placeIssues`, `upsertFromExternal`) is
 covered without per-field bookkeeping. `from`/`to` are display snapshots (a status's name, not its id) so the timeline
@@ -386,6 +386,19 @@ quick-pick popover (presets + a typed-time field parsed by `parseReminder`, pure
 two-month calendar dialog. A menu item that opens the popover/dialog does it from the menu's `onCloseAutoFocus` (the
 menu's focus return would otherwise dismiss it). Phone: "…" → `ReminderPhoneModal`, plus a chip in the properties
 panel. Setting one toasts "Reminder set" with the time. MCP: `set_reminder` / `clear_reminder`. Behavior spec: the OpenSpec capability `issue-reminders`.
+
+### Links / Resources (`services/issue-resources.ts`, `services/link-preview.ts`, web `components/IssueResources.tsx`)
+
+Linear's "Add link…": `issue_resources` rows (url, title, description, icon), listed under **Resources** on the issue page
+and returned by `getIssue` as `resources`. Not `external_links` (`links`), which is where a connector's issue came from.
+Opened from the "…" menu, **Ctrl+L** (Ctrl on every platform, like Linear: ⌘L is the browser's address bar) or the
+section's "+". Adding reads the page first (`fetchPreview`: 4s timeout, only the `<head>`, `og:*` then `<title>`/meta
+description, the largest `<link rel=icon>` else `/favicon.ico`; `parsePreview` is pure and tested) — outside the
+transaction, and a page that can't be read still links with no preview. `normalizeUrl` completes a bare address
+(`host:8080/x` is a port, not a scheme) and admits only http(s), `obsidian:` and `mailto:`, so a stored link is safe
+in an `href`. Unique per `(issue, url)`: adding the same URL returns the existing link. Adding/removing is a
+`link` history row (`recordLink`, `{ url, title, iconUrl }` ↔ null); removing one you just added erases it, like a
+restore. Renames aren't recorded. MCP: `add_link` / `remove_link`. Behavior spec: the OpenSpec capability `issue-links`.
 
 ### Trash (`issues.deletedAt`, `routes/TrashPage.tsx`, `components/TrashedBanner.tsx`)
 

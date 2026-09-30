@@ -26,6 +26,7 @@ import { DateChip, TimeChip } from '../components/Chip';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import { IssueResources, LinkDialog } from '../components/IssueResources';
 import {
   MilestonePicker,
   PriorityPicker,
@@ -63,18 +64,21 @@ export function IssuePhoneView({
 }) {
   const trashed = !!issue.deletedAt;
   const [remindOpen, setRemindOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   return (
     <div className="pb-8">
       <PhoneHeader fallback="/">
         <IssueMenu
           issue={issue}
           onRemind={trashed ? undefined : () => setRemindOpen(true)}
+          onAddLink={trashed ? undefined : () => setLinkOpen(true)}
           onDelete={trashed ? undefined : onDelete}
         />
       </PhoneHeader>
       <DialogPrimitive.Root open={remindOpen} onOpenChange={setRemindOpen}>
         {remindOpen && <ReminderPhoneModal issue={issue} onDone={() => setRemindOpen(false)} />}
       </DialogPrimitive.Root>
+      <LinkDialog issue={issue} open={linkOpen} onOpenChange={setLinkOpen} />
 
       {trashed && <TrashedBanner issue={issue} className="mx-4 mt-2 rounded-2xl" />}
       {/* In the trash it can be read but not edited (the server would refuse anyway). */}
@@ -174,6 +178,8 @@ export function IssuePhoneView({
             </div>
           )}
 
+          <IssueResources issue={issue} onAdd={() => setLinkOpen(true)} phone />
+
           {issue.links.length > 0 && (
             <div className="mt-5">
               <h2 className="mb-1 text-sm font-medium text-muted-foreground">Linked from</h2>
@@ -213,16 +219,19 @@ export function IssuePhoneView({
 function IssueMenu({
   issue,
   onRemind,
+  onAddLink,
   onDelete,
 }: {
   issue: IssueDetail;
   onRemind?: () => void;
+  onAddLink?: () => void;
   onDelete?: () => void;
 }) {
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
   // The reminder modal opens once the menu has closed: opened earlier, the menu's focus return
   // would dismiss it at once.
   const remindNext = useRef(false);
+  const linkNext = useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -234,12 +243,22 @@ function IssueMenu({
         align="end"
         className="min-w-48"
         onCloseAutoFocus={(e) => {
+          if (linkNext.current) {
+            e.preventDefault();
+            linkNext.current = false;
+            onAddLink?.();
+          }
           if (!remindNext.current) return;
           e.preventDefault();
           remindNext.current = false;
           onRemind?.();
         }}
       >
+        {onAddLink && (
+          <DropdownMenuItem onSelect={() => (linkNext.current = true)}>
+            <Link2 /> Add link…
+          </DropdownMenuItem>
+        )}
         {onRemind && (
           <>
             <DropdownMenuItem onSelect={() => (remindNext.current = true)}>

@@ -1,10 +1,16 @@
 import type { ExternalIssueInput } from '@task-app/connectors';
-import { and, desc, eq, ilike, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
-import { recordChanges, recordCreated, snapshotIssue } from './history';
+import {
+  recordChanges,
+  recordCreated,
+  recordDeleted,
+  recordRestored,
+  snapshotIssue,
+} from './history';
 import { labelIdsFor } from './labels';
 import {
   createIssueInput,
@@ -61,22 +67,37 @@ function present<
 
 const IDENTIFIER = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/;
 
-/** Accepts an issue uuid or an identifier like "TSK-12". */
-async function resolveIssueId(ex: Executor, ref: string) {
+/** How long an issue stays in the trash before `purgeDeletedIssues()` deletes it for good. */
+export const TRASH_RETENTION_DAYS = 30;
+const RETENTION_MS = TRASH_RETENTION_DAYS * 86_400_000;
+
+/** When an issue in the trash will be deleted for good; null for one that isn't in it. */
+const purgeDate = (deletedAt: Date | null) =>
+  deletedAt && new Date(deletedAt.getTime() + RETENTION_MS);
+
+/**
+ * Accepts an issue uuid or an identifier like "TSK-12". An issue in the trash is not found (so it
+ * can't be edited, commented on or used as a parent) unless `includeDeleted`.
+ */
+async function resolveIssueId(ex: Executor, ref: string, { includeDeleted = false } = {}) {
   const match = IDENTIFIER.exec(ref);
+  let row: { id: string; deletedAt: Date | null } | undefined;
   if (match) {
-    const [row] = await ex
-      .select({ id: issues.id })
+    [row] = await ex
+      .select({ id: issues.id, deletedAt: issues.deletedAt })
       .from(issues)
       .innerJoin(teams, eq(teams.id, issues.teamId))
       .where(and(eq(teams.key, match[1]!.toUpperCase()), eq(issues.number, Number(match[2]))))
       .limit(1);
-    if (!row) throw new NotFoundError(`Issue ${ref} not found`);
-    return row.id;
+  } else if (z.uuid().safeParse(ref).success) {
+    [row] = await ex
+      .select({ id: issues.id, deletedAt: issues.deletedAt })
+      .from(issues)
+      .where(eq(issues.id, ref))
+      .limit(1);
   }
-  if (!z.uuid().safeParse(ref).success) throw new NotFoundError(`Issue ${ref} not found`);
-  const [row] = await ex.select({ id: issues.id }).from(issues).where(eq(issues.id, ref)).limit(1);
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
+  if (row.deletedAt && !includeDeleted) throw new NotFoundError(`Issue ${ref} is in the trash`);
   return row.id;
 }
 
@@ -86,7 +107,7 @@ export const resolveIssueRef = (ref: string) => resolveIssueId(db, ref);
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export async function listIssues(filter: ListIssuesInput = {}) {
-  const conditions: (SQL | undefined)[] = [];
+  const conditions: (SQL | undefined)[] = [isNull(issues.deletedAt)];
   if (filter.teamId || filter.teamKey) {
     // Like Linear, a parent team's view includes its sub-teams' issues unless asked not to.
     const teamIds =
@@ -133,25 +154,34 @@ export async function listIssues(filter: ListIssuesInput = {}) {
 /** Issues by uuid, in list shape (for the inbox); missing ids are skipped. */
 export async function getIssuesByIds(ids: string[]) {
   if (!ids.length) return [];
-  const rows = await db.query.issues.findMany({ where: inArray(issues.id, ids), with: listWith });
+  const rows = await db.query.issues.findMany({
+    where: and(inArray(issues.id, ids), isNull(issues.deletedAt)),
+    with: listWith,
+  });
   return rows.map(present);
 }
 
 /** Every issue, unpaginated — for connectors that mirror the whole list. */
 export const listAllIssues = () => listIssues({ limit: 1_000_000 });
 
-export async function getIssue(ref: string) {
-  const id = await resolveIssueId(db, ref);
+/** `includeDeleted`: also an issue in the trash (the web's issue page shows it with a Restore). */
+export async function getIssue(ref: string, { includeDeleted = false } = {}) {
+  const id = await resolveIssueId(db, ref, { includeDeleted });
   const row = await db.query.issues.findFirst({ where: eq(issues.id, id), with: detailWith });
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
+  // A trashed parent or sub-issue keeps its link (restoring it brings the link back) but is hidden.
   return {
     ...present(row),
-    parent: row.parent
-      ? { ...row.parent, identifier: `${row.parent.team.key}-${row.parent.number}` }
-      : null,
-    children: row.children.map((c) => ({ ...c, identifier: `${c.team.key}-${c.number}` })),
+    parent:
+      row.parent && !row.parent.deletedAt
+        ? { ...row.parent, identifier: `${row.parent.team.key}-${row.parent.number}` }
+        : null,
+    children: row.children
+      .filter((c) => !c.deletedAt)
+      .map((c) => ({ ...c, identifier: `${c.team.key}-${c.number}` })),
     comments: row.comments.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     history: row.history.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    purgeAt: purgeDate(row.deletedAt),
   };
 }
 
@@ -299,7 +329,7 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
     const rows = await tx
       .select({ id: issues.id, dueDate: issues.dueDate, sortOrder: issues.sortOrder })
       .from(issues)
-      .where(inArray(issues.id, ids));
+      .where(and(inArray(issues.id, ids), isNull(issues.deletedAt)));
     const byId = new Map(rows.map((r) => [r.id, r]));
 
     for (const [i, id] of ids.entries()) {
@@ -324,10 +354,72 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
   });
 }
 
-export async function deleteIssue(ref: string) {
-  const id = await resolveIssueId(db, ref);
-  await db.delete(issues).where(eq(issues.id, id));
-  await notifyIssue(db, { type: 'deleted', id });
+/**
+ * Moves an issue to the trash. Everything else treats it as gone — lists, the inbox, the week
+ * board, the calendar feed, progress counts, connectors (the 'deleted' event moves its Obsidian
+ * note to the vault's .trash) — but its comments, history and links are kept for `restoreIssue()`.
+ */
+export async function deleteIssue(ref: string, source = 'user') {
+  await db.transaction(async (tx) => {
+    const id = await resolveIssueId(tx, ref);
+    const now = new Date();
+    await tx.update(issues).set({ deletedAt: now }).where(eq(issues.id, id));
+    await recordDeleted(tx, id, source, now);
+    await notifyIssue(tx, { type: 'deleted', id });
+  });
+}
+
+/** Takes an issue out of the trash, as it was (a no-op for one that isn't in it). */
+export async function restoreIssue(ref: string, source = 'user') {
+  const id = await db.transaction(async (tx) => {
+    const issueId = await resolveIssueId(tx, ref, { includeDeleted: true });
+    const [restored] = await tx
+      .update(issues)
+      .set({ deletedAt: null })
+      .where(and(eq(issues.id, issueId), isNotNull(issues.deletedAt)))
+      .returning({ id: issues.id });
+    if (restored) {
+      await recordRestored(tx, issueId, source);
+      // An upsert, so connectors re-create what the delete removed (e.g. the Obsidian note).
+      await notifyIssue(tx, { type: 'upsert', id: issueId });
+    }
+    return issueId;
+  });
+  return getIssue(id);
+}
+
+/** The trash, most recently deleted first, with when each issue will be deleted for good. */
+export async function listDeletedIssues() {
+  const rows = await db.query.issues.findMany({
+    where: isNotNull(issues.deletedAt),
+    with: listWith,
+    orderBy: [desc(issues.deletedAt)],
+  });
+  return rows.map((row) => ({
+    ...present(row),
+    deletedAt: row.deletedAt!,
+    purgeAt: purgeDate(row.deletedAt)!,
+  }));
+}
+
+/** Deletes an issue for good. Only from the trash, so nothing is ever one click from gone. */
+export async function purgeIssue(ref: string) {
+  const id = await resolveIssueId(db, ref, { includeDeleted: true });
+  const [purged] = await db
+    .delete(issues)
+    .where(and(eq(issues.id, id), isNotNull(issues.deletedAt)))
+    .returning({ id: issues.id });
+  if (!purged) throw new BadRequestError(`Move ${ref} to the trash before deleting it for good`);
+  // No event: connectors already heard 'deleted' when it went to the trash.
+}
+
+/** Empties issues that have been in the trash longer than `TRASH_RETENTION_DAYS`. */
+export async function purgeDeletedIssues(now = new Date()) {
+  const purged = await db
+    .delete(issues)
+    .where(lt(issues.deletedAt, new Date(now.getTime() - RETENTION_MS)))
+    .returning({ id: issues.id });
+  return purged.length;
 }
 
 export async function addComment(ref: string, body: string, source = 'user') {
@@ -358,6 +450,14 @@ export async function upsertFromExternal(source: string, input: ExternalIssueInp
       .where(and(eq(externalLinks.source, source), eq(externalLinks.externalId, input.externalId)));
 
     if (link) {
+      const [target] = await tx
+        .select({ deletedAt: issues.deletedAt })
+        .from(issues)
+        .where(eq(issues.id, link.issueId));
+      // Deleted on purpose: a re-sync neither refreshes nor restores it.
+      if (target?.deletedAt) {
+        return { identifier: await identifierFor(tx, link.issueId), created: false };
+      }
       const before = await snapshotIssue(tx, link.issueId);
       await tx
         .update(issues)

@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import {
   PHOSPHORS,
   setAppearance,
@@ -80,6 +81,7 @@ export function SettingsPage() {
       <IntegrationsSection />
       <RecurringSection />
       <CalendarSection />
+      <TrashSection />
       <AccountSection />
     </div>
   );
@@ -381,9 +383,7 @@ function RecurringSection() {
       },
     }),
   );
-  const remove = useMutation(
-    trpc.recurringIssue.delete.mutationOptions({ onSuccess: invalidate }),
-  );
+  const remove = useMutation(trpc.recurringIssue.delete.mutationOptions({ onSuccess: invalidate }));
 
   return (
     <section className="mt-10">
@@ -435,6 +435,26 @@ function RecurringSection() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function TrashSection() {
+  const trpc = useTRPC();
+  const { data } = useQuery(trpc.issue.trash.queryOptions());
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Trash</h2>
+      {/* 30 = TRASH_RETENTION_DAYS in the server's services/issues.ts. */}
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Deleted issues go to the trash, where they can be restored with their comments and history
+        for 30 days. After that they are deleted for good.
+      </p>
+      <Button variant="outline" asChild>
+        <Link to="/trash">
+          <Trash2 /> Open trash{data?.length ? ` (${data.length})` : ''}
+        </Link>
+      </Button>
     </section>
   );
 }

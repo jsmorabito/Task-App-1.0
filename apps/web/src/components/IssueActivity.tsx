@@ -229,6 +229,10 @@ export function describe({
       );
     case 'description':
       return 'updated the description';
+    case 'deleted':
+      return 'moved the issue to the trash';
+    case 'restored':
+      return 'restored the issue from the trash';
     default:
       return `changed ${field}`;
   }

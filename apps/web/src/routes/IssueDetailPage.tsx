@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ExternalLink, Trash2, X } from 'lucide-react';
+import { cn } from 'cn';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +20,7 @@ import {
   StatusPicker,
 } from '../components/IssuePickers';
 import { TimeInput } from '../components/TimeInput';
+import { TrashedBanner } from '../components/TrashedBanner';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
@@ -49,7 +51,6 @@ export function IssueDetailPage() {
 function IssueView({ issue }: { issue: IssueDetail }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const isPhone = useIsPhone();
   const [comment, setComment] = useState('');
   const [newLabel, setNewLabel] = useState('');
@@ -62,14 +63,15 @@ function IssueView({ issue }: { issue: IssueDetail }) {
       queryClient.invalidateQueries(trpc.milestone.pathFilter()),
     ]);
   const update = useMutation(trpc.issue.update.mutationOptions({ onSuccess: refresh }));
+  // Deleting moves the issue to the trash and stays here: the page turns into the trashed view,
+  // whose Restore is the undo. So no confirmation.
   const remove = useMutation(
     trpc.issue.delete.mutationOptions({
-      onSuccess: async () => {
-        await refresh();
-        navigate('/');
-      },
+      onSuccess: () =>
+        Promise.all([refresh(), queryClient.invalidateQueries(trpc.inbox.pathFilter())]),
     }),
   );
+  const trashed = !!issue.deletedAt;
   const addComment = useMutation(
     trpc.issue.addComment.mutationOptions({
       onSuccess: () => {
@@ -81,15 +83,14 @@ function IssueView({ issue }: { issue: IssueDetail }) {
 
   const patch = (p: IssuePatch) => update.mutate({ ref: issue.id, patch: p });
   const labelNames = issue.labels.map((l) => l.name);
-  const confirmDelete = () =>
-    confirm(`Delete ${issue.identifier}?`) && remove.mutate({ ref: issue.id });
+  const onDelete = () => remove.mutate({ ref: issue.id });
 
   if (isPhone) {
     return (
       <IssuePhoneView
         issue={issue}
         patch={patch}
-        onDelete={confirmDelete}
+        onDelete={onDelete}
         onComment={(body) => addComment.mutateAsync({ ref: issue.id, body })}
         commenting={addComment.isPending}
       />
@@ -97,206 +98,224 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   }
 
   return (
-    <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
-      <div className="min-w-0">
-        <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">
-            Issues
-          </Link>
-          <span>/</span>
-          <span className="font-mono">{issue.identifier}</span>
-        </div>
-
-        <InlineInput
-          defaultValue={issue.title}
-          onBlur={(e) => {
-            const title = e.target.value.trim();
-            if (title && title !== issue.title) patch({ title });
-          }}
-          className="text-xl font-semibold tracking-tight md:text-xl"
-        />
-
-        <InlineMarkdownEditor
-          defaultValue={issue.description ?? ''}
-          onBlur={(value) =>
-            value !== (issue.description ?? '') && patch({ description: value || null })
-          }
-          placeholder="Add a description…"
-          rows={10}
-          className="mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel"
-        />
-
-        {issue.children.length > 0 && (
-          <div className="mt-5">
-            <h2 className="mb-1.5 text-xs font-medium text-muted-foreground">Sub-issues</h2>
-            {issue.children.map((c) => (
-              <Link
-                key={c.id}
-                to={`/issue/${c.identifier}`}
-                className="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-accent"
-              >
-                <StatusIcon type={c.state.type} />
-                <span className="font-mono text-xs text-muted-foreground">{c.identifier}</span>
-                {c.title}
-              </Link>
-            ))}
+    <div className="mx-auto max-w-5xl px-6 py-5">
+      {trashed && <TrashedBanner issue={issue} className="mb-4" />}
+      {/* In the trash it can be read but not edited (the server would refuse anyway). */}
+      <div
+        inert={trashed}
+        className={cn('grid grid-cols-[1fr_15rem] gap-8', trashed && 'opacity-60')}
+      >
+        <div className="min-w-0">
+          <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
+            <Link to="/" className="hover:text-foreground">
+              Issues
+            </Link>
+            <span>/</span>
+            <span className="font-mono">{issue.identifier}</span>
           </div>
-        )}
 
-        <div className="mt-6 border-t border-border pt-3">
-          <h2 className="mb-3 text-xs font-medium text-muted-foreground">Activity</h2>
-          <IssueActivity issue={issue} />
-          <MarkdownEditor
-            value={comment}
-            onChange={setComment}
-            placeholder="Leave a comment…"
-            rows={3}
-          />
-          <Button
-            onClick={() => addComment.mutate({ ref: issue.id, body: comment })}
-            disabled={!comment.trim() || addComment.isPending}
-            className="mt-2"
-          >
-            Comment
-          </Button>
-        </div>
-      </div>
-
-      <aside className="flex flex-col gap-3 text-sm">
-        <Field label="Status">
-          <StatusPicker
-            teamId={issue.teamId}
-            stateId={issue.stateId}
-            state={issue.state}
-            onChange={(stateId) => patch({ stateId })}
-          />
-        </Field>
-
-        <Field label="Priority">
-          <PriorityPicker value={issue.priority} onChange={(priority) => patch({ priority })} />
-        </Field>
-
-        <Field label="Due date">
-          <div className="flex gap-2">
-            <Input
-              type="date"
-              autoComplete="off"
-              value={issue.dueDate ?? ''}
-              onChange={(e) =>
-                // A time only means something alongside a date.
-                patch(
-                  e.target.value ? { dueDate: e.target.value } : { dueDate: null, dueTime: null },
-                )
-              }
-              className="min-w-0 flex-1"
-            />
-            {issue.dueDate && (
-              <TimeInput
-                value={issue.dueTime ?? ''}
-                onChange={(dueTime) => patch({ dueTime: dueTime || null })}
-                className="shrink-0"
-              />
-            )}
-          </div>
-        </Field>
-
-        <Field label="Project">
-          {/* The field opens the picker; the arrow (shown on hover/focus) opens the project. */}
-          <div className="group/project flex items-center gap-1">
-            <div className="min-w-0 flex-1">
-              <ProjectPicker
-                projectId={issue.projectId ?? ''}
-                project={issue.project}
-                onChange={(projectId) => patch({ projectId: projectId || null })}
-              />
-            </div>
-            {issue.projectId && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    asChild
-                    variant="ghost"
-                    size="icon-sm"
-                    className="shrink-0 opacity-0 transition-opacity group-hover/project:opacity-100 group-focus-within/project:opacity-100 focus-visible:opacity-100"
-                  >
-                    <Link to={`/project/${issue.projectId}`} aria-label="Open project">
-                      <ChevronRight />
-                    </Link>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Open project</TooltipContent>
-              </Tooltip>
-            )}
-          </div>
-        </Field>
-
-        {issue.projectId && (
-          <Field label="Milestone">
-            <MilestonePicker
-              // Keyed so moving the issue to another project drops the old project's list.
-              key={issue.projectId}
-              projectId={issue.projectId}
-              milestoneId={issue.milestoneId ?? ''}
-              milestone={issue.milestone}
-              onChange={(milestoneId) => patch({ milestoneId: milestoneId || null })}
-            />
-          </Field>
-        )}
-
-        <Field label="Labels">
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {issue.labels.map((l) => (
-              <Badge key={l.id} variant="outline">
-                {l.name}
-                <button
-                  onClick={() => patch({ labels: labelNames.filter((n) => n !== l.name) })}
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label={`Remove ${l.name}`}
-                >
-                  <X size={11} />
-                </button>
-              </Badge>
-            ))}
-          </div>
-          <Input
-            value={newLabel}
-            onChange={(e) => setNewLabel(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || !newLabel.trim()) return;
-              patch({ labels: [...labelNames, newLabel.trim()] });
-              setNewLabel('');
+          <InlineInput
+            defaultValue={issue.title}
+            onBlur={(e) => {
+              const title = e.target.value.trim();
+              if (title && title !== issue.title) patch({ title });
             }}
-            placeholder="Add label…"
+            className="text-xl font-semibold tracking-tight md:text-xl"
           />
-        </Field>
 
-        {issue.links.length > 0 && (
-          <Field label="Linked from">
-            {issue.links.map((l) => (
-              <div key={l.id} className="flex items-center gap-1.5 text-xs">
-                <Badge variant="outline" className="rounded-sm border-none bg-raised font-mono">
-                  {l.source.split(':')[0]}
-                </Badge>
-                {l.url && (
-                  <a
-                    href={l.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex min-w-0 items-center gap-1 text-primary hover:underline"
-                  >
-                    <span className="truncate">{l.url}</span>
-                    <ExternalLink size={11} className="shrink-0" />
-                  </a>
-                )}
-              </div>
-            ))}
+          <InlineMarkdownEditor
+            defaultValue={issue.description ?? ''}
+            onBlur={(value) =>
+              value !== (issue.description ?? '') && patch({ description: value || null })
+            }
+            placeholder="Add a description…"
+            rows={10}
+            className="mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel"
+          />
+
+          {issue.children.length > 0 && (
+            <div className="mt-5">
+              <h2 className="mb-1.5 text-xs font-medium text-muted-foreground">Sub-issues</h2>
+              {issue.children.map((c) => (
+                <Link
+                  key={c.id}
+                  to={`/issue/${c.identifier}`}
+                  className="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-accent"
+                >
+                  <StatusIcon type={c.state.type} />
+                  <span className="font-mono text-xs text-muted-foreground">{c.identifier}</span>
+                  {c.title}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-6 border-t border-border pt-3">
+            <h2 className="mb-3 text-xs font-medium text-muted-foreground">Activity</h2>
+            <IssueActivity issue={issue} />
+            {!trashed && (
+              <>
+                <MarkdownEditor
+                  value={comment}
+                  onChange={setComment}
+                  placeholder="Leave a comment…"
+                  rows={3}
+                />
+                <Button
+                  onClick={() => addComment.mutate({ ref: issue.id, body: comment })}
+                  disabled={!comment.trim() || addComment.isPending}
+                  className="mt-2"
+                >
+                  Comment
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <aside className="flex flex-col gap-3 text-sm">
+          <Field label="Status">
+            <StatusPicker
+              teamId={issue.teamId}
+              stateId={issue.stateId}
+              state={issue.state}
+              onChange={(stateId) => patch({ stateId })}
+            />
           </Field>
-        )}
 
-        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
-          <Trash2 /> Delete issue
-        </Button>
-      </aside>
+          <Field label="Priority">
+            <PriorityPicker value={issue.priority} onChange={(priority) => patch({ priority })} />
+          </Field>
+
+          <Field label="Due date">
+            <div className="flex gap-2">
+              <Input
+                type="date"
+                autoComplete="off"
+                value={issue.dueDate ?? ''}
+                onChange={(e) =>
+                  // A time only means something alongside a date.
+                  patch(
+                    e.target.value ? { dueDate: e.target.value } : { dueDate: null, dueTime: null },
+                  )
+                }
+                className="min-w-0 flex-1"
+              />
+              {issue.dueDate && (
+                <TimeInput
+                  value={issue.dueTime ?? ''}
+                  onChange={(dueTime) => patch({ dueTime: dueTime || null })}
+                  className="shrink-0"
+                />
+              )}
+            </div>
+          </Field>
+
+          <Field label="Project">
+            {/* The field opens the picker; the arrow (shown on hover/focus) opens the project. */}
+            <div className="group/project flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                <ProjectPicker
+                  projectId={issue.projectId ?? ''}
+                  project={issue.project}
+                  onChange={(projectId) => patch({ projectId: projectId || null })}
+                />
+              </div>
+              {issue.projectId && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 opacity-0 transition-opacity group-hover/project:opacity-100 group-focus-within/project:opacity-100 focus-visible:opacity-100"
+                    >
+                      <Link to={`/project/${issue.projectId}`} aria-label="Open project">
+                        <ChevronRight />
+                      </Link>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Open project</TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          </Field>
+
+          {issue.projectId && (
+            <Field label="Milestone">
+              <MilestonePicker
+                // Keyed so moving the issue to another project drops the old project's list.
+                key={issue.projectId}
+                projectId={issue.projectId}
+                milestoneId={issue.milestoneId ?? ''}
+                milestone={issue.milestone}
+                onChange={(milestoneId) => patch({ milestoneId: milestoneId || null })}
+              />
+            </Field>
+          )}
+
+          <Field label="Labels">
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {issue.labels.map((l) => (
+                <Badge key={l.id} variant="outline">
+                  {l.name}
+                  <button
+                    onClick={() => patch({ labels: labelNames.filter((n) => n !== l.name) })}
+                    className="text-muted-foreground hover:text-foreground"
+                    aria-label={`Remove ${l.name}`}
+                  >
+                    <X size={11} />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+            <Input
+              value={newLabel}
+              onChange={(e) => setNewLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !newLabel.trim()) return;
+                patch({ labels: [...labelNames, newLabel.trim()] });
+                setNewLabel('');
+              }}
+              placeholder="Add label…"
+            />
+          </Field>
+
+          {issue.links.length > 0 && (
+            <Field label="Linked from">
+              {issue.links.map((l) => (
+                <div key={l.id} className="flex items-center gap-1.5 text-xs">
+                  <Badge variant="outline" className="rounded-sm border-none bg-raised font-mono">
+                    {l.source.split(':')[0]}
+                  </Badge>
+                  {l.url && (
+                    <a
+                      href={l.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex min-w-0 items-center gap-1 text-primary hover:underline"
+                    >
+                      <span className="truncate">{l.url}</span>
+                      <ExternalLink size={11} className="shrink-0" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </Field>
+          )}
+
+          {!trashed && (
+            <Button
+              variant="destructive"
+              onClick={onDelete}
+              disabled={remove.isPending}
+              className="mt-4"
+            >
+              <Trash2 /> Delete issue
+            </Button>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

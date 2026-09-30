@@ -16,6 +16,7 @@ import { connectorRoutes } from './routes/connectors';
 import { mcpRoutes } from './routes/mcp';
 import { startConnectors, stopConnectors } from './services/connector-runtime';
 import { startRecurringRuntime, stopRecurringRuntime } from './services/recurring-runtime';
+import { startTrashRuntime, stopTrashRuntime } from './services/trash-runtime';
 import { ensureDefaultTeam } from './services/teams';
 import { appRouter } from './trpc';
 
@@ -66,12 +67,14 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
 
 await startConnectors();
 startRecurringRuntime();
+startTrashRuntime();
 
 // Let connectors flush their state (tsx watch restarts and hosts' deploys send SIGTERM).
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     server.close();
     stopRecurringRuntime();
+    stopTrashRuntime();
     void stopConnectors().finally(() => process.exit(0));
   });
 }

@@ -46,6 +46,31 @@ export async function recordCreated(ex: Executor, issueId: string, source: strin
   await ex.insert(issueHistory).values({ issueId, field: 'created', source });
 }
 
+/** Moved to the trash. `at` is the issue's `deletedAt`, so the two match exactly. */
+export async function recordDeleted(ex: Executor, issueId: string, source: string, at: Date) {
+  await ex.insert(issueHistory).values({ issueId, field: 'deleted', source, createdAt: at });
+}
+
+/** Out of the trash. Undoing one's own delete within the burst window erases both instead. */
+export async function recordRestored(ex: Executor, issueId: string, source: string) {
+  const now = new Date();
+  const [last] = await ex
+    .select()
+    .from(issueHistory)
+    .where(eq(issueHistory.issueId, issueId))
+    .orderBy(desc(issueHistory.createdAt))
+    .limit(1);
+  if (
+    last?.field === 'deleted' &&
+    last.source === source &&
+    now.getTime() - last.createdAt.getTime() < COALESCE_MS
+  ) {
+    await ex.delete(issueHistory).where(eq(issueHistory.id, last.id));
+    return;
+  }
+  await ex.insert(issueHistory).values({ issueId, field: 'restored', source, createdAt: now });
+}
+
 async function record(ex: Executor, issueId: string, entry: HistoryEntry, source: string) {
   const now = new Date();
   // Labels carry a delta, not a value, so they aren't merged.

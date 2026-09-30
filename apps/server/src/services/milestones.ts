@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
@@ -26,7 +26,13 @@ export async function listMilestones(projectId: string) {
       })
       .from(issues)
       .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
-      .where(and(eq(issues.projectId, projectId), ne(workflowStates.type, 'canceled')))
+      .where(
+        and(
+          eq(issues.projectId, projectId),
+          isNull(issues.deletedAt),
+          ne(workflowStates.type, 'canceled'),
+        ),
+      )
       .groupBy(issues.milestoneId),
   ]);
   const byId = new Map(counts.map((c) => [c.milestoneId, c]));

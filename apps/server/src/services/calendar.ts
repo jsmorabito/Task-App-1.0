@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { and, asc, eq, isNotNull, notInArray } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { env } from '../env';
 import { renderCalendar, type CalendarEntry } from './ical';
@@ -53,7 +53,11 @@ export async function listCalendarEntries(): Promise<CalendarEntry[]> {
     .innerJoin(teams, eq(teams.id, issues.teamId))
     .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
     .where(
-      and(isNotNull(issues.dueDate), notInArray(workflowStates.type, ['completed', 'canceled'])),
+      and(
+        isNotNull(issues.dueDate),
+        isNull(issues.deletedAt),
+        notInArray(workflowStates.type, ['completed', 'canceled']),
+      ),
     )
     .orderBy(asc(issues.dueDate), asc(teams.key), asc(issues.number));
 

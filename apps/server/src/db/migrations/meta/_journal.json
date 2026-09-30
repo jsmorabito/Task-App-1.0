@@ -78,6 +78,13 @@
       "when": 1790694492860,
       "tag": "0010_sub_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1790731509625,
+      "tag": "0011_issue_trash",
+      "breakpoints": true
     }
   ]
 }

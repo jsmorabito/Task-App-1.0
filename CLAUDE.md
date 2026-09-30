@@ -29,6 +29,7 @@ pnpm db:generate     # after editing apps/server/src/db/schema.ts -> writes a mi
 pnpm db:push         # apply schema directly (dev shortcut); db:studio opens Drizzle Studio
 pnpm typecheck       # all packages
 pnpm test            # unit tests: Obsidian merge/frontmatter (connectors) + auth (server), node:test
+                     # (server files run one at a time: the opt-in *.db.test.ts files share one scratch DB)
 pnpm auth:hash       # prompt for a password → the OWNER_PASSWORD_HASH setting
 docker build -t task-app .   # the production image (see Deploy below)
 pnpm mcp             # run the MCP server on stdio (for MCP clients, not for humans)
@@ -77,7 +78,7 @@ Anywhere an issue is referenced (`ref`) it may be a uuid **or** an identifier �
 ### Activity history (`services/history.ts`, `history-diff.ts`, web `components/IssueActivity.tsx`)
 
 `issue_history` records each change to an issue (created, status, title, description, priority, due date, project,
-milestone, labels) with a `source` like `comments.source` (`user`, `mcp`, or a connector id — `createIssue`/`updateIssue`
+milestone, labels, deleted/restored) with a `source` like `comments.source` (`user`, `mcp`, or a connector id — `createIssue`/`updateIssue`
 take it as a last argument). Writers snapshot the issue before the write and `recordChanges()` diffs it after, inside
 the same transaction, so every path (tRPC, MCP, connectors, the week board's `placeIssues`, `upsertFromExternal`) is
 covered without per-field bookkeeping. `from`/`to` are display snapshots (a status's name, not its id) so the timeline
@@ -114,7 +115,7 @@ per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants
 - **Idempotent writes.** `renderNote` returns the original bytes when the note already matches; a sync that changes
   nothing writes nothing. This is the only thing preventing a watcher ↔ DB feedback loop.
 - **Never destroy user data.** Deleting a note never deletes the issue (it is only re-created on the issue's next
-  change); deleting an issue moves the note to `<vault>/.trash`; a note whose frontmatter fails to parse is left
+  change); deleting an issue (to the app's trash) moves the note to `<vault>/.trash`, and restoring it re-creates the note; a note whose frontmatter fails to parse is left
   untouched; writes are atomic and abort if the note's mtime changed since it was read.
 - **Merge, don't overwrite.** `base` (last-synced snapshot, persisted in `connector_state`) lets each field be won by
   whichever side changed it; same-field conflicts go to the more recently modified side.
@@ -351,6 +352,20 @@ unread; archiving hides activity up to `archived_at`, so the next event brings t
 (`user`, `obsidian`) never count — Obsidian is the owner editing a note, and would flood it on every autosave.
 Opening a row marks it read; `E` archives, `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
+
+### Trash (`issues.deletedAt`, `routes/TrashPage.tsx`, `components/TrashedBanner.tsx`)
+
+Deleting an issue is a soft delete: `deleteIssue()` sets `deletedAt`, records a `deleted` history row and sends the
+`deleted` event (so the Obsidian note moves to the vault's `.trash`, as before). `restoreIssue()` clears it and sends an
+`upsert`, which re-creates the note. Comments, history, labels and links are kept throughout. `resolveIssueId()` treats a
+trashed issue as not found ("is in the trash") unless `includeDeleted`, which covers update, comment, parent refs and
+MCP; **any new query on `issues` must add `isNull(issues.deletedAt)`** (lists, inbox, calendar, progress counts all do).
+Only tRPC `issue.get` passes `includeDeleted`, so the issue page opens with a banner (Restore / Delete for good) over an
+`inert` body. Deleting from the page needs no confirmation (it stays on the page; Restore is the undo); a restore within
+5 minutes of one's own delete erases both history rows. Permanent deletion (`purgeIssue`) only works from the trash and
+is web-only; MCP has no delete at all. `services/trash-runtime.ts` purges issues trashed over `TRASH_RETENTION_DAYS`
+(30) at boot and hourly. A connector re-sync (`upsertFromExternal`) leaves a trashed issue alone. `/trash` is reached
+from the palette ("Trash") and Settings.
 
 ### Project activity (`services/project-activity.ts`, `components/ProjectActivity.tsx`)
 

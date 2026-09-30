@@ -12,6 +12,7 @@ import {
   updateInitiative,
 } from './services/initiatives';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
+import { addIssueResource, removeIssueResource } from './services/issue-resources';
 import { clearReminder, setReminder } from './services/reminders';
 import {
   createMilestone,
@@ -26,6 +27,7 @@ import {
 } from './services/project-activity';
 import { createProject, getProject, listProjects, updateProject } from './services/projects';
 import {
+  addIssueResourceInput,
   addProjectCommentInput,
   createInitiativeInput,
   createIssueInput,
@@ -113,7 +115,8 @@ export function createMcpServer() {
   server.registerTool(
     'get_issue',
     {
-      description: 'Get one issue with description, comments, sub-issues, and external links.',
+      description:
+        'Get one issue with description, comments, sub-issues, links (`resources`), and where it came from (`links`).',
       inputSchema: { ref: issueRef.describe('Identifier like TSK-12, or the issue uuid') },
     },
     async ({ ref }) => json(await getIssue(ref)),
@@ -146,6 +149,29 @@ export function createMcpServer() {
       inputSchema: { ref: issueRef, body: z.string().min(1) },
     },
     async ({ ref, body }) => json(await addComment(ref, body, 'mcp')),
+  );
+
+  server.registerTool(
+    'add_link',
+    {
+      description:
+        'Attach a URL to an issue (its Resources, like Linear\'s "Add link"). The title defaults to the page\'s own. Adding a URL the issue already has returns that link. get_issue lists them as `resources`.',
+      inputSchema: addIssueResourceInput.shape,
+    },
+    async (input) => json(await addIssueResource(input, 'mcp')),
+  );
+
+  server.registerTool(
+    'remove_link',
+    {
+      description:
+        "Remove a link from an issue's resources, by its id (from get_issue's `resources`).",
+      inputSchema: { id: z.uuid() },
+    },
+    async ({ id }) => {
+      await removeIssueResource(id, 'mcp');
+      return json({ ok: true });
+    },
   );
 
   server.registerTool(

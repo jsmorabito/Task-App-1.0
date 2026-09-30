@@ -48,6 +48,7 @@ const detailWith = {
   comments: true,
   history: true,
   links: true,
+  resources: true,
 } as const;
 
 /** Adds `identifier` (TSK-12) and flattens the label join rows. */
@@ -182,6 +183,7 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
       .map((c) => ({ ...c, identifier: `${c.team.key}-${c.number}` })),
     comments: row.comments.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     history: row.history.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    resources: row.resources.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     purgeAt: purgeDate(row.deletedAt),
     reminder: await pendingReminder(db, row.id),
   };

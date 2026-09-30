@@ -1,9 +1,11 @@
+import { Link2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { formatMonthDay, formatTime } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
 import { AVATARS } from '../lib/pixelArt';
 import type { IssueDetail } from '../lib/trpc';
 import { PriorityIcon, StatusIcon } from './Icons';
+import { LinkFavicon, linkLabel } from './IssueResources';
 import { PixelSprite, usePixelArt } from './PixelSprite';
 
 type HistoryRow = IssueDetail['history'][number];
@@ -118,6 +120,7 @@ export function historyIcon(row: Pick<HistoryRow, 'field' | 'to'>): ReactNode {
     const type = (row.to as { type?: unknown } | null)?.type;
     return isStateType(type) ? <StatusIcon type={type} /> : null;
   }
+  if (row.field === 'link') return <Link2 className="size-3.5 text-muted-foreground" />;
   if (row.field === 'priority' && typeof row.to === 'number') {
     return <PriorityIcon priority={row.to} />;
   }
@@ -229,6 +232,16 @@ export function describe({
       );
     case 'description':
       return 'updated the description';
+    case 'link': {
+      const link = (to ?? from) as { url?: string; title?: string | null; iconUrl?: string | null };
+      const name = (
+        <B>
+          <LinkFavicon src={link.iconUrl ?? null} className="mr-1 inline-block align-[-2px]" />
+          {linkLabel({ url: link.url ?? '', title: link.title ?? null })}
+        </B>
+      );
+      return to ? <>linked {name}</> : <>removed the link {name}</>;
+    }
     case 'deleted':
       return 'moved the issue to the trash';
     case 'restored':

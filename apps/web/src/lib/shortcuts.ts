@@ -30,7 +30,7 @@ export const MOD = 'Mod';
 /**
  * What the `?` sheet lists. The bindings themselves live in `Layout.tsx` (global) and
  * `useListNavigation.ts` (issue list, week board, inbox), `InboxPage.tsx` (E / U), `Reminders.tsx`
- * (⇧H), and
+ * (⇧H), `IssueResources.tsx` (Ctrl+L), and
  * `lib/markdown/keymap.ts` (text formatting): when you change one, change it here.
  */
 export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
@@ -56,7 +56,10 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   },
   {
     title: 'Issue',
-    shortcuts: [{ label: 'Remind me about this issue', keys: [['⇧', 'H']] }],
+    shortcuts: [
+      { label: 'Remind me about this issue', keys: [['⇧', 'H']] },
+      { label: 'Add a link', keys: [['Ctrl', 'L']] },
+    ],
   },
   {
     title: 'Inbox',

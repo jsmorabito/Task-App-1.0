@@ -1,7 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, ChevronRight, ExternalLink, MoreHorizontal, Trash2 } from 'lucide-react';
+import {
+  AlarmClock,
+  ChevronRight,
+  ExternalLink,
+  Link2,
+  MoreHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { cn } from 'cn';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +26,12 @@ import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import {
+  AddLinkShortcut,
+  IssueResources,
+  LinkDialog,
+  useAddLinkHotkey,
+} from '../components/IssueResources';
 import { LabelsField } from '../components/Labels';
 import { Loading } from '../components/Loading';
 import { ReminderControl, RemindMeShortcut } from '../components/Reminders';
@@ -65,6 +78,10 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const [remindOpen, setRemindOpen] = useState(false);
   // "Remind me…" opens its popover once the "…" menu has closed (see `ReminderControl`).
   const remindNext = useRef(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const linkNext = useRef(false);
+  const openLink = useCallback(() => setLinkOpen(true), []);
+  useAddLinkHotkey(openLink, !issue.deletedAt);
   useTabTitle(`${issue.identifier} ${issue.title}`);
 
   // Milestone progress counts issues, so any issue change can move it.
@@ -135,12 +152,21 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                     align="end"
                     className="min-w-48"
                     onCloseAutoFocus={(e) => {
+                      if (linkNext.current) {
+                        e.preventDefault();
+                        linkNext.current = false;
+                        setLinkOpen(true);
+                      }
                       if (!remindNext.current) return;
                       e.preventDefault();
                       remindNext.current = false;
                       setRemindOpen(true);
                     }}
                   >
+                    <DropdownMenuItem onSelect={() => (linkNext.current = true)}>
+                      <Link2 /> Add link…
+                      <AddLinkShortcut />
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => (remindNext.current = true)}>
                       <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
                       <RemindMeShortcut />
@@ -190,6 +216,9 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               ))}
             </div>
           )}
+
+          <IssueResources issue={issue} onAdd={openLink} />
+          <LinkDialog issue={issue} open={linkOpen} onOpenChange={setLinkOpen} />
 
           <div className="mt-6 border-t border-border pt-3">
             <h2 className="mb-3 text-xs font-medium text-muted-foreground">Activity</h2>

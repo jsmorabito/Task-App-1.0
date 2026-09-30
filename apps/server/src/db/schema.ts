@@ -389,7 +389,8 @@ export const issueHistory = pgTable(
       .notNull()
       .references(() => issues.id, { onDelete: 'cascade' }),
     // 'created', 'title', 'description', 'status', 'priority', 'dueDate', 'dueTime', 'project',
-    // 'milestone', 'labels', 'deleted' (moved to the trash), 'restored'.
+    // 'milestone', 'labels', 'deleted' (moved to the trash), 'restored', 'link' (a resource added
+    // or removed: null → { url, title } or back).
     field: text('field').notNull(),
     from: jsonb('from'),
     to: jsonb('to'),
@@ -433,6 +434,29 @@ export const issueReminders = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('issue_reminders_issue_idx').on(t.issueId, t.remindAt)],
+);
+
+/**
+ * Links the owner attached to an issue (Linear's "Add link…", listed under Resources), unlike
+ * `external_links`, which records where a connector's issue came from. `title` is the one typed in
+ * the dialog, else the page's own; `description` and `iconUrl` are read from the page when added.
+ */
+export const issueResources = pgTable(
+  'issue_resources',
+  {
+    id: id(),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    title: text('title'),
+    description: text('description'),
+    iconUrl: text('icon_url'),
+    // Who added it: 'user' or 'mcp'.
+    source: text('source').notNull().default('user'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.issueId, t.url)],
 );
 
 // Ties an issue to the thing it came from (an email thread, a news item, a workout).
@@ -540,6 +564,7 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
   comments: many(comments),
   history: many(issueHistory),
   links: many(externalLinks),
+  resources: many(issueResources),
 }));
 
 export const issueLabelsRelations = relations(issueLabels, ({ one }) => ({
@@ -571,6 +596,10 @@ export const commentsRelations = relations(comments, ({ one }) => ({
 
 export const issueHistoryRelations = relations(issueHistory, ({ one }) => ({
   issue: one(issues, { fields: [issueHistory.issueId], references: [issues.id] }),
+}));
+
+export const issueResourcesRelations = relations(issueResources, ({ one }) => ({
+  issue: one(issues, { fields: [issueResources.issueId], references: [issues.id] }),
 }));
 
 export const externalLinksRelations = relations(externalLinks, ({ one }) => ({

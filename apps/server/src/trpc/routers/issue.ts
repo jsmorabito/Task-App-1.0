@@ -12,11 +12,18 @@ import {
   updateIssue,
 } from '../../services/issues';
 import {
+  addIssueResource,
+  removeIssueResource,
+  updateIssueResource,
+} from '../../services/issue-resources';
+import {
+  addIssueResourceInput,
   createIssueInput,
   issueRef,
   listIssuesInput,
   placeIssuesInput,
   updateIssueInput,
+  updateIssueResourceInput,
 } from '../../services/schemas';
 import { procedure, router } from '../trpc';
 
@@ -44,4 +51,11 @@ export const issueRouter = router({
   addComment: procedure
     .input(z.object({ ref: issueRef, body: z.string().trim().min(1) }))
     .mutation(({ input }) => addComment(input.ref, input.body)),
+  addLink: procedure.input(addIssueResourceInput).mutation(({ input }) => addIssueResource(input)),
+  updateLink: procedure
+    .input(updateIssueResourceInput)
+    .mutation(({ input }) => updateIssueResource(input)),
+  removeLink: procedure
+    .input(z.object({ id: z.uuid() }))
+    .mutation(({ input }) => removeIssueResource(input.id)),
 });

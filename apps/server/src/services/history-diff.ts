@@ -12,6 +12,7 @@
  * - `project`, `milestone`: { name } | null
  * - `labels`: null → { added: string[], removed: string[] }
  * - `created`: null → null
+ * - `link` (written by `recordLink`, not diffed): null → { url, title, iconUrl } (linked) or back (removed)
  */
 
 export type StateSnapshot = { name: string; type: string };
@@ -41,7 +42,11 @@ export type HistoryField =
   | 'milestone'
   | 'labels'
   | 'deleted'
-  | 'restored';
+  | 'restored'
+  | 'link';
+
+/** A resource as the timeline shows it (the title, else the URL, after the page's icon). */
+export type LinkSnapshot = { url: string; title: string | null; iconUrl: string | null };
 
 export type HistoryEntry = { field: HistoryField; from: unknown; to: unknown };
 

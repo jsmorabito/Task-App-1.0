@@ -239,3 +239,19 @@ export const setReminderInput = z.object({
   ref: issueRef,
   remindAt: z.iso.datetime({ offset: true }),
 });
+
+/** Linear's "Add link…". `url` may omit the scheme ("example.com" → https://example.com). */
+export const addIssueResourceInput = z.object({
+  ref: issueRef,
+  url: z.string().trim().min(1).max(2048),
+  // Omitted: the page's own title.
+  title: z.string().max(200).optional(),
+});
+export type AddIssueResourceInput = z.infer<typeof addIssueResourceInput>;
+
+export const updateIssueResourceInput = z.object({
+  id: z.uuid(),
+  // Empty: show the URL.
+  title: z.string().max(200).nullable(),
+});
+export type UpdateIssueResourceInput = z.infer<typeof updateIssueResourceInput>;

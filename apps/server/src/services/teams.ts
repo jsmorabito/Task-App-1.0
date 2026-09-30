@@ -122,7 +122,7 @@ export async function resolveTeam(ex: Executor, ref: { teamId?: string; teamKey?
   return team;
 }
 
-/** Resolve a state by id or name; with neither, the team's first "unstarted" state (Todo). */
+/** Resolve a state by id or name; with neither, the team's first "backlog" state (Backlog). */
 export async function resolveState(
   ex: Executor,
   teamId: string,
@@ -144,9 +144,7 @@ export async function resolveState(
     .orderBy(asc(workflowStates.position));
 
   const state =
-    ref.stateId || ref.state
-      ? states[0]
-      : (states.find((s) => s.type === 'unstarted') ?? states[0]);
+    ref.stateId || ref.state ? states[0] : (states.find((s) => s.type === 'backlog') ?? states[0]);
   if (!state)
     throw new BadRequestError(`Unknown status "${ref.stateId ?? ref.state}" for this team`);
   return state;

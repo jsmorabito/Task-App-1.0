@@ -21,7 +21,7 @@ export const createIssueInput = z.object({
   teamKey: z.string().optional(),
   title: z.string().trim().min(1),
   description: z.string().optional(),
-  // Status: by id or by name (e.g. "In Progress"). Defaults to the team's first "unstarted" state.
+  // Status: by id or by name (e.g. "In Progress"). Defaults to the team's first "backlog" state.
   stateId: z.uuid().optional(),
   state: z.string().optional(),
   priority: priority.optional(),

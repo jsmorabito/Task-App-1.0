@@ -394,9 +394,13 @@ and returned by `getIssue` as `resources`. Not `external_links` (`links`), which
 Opened from the "…" menu, **Ctrl+L** (Ctrl on every platform, like Linear: ⌘L is the browser's address bar) or the
 section's "+". Adding reads the page first (`fetchPreview`: 4s timeout, only the `<head>`, `og:*` then `<title>`/meta
 description, the largest `<link rel=icon>` else `/favicon.ico`; `parsePreview` is pure and tested) — outside the
-transaction, and a page that can't be read still links with no preview. `normalizeUrl` completes a bare address
-(`host:8080/x` is a port, not a scheme) and admits only http(s), `obsidian:` and `mailto:`, so a stored link is safe
-in an `href`. Unique per `(issue, url)`: adding the same URL returns the existing link. Adding/removing is a
+transaction, and a page that can't be read still links with no preview. **SSRF guard:** links can come from Claude
+(whose input may be an email or webhook), so the preview never reads a non-public address (loopback, private,
+link-local, CGNAT/Tailscale, …): checked by a custom DNS `lookup` on the socket (so rebinding can't slip past), on IP
+literals directly (Node skips `lookup` for them), and on every redirect (followed by hand). Such a link is saved with no
+preview; `LINK_PREVIEW_ALLOW_PRIVATE=1` lifts it for a local server. `normalizeUrl` completes a bare address
+(`host:8080/x` is a port, not a scheme; a dotless host needs a typed scheme: `http://macbook:4100`) and admits only
+http(s), `obsidian:` and `mailto:`, so a stored link is safe in an `href`. Unique per `(issue, url)`: adding the same URL returns the existing link. Adding/removing is a
 `link` history row (`recordLink`, `{ url, title, iconUrl }` ↔ null); removing one you just added erases it, like a
 restore. Renames aren't recorded. MCP: `add_link` / `remove_link`. Behavior spec: the OpenSpec capability `issue-links`.
 

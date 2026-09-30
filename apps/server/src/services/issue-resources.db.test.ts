@@ -32,6 +32,12 @@ test(
     await runMigrations();
     await ensureDefaultTeam();
     const issue = await issues.createIssue({ title: 'links' });
+    // Private addresses get no preview by default (SSRF guard); the link is still saved.
+    const guarded = await links.addIssueResource({ ref: issue.id, url: `${page}?guarded` });
+    assert.equal(guarded.title, null);
+    await links.removeIssueResource(guarded.id);
+    // The page below is on localhost, so lift the guard for the rest.
+    process.env.LINK_PREVIEW_ALLOW_PRIVATE = '1';
     const history = async () =>
       (await issues.getIssue(issue.id)).history.filter((h) => h.field === 'link');
     try {
@@ -76,6 +82,7 @@ test(
       await assert.rejects(() => links.removeIssueResource(kept.id), /trash/);
       await assert.rejects(() => links.addIssueResource({ ref: issue.id, url: page }), /trash/);
     } finally {
+      delete process.env.LINK_PREVIEW_ALLOW_PRIVATE;
       server.close();
       await db.delete(schema.issues).where(eq(schema.issues.id, issue.id));
       await pool.end();

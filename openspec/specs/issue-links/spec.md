@@ -11,7 +11,7 @@ with the page's icon, title and description, and recorded in the issue's activit
 
 The system SHALL allow adding a URL to an issue, with an optional title, from the web UI (the issue's
 "…" menu, Ctrl+L, or the Resources "+") and over MCP. An address typed without a scheme SHALL be
-completed (`https://`, or `http://` for localhost). Only web, `obsidian:` and `mailto:` links SHALL be
+completed (`https://`, or `http://` for localhost); a host without a dot is accepted only with a typed scheme. Only web, `obsidian:` and `mailto:` links SHALL be
 accepted.
 
 #### Scenario: Add a link with no title
@@ -28,6 +28,12 @@ accepted.
 
 - **WHEN** the page is unreachable, slow or not HTML
 - **THEN** the link is still added, with no preview
+
+#### Scenario: Link to a private address
+
+- **WHEN** the URL (or a redirect from it) points at a loopback, private, link-local or other non-public address
+- **THEN** the server does not fetch it; the link is still added, with no preview (unless
+  `LINK_PREVIEW_ALLOW_PRIVATE=1` is set on the server)
 
 #### Scenario: Not a link
 

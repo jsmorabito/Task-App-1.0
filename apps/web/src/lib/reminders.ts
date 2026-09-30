@@ -63,8 +63,12 @@ const weekdayIndex = (word: string) =>
 const monthIndex = (word: string) =>
   word.length >= 3 ? MONTHS.findIndex((m) => word.startsWith(m)) : -1;
 
-/** `4pm`, `4 pm`, `4:30pm`, `16:00`, `noon`, `midnight` → [hours, minutes]. */
-function parseTime(text: string): [number, number] | null {
+/**
+ * `4pm`, `4 pm`, `4:30pm`, `16:00`, `noon`, `midnight` → [hours, minutes]. With `bareHour`, also a
+ * plain hour ("friday at 4"): 1–6 mean the afternoon, as people mean them; 7–12 and 13–23 are
+ * taken as written.
+ */
+function parseTime(text: string, { bareHour = false } = {}): [number, number] | null {
   if (text === 'noon') return [12, 0];
   if (text === 'midnight') return [0, 0];
   const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$/.exec(text);
@@ -72,9 +76,12 @@ function parseTime(text: string): [number, number] | null {
   let hours = Number(m[1]);
   const minutes = Number(m[2] ?? 0);
   const meridiem = m[3]?.[0];
-  // A bare number ("4") is too ambiguous to be a time; "16:00" or "4pm" is not.
-  if (!meridiem && m[2] === undefined) return null;
   if (minutes > 59) return null;
+  // Typed alone, a bare number ("4") is too ambiguous to be a time; after a day it isn't.
+  if (!meridiem && m[2] === undefined) {
+    if (!bareHour || hours > 23) return null;
+    return [hours >= 1 && hours <= 6 ? hours + 12 : hours, 0];
+  }
   if (meridiem) {
     if (hours < 1 || hours > 12) return null;
     hours = (hours % 12) + (meridiem === 'p' ? 12 : 0);
@@ -88,7 +95,7 @@ function splitTime(text: string): { day: string; time: [number, number] | null }
     text,
   );
   if (m) {
-    const time = parseTime(m[2]!);
+    const time = parseTime(m[2]!, { bareHour: true });
     if (time) return { day: m[1]!, time };
   }
   return { day: text, time: null };
@@ -133,10 +140,12 @@ function parse(text: string, now: Date): Date | null {
     return today > now ? today : at(plusDays(now, 1), ...time);
   }
 
+  // "oct 5" splits as "oct" at 5; when the day part doesn't parse, the whole text is the day.
   const split = splitTime(text);
-  const [hours, minutes] = split.time ?? [MORNING, 0];
-  const day = parseDay(split.day, now);
-  return day ? at(day, hours, minutes) : null;
+  const withTime = split.time && parseDay(split.day, now);
+  if (withTime) return at(withTime, ...split.time!);
+  const day = parseDay(text, now);
+  return day ? at(day, MORNING) : null;
 }
 
 function parseDay(text: string, now: Date): Date | null {

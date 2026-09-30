@@ -54,6 +54,15 @@ describe('parseReminder', () => {
     assert.equal(parse('today 5pm'), local(2026, 9, 30, 17).getTime());
   });
 
+  it('reads a bare hour after a day, 1–6 as the afternoon', () => {
+    assert.equal(parse('next monday at 10'), local(2026, 10, 5, 10).getTime());
+    assert.equal(parse('friday 10'), local(2026, 10, 2, 10).getTime());
+    assert.equal(parse('tomorrow at 4'), local(2026, 10, 1, 16).getTime());
+    assert.equal(parse('tomorrow 18'), local(2026, 10, 1, 18).getTime());
+    assert.equal(parse('oct 5 10'), local(2026, 10, 5, 10).getTime());
+    assert.equal(parse('tomorrow 24'), undefined);
+  });
+
   it('reads calendar dates, rolling past ones to next year', () => {
     assert.equal(parse('oct 5'), local(2026, 10, 5).getTime());
     assert.equal(parse('5th of October 2pm'), local(2026, 10, 5, 14).getTime());

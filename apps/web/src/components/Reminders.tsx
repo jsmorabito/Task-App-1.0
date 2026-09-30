@@ -279,15 +279,19 @@ function CustomReminderDialog({
   // First day of the left-hand month.
   const [month, setMonth] = useState(() => todayISO().slice(0, 8) + '01');
 
-  // Starts from the pending reminder when rescheduling, else today at 9:00.
+  // Starts from the pending reminder when rescheduling, else today at 9:00 — once, as it opens.
+  // Not on every change of `initial`: each refetch of the issue (window focus) makes a new Date,
+  // and resetting then would throw away what the owner has picked.
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
   useEffect(() => {
     if (!open) return;
-    const start = initial ?? new Date();
-    const iso = toISODate(start);
+    const start = initialRef.current;
+    const iso = toISODate(start ?? new Date());
     setDay(iso);
-    setTime(initial ? `${pad(initial.getHours())}:${pad(initial.getMinutes())}` : '09:00');
+    setTime(start ? `${pad(start.getHours())}:${pad(start.getMinutes())}` : '09:00');
     setMonth(iso.slice(0, 8) + '01');
-  }, [open, initial]);
+  }, [open]);
 
   const [h, m] = time.split(':').map(Number);
   const at = time ? fromISODate(day) : null;

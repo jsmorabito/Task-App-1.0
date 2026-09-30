@@ -3,6 +3,7 @@ import { parseQuickAdd } from '../llm';
 import { calendarFeed } from '../services/calendar';
 import { connectorRouter } from './routers/connector';
 import { inboxRouter } from './routers/inbox';
+import { initiativeRouter } from './routers/initiative';
 import { issueRouter } from './routers/issue';
 import { milestoneRouter } from './routers/milestone';
 import { projectRouter } from './routers/project';
@@ -15,6 +16,7 @@ export const appRouter = router({
   team: teamRouter,
   state: stateRouter,
   label: labelRouter,
+  initiative: initiativeRouter,
   project: projectRouter,
   projectActivity: projectActivityRouter,
   milestone: milestoneRouter,

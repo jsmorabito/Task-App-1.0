@@ -1,17 +1,27 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { Box } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Box, Target } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
+  INITIATIVE_STATUSES,
   PRIORITIES,
   PROJECT_HEALTHS,
   PROJECT_STATUSES,
+  type InitiativeStatus,
   type ProjectHealth,
   type ProjectStatus,
   type StateType,
 } from '../lib/meta';
 import { useTRPC } from '../lib/trpc';
-import { HealthIcon, MilestoneIcon, PriorityIcon, ProjectStatusIcon, StatusIcon } from './Icons';
-import { PickerField, type PickerOption } from './Picker';
+import {
+  HealthIcon,
+  InitiativeStatusIcon,
+  MilestoneIcon,
+  PriorityIcon,
+  ProjectStatusIcon,
+  StatusIcon,
+} from './Icons';
+import { Picker, PickerField, type PickerOption } from './Picker';
+import { TeamIcon } from './TeamIcon';
 
 /**
  * `field`: a full-width button with the label, for forms. `icon`: just the icon, for list rows.
@@ -343,5 +353,172 @@ export function ProjectHealthPicker({
       onChange={onChange}
       placeholder="Set health…"
     />
+  );
+}
+
+const INITIATIVE_STATUS_OPTIONS: PickerOption<InitiativeStatus>[] = INITIATIVE_STATUSES.map(
+  (s) => ({
+    value: s.value,
+    label: s.label,
+    icon: <InitiativeStatusIcon status={s.value} />,
+  }),
+);
+
+/** An initiative's status (proposed/planned/active/completed/canceled). */
+export function InitiativeStatusPicker({
+  value,
+  onChange,
+  variant = 'field',
+}: {
+  value: InitiativeStatus;
+  onChange: (status: InitiativeStatus) => void;
+  variant?: Variant;
+}) {
+  return (
+    <PickerField
+      variant={variant}
+      label="Status"
+      value={value}
+      options={INITIATIVE_STATUS_OPTIONS}
+      onChange={onChange}
+      placeholder="Change status…"
+    />
+  );
+}
+
+/**
+ * A team, or none (`''`), in tree order with sub-teams indented. `team` is the fallback shown before
+ * the list loads. One per page, so a plain `useQuery` (unlike the per-row `StatusPicker`).
+ */
+export function TeamPicker({
+  teamId,
+  team,
+  onChange,
+  variant = 'field',
+}: {
+  teamId: string;
+  team: { id: string; key: string; name: string; icon: string | null } | null;
+  onChange: (teamId: string) => void;
+  variant?: Variant;
+}) {
+  const trpc = useTRPC();
+  const { data: teams } = useQuery(trpc.team.list.queryOptions());
+  const icon = (t: { key: string; icon: string | null }) => (
+    <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />
+  );
+  const none: PickerOption<string> = { value: '', label: 'No team', icon: <Box size={14} /> };
+  const options: PickerOption<string>[] = [
+    none,
+    ...(teams ?? []).map((t) => ({
+      value: t.id,
+      label: t.name,
+      keywords: [t.key],
+      icon: icon(t),
+      indent: t.depth,
+    })),
+  ];
+  return (
+    <PickerField
+      variant={variant}
+      label="Team"
+      value={teamId}
+      options={options}
+      fallback={team ? { value: team.id, label: team.name, icon: icon(team) } : none}
+      onChange={onChange}
+      placeholder="Set team…"
+      searchable
+    />
+  );
+}
+
+/**
+ * "Add …" pickers: a trigger of the caller's choosing (`children`) that lists items not in
+ * `exclude` and calls `onPick`. The list is fetched when first opened.
+ */
+function AddPicker({
+  title,
+  placeholder,
+  options,
+  onPick,
+  onOpenChange,
+  children,
+}: {
+  title: string;
+  placeholder: string;
+  options: PickerOption<string>[];
+  onPick: (id: string) => void;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Picker
+      value=""
+      options={options}
+      onChange={(id) => id && onPick(id)}
+      title={title}
+      placeholder={placeholder}
+      searchable
+      onOpenChange={onOpenChange}
+    >
+      {children}
+    </Picker>
+  );
+}
+
+/** Adds a project to something (an initiative): lists the projects not in `exclude`. */
+export function AddProjectPicker({
+  exclude,
+  onPick,
+  children,
+}: {
+  exclude: string[];
+  onPick: (projectId: string) => void;
+  children: ReactNode;
+}) {
+  const trpc = useTRPC();
+  const [opened, setOpened] = useState(false);
+  const { data } = useQuery({ ...trpc.project.list.queryOptions(), enabled: opened });
+  const options = (data ?? [])
+    .filter((p) => !exclude.includes(p.id))
+    .map((p) => ({ value: p.id, label: p.name, icon: <ProjectStatusIcon status={p.status} /> }));
+  return (
+    <AddPicker
+      title="Add project"
+      placeholder="Add project…"
+      options={options}
+      onPick={onPick}
+      onOpenChange={(open) => open && setOpened(true)}
+    >
+      {children}
+    </AddPicker>
+  );
+}
+
+/** Adds something (a project) to an initiative: lists the initiatives not in `exclude`. */
+export function AddInitiativePicker({
+  exclude,
+  onPick,
+  children,
+}: {
+  exclude: string[];
+  onPick: (initiativeId: string) => void;
+  children: ReactNode;
+}) {
+  const trpc = useTRPC();
+  const [opened, setOpened] = useState(false);
+  const { data } = useQuery({ ...trpc.initiative.list.queryOptions(), enabled: opened });
+  const options = (data ?? [])
+    .filter((i) => !exclude.includes(i.id))
+    .map((i) => ({ value: i.id, label: i.name, icon: <Target size={14} /> }));
+  return (
+    <AddPicker
+      title="Add to initiative"
+      placeholder="Add to initiative…"
+      options={options}
+      onPick={onPick}
+      onOpenChange={(open) => open && setOpened(true)}
+    >
+      {children}
+    </AddPicker>
   );
 }

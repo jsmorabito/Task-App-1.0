@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Settings,
+  Target,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -128,6 +129,11 @@ export function BottomTabBar({
             <Search /> Search
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to="/initiatives">
+              <Target /> Initiatives
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link to="/teams">
               <Users /> All teams

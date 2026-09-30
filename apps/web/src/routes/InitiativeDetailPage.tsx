@@ -1,0 +1,344 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { cn } from 'cn';
+import { Link2, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { DateChip } from '../components/Chip';
+import { Field } from '../components/Field';
+import { MilestoneIcon, ProjectStatusIcon } from '../components/Icons';
+import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import {
+  AddProjectPicker,
+  InitiativeStatusPicker,
+  PriorityPicker,
+  TeamPicker,
+} from '../components/IssuePickers';
+import { LabelsChip, LabelsField } from '../components/Labels';
+import { Loading } from '../components/Loading';
+import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
+import { formatMonthDay } from '../lib/dates';
+import { useTabTitle } from '../lib/tabs';
+import { useTRPC, type RouterInputs, type RouterOutputs } from '../lib/trpc';
+import { useIsPhone } from '../lib/useViewport';
+
+type InitiativeDetail = RouterOutputs['initiative']['get'];
+type InitiativePatch = RouterInputs['initiative']['update']['patch'];
+type Progress = InitiativeDetail['progress'];
+
+export function InitiativeDetailPage() {
+  const trpc = useTRPC();
+  const { id = '' } = useParams();
+  const { data: initiative, isPending, error } = useQuery(trpc.initiative.get.queryOptions({ id }));
+
+  if (isPending) return <Loading className="p-6" />;
+  if (error) {
+    return (
+      <div className="p-6 text-sm">
+        <p className="text-destructive">{error.message}</p>
+        <Link to="/initiatives" className="text-primary hover:underline">
+          Back to all initiatives
+        </Link>
+      </div>
+    );
+  }
+  // Keyed by id so switching initiatives resets the uncontrolled title/description fields.
+  return <InitiativeView key={initiative.id} initiative={initiative} />;
+}
+
+/** "50% · 2 of 4 issues", or "No issues yet". */
+const progressText = ({ percent, completed, total }: Progress) =>
+  total ? `${percent}% · ${completed} of ${total} issues` : 'No issues yet';
+
+function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const phone = useIsPhone();
+  useTabTitle(initiative.name);
+
+  // Project pages list their initiatives, so a change here refreshes every initiative query.
+  const refresh = () => queryClient.invalidateQueries(trpc.initiative.pathFilter());
+  const update = useMutation(trpc.initiative.update.mutationOptions({ onSuccess: refresh }));
+  const addProject = useMutation(
+    trpc.initiative.addProject.mutationOptions({ onSuccess: refresh }),
+  );
+  const removeProject = useMutation(
+    trpc.initiative.removeProject.mutationOptions({ onSuccess: refresh }),
+  );
+  const remove = useMutation(
+    trpc.initiative.delete.mutationOptions({
+      onSuccess: () => {
+        // Drop this page's query rather than invalidate it: a refetch would 404 on the way out.
+        navigate('/initiatives');
+        queryClient.removeQueries(trpc.initiative.get.queryFilter({ id: initiative.id }));
+        return queryClient.invalidateQueries(trpc.initiative.list.pathFilter());
+      },
+    }),
+  );
+
+  const patch = (p: InitiativePatch) => update.mutate({ id: initiative.id, patch: p });
+  const confirmDelete = () =>
+    confirm(`Delete ${initiative.name}? Its projects are kept.`) &&
+    remove.mutate({ id: initiative.id });
+  const labelNames = initiative.labels.map((l) => l.name);
+  const linked = initiative.projects.map((p) => p.id);
+  const add = (projectId: string) => addProject.mutate({ initiativeId: initiative.id, projectId });
+  const unlink = (projectId: string) =>
+    removeProject.mutate({ initiativeId: initiative.id, projectId });
+
+  const title = (
+    <InlineInput
+      defaultValue={initiative.name}
+      onBlur={(e) => {
+        const name = e.target.value.trim();
+        if (name && name !== initiative.name) patch({ name });
+      }}
+      enterKeyHint={phone ? 'done' : undefined}
+      onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
+      className={
+        phone
+          ? 'mt-1 text-2xl font-semibold tracking-tight md:text-2xl'
+          : 'text-xl font-semibold tracking-tight md:text-xl'
+      }
+    />
+  );
+
+  const description = (
+    <InlineMarkdownEditor
+      defaultValue={initiative.description ?? ''}
+      onBlur={(value) =>
+        value !== (initiative.description ?? '') && patch({ description: value || null })
+      }
+      placeholder="Add a description…"
+      rows={phone ? 3 : 6}
+      toolbar={phone ? 'floating' : undefined}
+      autoGrow={phone}
+      className={
+        phone
+          ? 'mt-4 resize-none text-base leading-relaxed md:text-base'
+          : 'mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel'
+      }
+    />
+  );
+
+  const projects = (
+    <div className="flex flex-col">
+      {initiative.projects.length === 0 && (
+        <p className={cn('text-muted-foreground', phone ? 'py-2 text-base' : 'py-1 text-sm')}>
+          No projects yet. Add the projects that work toward this goal.
+        </p>
+      )}
+      {initiative.projects.map((project) => (
+        <div
+          key={project.id}
+          className={cn(
+            'flex items-center gap-2 border-b border-border/60',
+            phone ? 'h-11 text-base' : 'h-9',
+          )}
+        >
+          <Link
+            to={`/project/${project.id}`}
+            className={cn(
+              'flex h-full min-w-0 flex-1 items-center gap-2.5',
+              phone ? 'active:bg-accent' : 'rounded-md px-1 hover:bg-accent',
+            )}
+          >
+            <ProjectStatusIcon status={project.status} />
+            <span className="min-w-0 flex-1 truncate">{project.name}</span>
+            <MilestoneIcon progress={project.progress} />
+            <span className="w-9 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+              {project.progress.percent}%
+            </span>
+            {project.targetDate && !phone && (
+              <span
+                className="w-12 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+                title={project.targetDate}
+              >
+                {formatMonthDay(project.targetDate)}
+              </span>
+            )}
+          </Link>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size={phone ? 'icon' : 'icon-xs'}
+                onClick={() => unlink(project.id)}
+                disabled={removeProject.isPending}
+                aria-label={`Remove ${project.name} from this initiative`}
+                className="shrink-0 text-muted-foreground"
+              >
+                <X />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Remove from initiative</TooltipContent>
+          </Tooltip>
+        </div>
+      ))}
+    </div>
+  );
+
+  if (phone) {
+    return (
+      <div className="pb-8">
+        <PhoneHeader fallback="/initiatives">
+          <InitiativeMenu onDelete={confirmDelete} />
+        </PhoneHeader>
+
+        <div className="px-4">
+          <div className="mt-1 text-sm text-muted-foreground">Initiative</div>
+          {title}
+        </div>
+
+        <div className="mx-2 mt-3 flex flex-wrap gap-2 rounded-3xl bg-panel p-2">
+          <InitiativeStatusPicker
+            variant="chip"
+            value={initiative.status}
+            onChange={(status) => patch({ status })}
+          />
+          <PriorityPicker
+            variant="chip"
+            value={initiative.priority}
+            onChange={(priority) => patch({ priority })}
+          />
+          <DateChip
+            variant="secondary"
+            label="Target date"
+            value={initiative.targetDate ?? ''}
+            onChange={(targetDate) => patch({ targetDate: targetDate || null })}
+          />
+          <TeamPicker
+            variant="chip"
+            teamId={initiative.teamId ?? ''}
+            team={initiative.team}
+            onChange={(teamId) => patch({ teamId: teamId || null })}
+          />
+          <LabelsChip labels={labelNames} onChange={(labels) => patch({ labels })} />
+        </div>
+
+        <div className="px-4">
+          <p className="mt-3 text-sm text-muted-foreground">
+            Progress: {progressText(initiative.progress)}
+          </p>
+          {description}
+        </div>
+
+        <section className="mt-8 border-t border-border px-4 pt-5">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-lg font-medium">Projects</h2>
+            <AddProjectPicker exclude={linked} onPick={add}>
+              <RoundButton aria-label="Add project">
+                <Plus />
+              </RoundButton>
+            </AddProjectPicker>
+          </div>
+          {projects}
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto grid max-w-5xl grid-cols-[1fr_15rem] gap-8 px-6 py-5">
+      <div className="min-w-0">
+        <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
+          <Link to="/initiatives" className="hover:text-foreground">
+            Initiatives
+          </Link>
+        </div>
+        {title}
+        {description}
+
+        <section className="mt-6 border-t border-border pt-3">
+          <div className="mb-1 flex h-7 items-center justify-between">
+            <h2 className="text-xs font-medium text-muted-foreground">
+              Projects{' '}
+              <span className="tabular-nums">
+                {initiative.projects.length > 0 && initiative.projects.length}
+              </span>
+            </h2>
+            <AddProjectPicker exclude={linked} onPick={add}>
+              <Button variant="ghost" size="xs" className="text-muted-foreground">
+                <Plus /> Add project
+              </Button>
+            </AddProjectPicker>
+          </div>
+          {projects}
+        </section>
+      </div>
+
+      <aside className="flex flex-col gap-3 text-sm">
+        <Field label="Status">
+          <InitiativeStatusPicker
+            value={initiative.status}
+            onChange={(status) => patch({ status })}
+          />
+        </Field>
+        <Field label="Priority">
+          <PriorityPicker
+            value={initiative.priority}
+            onChange={(priority) => patch({ priority })}
+          />
+        </Field>
+        <Field label="Target date">
+          <Input
+            type="date"
+            value={initiative.targetDate ?? ''}
+            onChange={(e) => patch({ targetDate: e.target.value || null })}
+          />
+        </Field>
+        <Field label="Team">
+          <TeamPicker
+            teamId={initiative.teamId ?? ''}
+            team={initiative.team}
+            onChange={(teamId) => patch({ teamId: teamId || null })}
+          />
+        </Field>
+        <Field label="Labels">
+          <LabelsField labels={labelNames} onChange={(labels) => patch({ labels })} />
+        </Field>
+        <Field label="Progress">
+          <div className="flex items-center gap-2 text-sm">
+            <MilestoneIcon progress={initiative.progress} />
+            {progressText(initiative.progress)}
+          </div>
+        </Field>
+
+        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
+          <Trash2 /> Delete initiative
+        </Button>
+      </aside>
+    </div>
+  );
+}
+
+function InitiativeMenu({ onDelete }: { onDelete: () => void }) {
+  const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <RoundButton aria-label="More actions">
+          <MoreHorizontal />
+        </RoundButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuItem onSelect={copyLink}>
+          <Link2 /> Copy link
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+          <Trash2 /> Delete initiative
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

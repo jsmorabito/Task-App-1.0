@@ -95,10 +95,11 @@ percentages would weigh a 2-issue project like a 200-issue one.
   `InitiativeStatusIcon` in `Icons.tsx` maps and delegates to `StatusIcon`; `INITIATIVE_STATUSES` goes in
   `lib/meta.ts`.
 - Pickers: `InitiativeStatusPicker` (like `ProjectStatusPicker`), the existing `PriorityPicker`, a new
-  `TeamPicker` (options indented by depth, plus "No team") and an `InitiativePicker` (used by the project page,
-  excluding initiatives already linked). Labels use the issue page's pattern: badges with a remove button
-  and an "Add label…" input on desktop; on phones a chip opening the same popover as `LabelsChip`, which is
-  moved from `IssuePhoneView.tsx` into `components/` so both can use it.
+  `TeamPicker` (options indented by depth, plus "No team"), and two "add" pickers, `AddProjectPicker` and
+  `AddInitiativePicker`: a trigger of the caller's choosing ("Add project", "Add to initiative") over a list that
+  excludes what is already linked. Labels use the issue page's pattern: badges with a remove button and an
+  "Add label…" input on desktop (`LabelsField`); on phones `LabelsChip`, moved from `IssuePhoneView.tsx` into
+  `components/Labels.tsx` so both pages use it.
 - Project list inside the initiative page: rows with `ProjectStatusIcon`, name link, `MilestoneIcon`-style
   progress, target date and a remove button; an "Add project" `ProjectPicker` excluding linked projects.
 - Navigation: a sidebar entry under Projects with a new 7×7 `initiatives` sprite in `NAV` (lucide `Target`

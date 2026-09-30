@@ -145,6 +145,7 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
         aria-label={mode === 'comment' ? 'Comment' : 'Project update'}
         placeholder={mode === 'comment' ? 'Leave a comment…' : 'Write a project update…'}
         rows={3}
+        toolbar="floating"
         className="mt-2 resize-none text-base md:text-sm"
       />
 

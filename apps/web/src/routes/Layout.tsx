@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { BottomTabBar } from '../components/BottomTabBar';
+import { FloatingMarkdownToolbar } from '../components/MarkdownToolbar';
 import { CommandPalette } from '../components/CommandPalette';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
@@ -270,6 +271,7 @@ export function Layout() {
       </div>
 
       <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => setPaletteOpen(true)} />
+      <FloatingMarkdownToolbar />
 
       <CommandPalette
         open={paletteOpen}

@@ -2,6 +2,11 @@ import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, placeholder as placeholderExt } from '@codemirror/view';
 import { cn } from 'cn';
 import { useEffect, useImperativeHandle, useRef } from 'react';
+import {
+  forgetEditor,
+  type ToolbarPlacement,
+  trackActiveEditor,
+} from '@/lib/markdown/activeEditor';
 import { markdownExtensions } from '@/lib/markdown/extensions';
 
 export type MarkdownEditorHandle = { focus: () => void };
@@ -23,6 +28,11 @@ export type MarkdownEditorProps = {
   /** Native event: there's no real `<textarea>` underneath to produce a synthetic one. */
   onKeyDown?: (e: KeyboardEvent) => void;
   'aria-label'?: string;
+  /**
+   * Show the formatting toolbar while focused, on phones (see `lib/markdown/activeEditor.ts`).
+   * Read once, on mount.
+   */
+  toolbar?: ToolbarPlacement;
   ref?: React.Ref<MarkdownEditorHandle>;
 };
 
@@ -45,6 +55,7 @@ function MarkdownEditor({
   className,
   onKeyDown,
   'aria-label': ariaLabel,
+  toolbar,
   ref,
 }: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -65,6 +76,9 @@ function MarkdownEditor({
       doc: lastEmitted.current,
       extensions: [
         markdownExtensions(),
+        toolbar ? trackActiveEditor(toolbar) : [],
+        // Keep the line being typed clear of the floating toolbar when it scrolls into view.
+        toolbar === 'floating' ? EditorView.scrollMargins.of(() => ({ bottom: 72 })) : [],
         disabledCompartment.current.of(EditorView.editable.of(!disabled)),
         ariaLabelCompartment.current.of(
           EditorView.contentAttributes.of(ariaLabel ? { 'aria-label': ariaLabel } : {}),
@@ -90,6 +104,7 @@ function MarkdownEditor({
       // SPA route change that unmounts this component without the user clicking away first) — so
       // an uncontrolled field's `onBlur`-only save must also be flushed unconditionally here.
       onBlurRef.current?.(view.state.doc.toString());
+      forgetEditor(view);
       view.destroy();
       viewRef.current = null;
     };

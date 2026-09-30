@@ -1,5 +1,6 @@
 import { Prec } from '@codemirror/state';
 import { type EditorView, keymap } from '@codemirror/view';
+import { commands, run } from './formatting';
 import { continueList } from './listContinuation';
 
 /**
@@ -39,3 +40,17 @@ export const markdownListKeymap = Prec.high(
     },
   ]),
 );
+
+/** Formatting shortcuts (listed in the `?` sheet, `lib/shortcuts.ts`), same commands as the toolbar. */
+export const markdownFormatKeymap = keymap.of([
+  { key: 'Mod-b', run: (v) => run(v, commands.bold) },
+  { key: 'Mod-i', run: (v) => run(v, commands.italic) },
+  { key: 'Mod-e', run: (v) => run(v, commands.code) },
+  { key: 'Mod-Shift-x', run: (v) => run(v, commands.strike) },
+  { key: 'Mod-Shift-7', run: (v) => run(v, commands.ordered) },
+  { key: 'Mod-Shift-8', run: (v) => run(v, commands.bullet) },
+  { key: 'Mod-Shift-9', run: (v) => run(v, commands.task) },
+  // Only on a list line (the command returns null elsewhere), so Tab still leaves the field.
+  { key: 'Tab', run: (v) => run(v, commands.indent) },
+  { key: 'Shift-Tab', run: (v) => run(v, commands.outdent) },
+]);

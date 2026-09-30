@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
+import { MarkdownToolbar } from '../components/MarkdownToolbar';
 import { Chip, DateChip, TimeChip } from '../components/Chip';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
@@ -34,6 +35,7 @@ import {
   StatusPicker,
 } from '../components/IssuePickers';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
+import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useVisualViewport } from '../lib/useViewport';
@@ -134,6 +136,7 @@ export function IssuePhoneView({
           }
           placeholder="Add description…"
           rows={3}
+          toolbar="floating"
           // Grows with its content, like a document, instead of scrolling inside the page.
           autoGrow
           className="mt-4 resize-none text-base leading-relaxed md:text-base"
@@ -296,6 +299,8 @@ function CommentComposer({
   // above the keyboard, over what is being edited.
   const focused = useFocusedTextField();
   const away = focused !== null && !formRef.current?.contains(focused);
+  const editor = useActiveEditor();
+  const formatting = editor && formRef.current?.contains(editor.view.dom) ? editor : null;
   const hidden = document.documentElement.clientHeight - viewport.top - viewport.height;
   const submit = () => {
     if (!body.trim() || pending) return;
@@ -324,6 +329,9 @@ function CommentComposer({
         away && 'pointer-events-none translate-y-4 opacity-0',
       )}
     >
+      {formatting && (
+        <MarkdownToolbar editor={formatting} className="absolute inset-x-0 bottom-full mb-2" />
+      )}
       <Plus aria-hidden className="m-2.5 size-5 shrink-0 text-muted-foreground" />
       <MarkdownEditor
         value={body}
@@ -331,6 +339,7 @@ function CommentComposer({
         placeholder="Comment"
         aria-label="Comment"
         autoGrow
+        toolbar="inline"
         className="max-h-40 min-h-10 flex-1 overflow-y-auto border-none bg-transparent px-0 py-2 text-base shadow-none focus-within:ring-0 md:text-base dark:bg-transparent"
       />
       <Button

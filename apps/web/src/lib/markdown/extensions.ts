@@ -3,7 +3,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import type { Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { Strikethrough, TaskList } from '@lezer/markdown';
-import { markdownListKeymap } from './keymap';
+import { markdownFormatKeymap, markdownListKeymap } from './keymap';
 import { markdownLiveDecorations } from './liveDecorations';
 import { markdownEditorHighlightStyle, markdownEditorTheme } from './theme';
 
@@ -19,6 +19,7 @@ export function markdownExtensions(): Extension[] {
     history(),
     keymap.of(historyKeymap),
     markdownListKeymap,
+    markdownFormatKeymap,
     markdownLiveDecorations,
     markdownEditorTheme,
     markdownEditorHighlightStyle,

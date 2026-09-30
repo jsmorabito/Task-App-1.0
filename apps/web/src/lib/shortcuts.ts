@@ -29,7 +29,8 @@ export const MOD = 'Mod';
 
 /**
  * What the `?` sheet lists. The bindings themselves live in `Layout.tsx` (global) and
- * `useListNavigation.ts` (issue list, week board, inbox) and `InboxPage.tsx` (E / U): when you change one, change it here.
+ * `useListNavigation.ts` (issue list, week board, inbox) and `InboxPage.tsx` (E / U), and
+ * `lib/markdown/keymap.ts` (text formatting): when you change one, change it here.
  */
 export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   {
@@ -69,6 +70,19 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { label: 'Open the issue', keys: [['Enter'], ['O']] },
       { label: 'Change status', keys: [['S']] },
       { label: 'Set priority', keys: [['P']] },
+    ],
+  },
+  {
+    title: 'Text formatting',
+    shortcuts: [
+      { label: 'Bold', keys: [[MOD, 'B']] },
+      { label: 'Italic', keys: [[MOD, 'I']] },
+      { label: 'Inline code', keys: [[MOD, 'E']] },
+      { label: 'Strikethrough', keys: [[MOD, 'Shift', 'X']] },
+      { label: 'Numbered list', keys: [[MOD, 'Shift', '7']] },
+      { label: 'Bulleted list', keys: [[MOD, 'Shift', '8']] },
+      { label: 'Checklist', keys: [[MOD, 'Shift', '9']] },
+      { label: 'Indent / outdent a list item', keys: [['Tab'], ['Shift', 'Tab']] },
     ],
   },
 ];

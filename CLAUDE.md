@@ -315,6 +315,15 @@ and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invar
   (and `←`/`→`) move to the nearest non-empty column. `WeekBoardPage` is keyed like `IssueListPage` for the same reason.
 - Render keys with the shadcn `Kbd` / `KbdGroup`, not a hand-styled `<kbd>`.
 
+**Markdown formatting** (`lib/markdown/formatting.ts`, `components/MarkdownToolbar.tsx`): descriptions and comments are
+CodeMirror (`ui/markdown-editor.tsx`). The toolbar's and the keymap's commands are the same `(state) => TransactionSpec`
+functions (tested against a bare `EditorState`); they only insert/remove markdown characters. A list item nests at its
+parent's content column (3 spaces under `1. `), or CommonMark won't nest it. The toolbar is phone-only and opt-in per editor:
+`toolbar="floating"` = the app-wide bar above the keyboard (`FloatingMarkdownToolbar` in `Layout`); `toolbar="inline"` = the
+page renders `MarkdownToolbar` itself — required inside a dialog (the create sheet), where a tap outside the dialog closes it.
+Its buttons cancel `mousedown` so a tap never blurs the editor (the keyboard stays up and the uncontrolled `onBlur` save
+doesn't fire mid-edit).
+
 React synthetic events bubble through portals: a popover inside a `<form>` sends its key presses to the form's
 `onKeyDown`. Handlers there must check `e.currentTarget.contains(e.target)` (see `CreateIssueDialog`'s Cmd+Enter).
 

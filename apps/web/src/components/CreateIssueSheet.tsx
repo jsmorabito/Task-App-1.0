@@ -5,11 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { RecurrenceUnit, StateType } from '../lib/meta';
+import { useActiveEditor } from '../lib/markdown/activeEditor';
 import { useVisualViewport } from '../lib/useViewport';
 import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { Chip, DateChip, TimeChip } from './Chip';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
+import { MarkdownToolbar } from './MarkdownToolbar';
 import { Picker, PickerField, type PickerOption } from './Picker';
 
 type Field<T> = { value: T; onChange: (value: T) => void };
@@ -62,6 +64,9 @@ export function CreateIssueSheet({
 }) {
   const viewport = useVisualViewport();
   const descriptionRef = useRef<MarkdownEditorHandle>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const editor = useActiveEditor();
+  const formatting = editor && formRef.current?.contains(editor.view.dom) ? editor : null;
 
   const team = f.team.options.find((o) => o.value === f.team.value);
   const status = f.status.options.find((o) => o.value === f.status.value);
@@ -89,7 +94,7 @@ export function CreateIssueSheet({
           className="fixed inset-x-2 z-50 flex flex-col overflow-hidden rounded-3xl border border-border bg-popover text-popover-foreground duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom"
         >
           <DialogPrimitive.Title className="sr-only">Create issue</DialogPrimitive.Title>
-          <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+          <form ref={formRef} onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
             <header className="flex items-center gap-2 px-4 pt-4 pb-2">
               <DialogPrimitive.Close asChild>
                 <Button
@@ -161,6 +166,7 @@ export function CreateIssueSheet({
                 value={f.description.value}
                 onChange={f.description.onChange}
                 placeholder="Description…"
+                toolbar="inline"
                 // Fills the sheet, so a tap anywhere below the title lands in it.
                 className="mt-2 min-h-0 flex-1 resize-none text-base md:text-base"
               />
@@ -240,6 +246,8 @@ export function CreateIssueSheet({
                 <Sparkles /> {filling ? 'Thinking…' : 'Fill with AI'}
               </Chip>
             </div>
+            {/* Under the chips while the description is being typed, like Linear's. */}
+            {formatting && <MarkdownToolbar editor={formatting} className="mx-3 mb-3 shrink-0" />}
           </form>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

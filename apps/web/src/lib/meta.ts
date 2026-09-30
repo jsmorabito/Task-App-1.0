@@ -28,6 +28,26 @@ export const PROJECT_STATUSES = [
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]['value'];
 
+// An initiative's status (`initiative_status` in the DB), Linear's names. Also the display order of
+// the groups on the initiatives page (`INITIATIVE_STATUS_ORDER`).
+export const INITIATIVE_STATUSES = [
+  { value: 'proposed', label: 'Proposed' },
+  { value: 'planned', label: 'Planned' },
+  { value: 'active', label: 'Active' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'canceled', label: 'Canceled' },
+] as const;
+
+export type InitiativeStatus = (typeof INITIATIVE_STATUSES)[number]['value'];
+
+export const INITIATIVE_STATUS_ORDER: InitiativeStatus[] = [
+  'active',
+  'planned',
+  'proposed',
+  'completed',
+  'canceled',
+];
+
 // A project update's health (`project_health` in the DB). Colors are existing theme tokens:
 // green, orange and red.
 export const PROJECT_HEALTHS = [

@@ -12,6 +12,7 @@ import {
   Plus,
   Settings,
   Sun,
+  Target,
   Trash2,
   Tv,
   Users,
@@ -99,6 +100,7 @@ export function CommandPalette({
   onOpenChange,
   onCreateIssue,
   onCreateProject,
+  onCreateInitiative,
   onCreateTeam,
   onShowShortcuts,
 }: {
@@ -106,6 +108,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
   onCreateIssue: () => void;
   onCreateProject: () => void;
+  onCreateInitiative: () => void;
   onCreateTeam: () => void;
   onShowShortcuts: () => void;
 }) {
@@ -150,6 +153,13 @@ export function CommandPalette({
       },
       { id: 'nav-all', label: 'All issues', Icon: ListTodo, run: go('/') },
       { id: 'nav-projects', label: 'Projects', Icon: Box, run: go('/projects') },
+      {
+        id: 'nav-initiatives',
+        label: 'Initiatives',
+        keywords: ['goals', 'roadmap'],
+        Icon: Target,
+        run: go('/initiatives'),
+      },
       { id: 'nav-week', label: 'Week board', Icon: CalendarDays, run: go('/week') },
       { id: 'nav-teams', label: 'Teams', Icon: Users, run: go('/teams') },
       ...(teams ?? []).flatMap<Cmd>((team) => [
@@ -197,6 +207,14 @@ export function CommandPalette({
       Icon: Box,
       opensDialog: true,
       run: onCreateProject,
+    },
+    {
+      id: 'create-initiative',
+      label: 'New initiative',
+      keywords: ['new', 'add', 'initiative', 'goal'],
+      Icon: Target,
+      opensDialog: true,
+      run: onCreateInitiative,
     },
     {
       id: 'create-team',

@@ -1,6 +1,12 @@
 import { cn } from 'cn';
 import { CircleAlert, TrendingUp, TriangleAlert } from 'lucide-react';
-import { healthMeta, type ProjectHealth, type ProjectStatus, type StateType } from '../lib/meta';
+import {
+  healthMeta,
+  type InitiativeStatus,
+  type ProjectHealth,
+  type ProjectStatus,
+  type StateType,
+} from '../lib/meta';
 import {
   MILESTONE,
   NO_PRIORITY,
@@ -142,6 +148,20 @@ export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
         </svg>
       );
   }
+}
+
+// An initiative status borrows an issue state's shape, so the five differ by shape (the Console
+// theme is one color) and get pixel sprites for free.
+const INITIATIVE_STATE: Record<InitiativeStatus, StateType> = {
+  proposed: 'backlog',
+  planned: 'unstarted',
+  active: 'started',
+  completed: 'completed',
+  canceled: 'canceled',
+};
+
+export function InitiativeStatusIcon({ status }: { status: InitiativeStatus }) {
+  return <StatusIcon type={INITIATIVE_STATE[status]} />;
 }
 
 /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. */

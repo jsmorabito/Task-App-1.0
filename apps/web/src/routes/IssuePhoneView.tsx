@@ -1,15 +1,5 @@
 import { cn } from 'cn';
-import {
-  ArrowUp,
-  Copy,
-  ExternalLink,
-  Link2,
-  MoreHorizontal,
-  Plus,
-  Tag,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowUp, Copy, ExternalLink, Link2, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -20,11 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { MarkdownToolbar } from '../components/MarkdownToolbar';
-import { Chip, DateChip, TimeChip } from '../components/Chip';
+import { DateChip, TimeChip } from '../components/Chip';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
@@ -34,6 +22,7 @@ import {
   ProjectPicker,
   StatusPicker,
 } from '../components/IssuePickers';
+import { LabelsChip } from '../components/Labels';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { TrashedBanner } from '../components/TrashedBanner';
 import { useActiveEditor } from '../lib/markdown/activeEditor';
@@ -226,68 +215,6 @@ function IssueMenu({ issue, onDelete }: { issue: IssueDetail; onDelete?: () => v
         )}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/** "3 labels" (or the one label's name); tap for a popover to remove or add them. */
-function LabelsChip({
-  labels,
-  onChange,
-}: {
-  labels: string[];
-  onChange: (labels: string[]) => void;
-}) {
-  const [draft, setDraft] = useState('');
-  const add = () => {
-    const name = draft.trim();
-    if (name && !labels.includes(name)) onChange([...labels, name]);
-    setDraft('');
-  };
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Chip variant="secondary" empty={!labels.length} className="max-w-full">
-          <Tag />
-          <span className="truncate">
-            {labels.length === 0
-              ? 'Labels'
-              : labels.length === 1
-                ? labels[0]
-                : `${labels.length} labels`}
-          </span>
-        </Chip>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-1 p-1.5">
-        {labels.map((name) => (
-          <div key={name} className="flex h-9 items-center gap-2 pl-2 text-base">
-            <Tag size={14} className="shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{name}</span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove ${name}`}
-              onClick={() => onChange(labels.filter((n) => n !== name))}
-              className="size-8 text-muted-foreground"
-            >
-              <X />
-            </Button>
-          </div>
-        ))}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <Input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Add label…"
-            enterKeyHint="done"
-          />
-        </form>
-      </PopoverContent>
-    </Popover>
   );
 }
 

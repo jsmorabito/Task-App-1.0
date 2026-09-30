@@ -3,6 +3,14 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { db } from './db';
+import {
+  addProjectToInitiative,
+  createInitiative,
+  getInitiative,
+  listInitiatives,
+  removeProjectFromInitiative,
+  updateInitiative,
+} from './services/initiatives';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
 import {
   createMilestone,
@@ -18,16 +26,21 @@ import {
 import { createProject, getProject, listProjects, updateProject } from './services/projects';
 import {
   addProjectCommentInput,
+  createInitiativeInput,
   createIssueInput,
   createMilestoneInput,
   createProjectInput,
+  initiativeProjectInput,
+  initiativeRef,
   issueRef,
+  listInitiativesInput,
   listIssuesInput,
   listProjectsInput,
   milestoneRef,
   postProjectUpdateInput,
   projectRef,
   reorderMilestonesInput,
+  updateInitiativeInput,
   updateIssueInput,
   updateMilestoneInput,
   updateProjectInput,
@@ -242,6 +255,66 @@ export function createMcpServer() {
       await reorderMilestones(args);
       return json(await listMilestones(args.projectId));
     },
+  );
+
+  // Initiatives: goals above projects. No delete tool (deleting is web-only).
+  server.registerTool(
+    'list_initiatives',
+    {
+      description:
+        "List initiatives (goals that group projects), with each one's progress and project count. Filter by status (proposed, planned, active, completed, canceled), by team (includes sub-teams), or by projectId (the initiatives a project belongs to).",
+      inputSchema: listInitiativesInput.shape,
+    },
+    async (args) => json(await listInitiatives(args)),
+  );
+
+  server.registerTool(
+    'get_initiative',
+    {
+      description:
+        'Get one initiative by id, with its labels, its projects (each with progress) and its overall progress.',
+      inputSchema: { id: initiativeRef },
+    },
+    async ({ id }) => json(await getInitiative(id)),
+  );
+
+  server.registerTool(
+    'create_initiative',
+    {
+      description:
+        'Create an initiative. Status defaults to "planned", priority to 0 (1 urgent … 4 low). Description is Markdown; target date is YYYY-MM-DD. Team by teamId or teamKey (optional). Labels are initiative labels by name (created if new, separate from issue labels). projectIds links existing projects.',
+      inputSchema: createInitiativeInput.shape,
+    },
+    async (args) => json(await createInitiative(args)),
+  );
+
+  server.registerTool(
+    'update_initiative',
+    {
+      description:
+        'Update an initiative. Omitted fields are unchanged; null clears description/targetDate/teamId; labels replaces the whole set. Use add/remove_project_to/from_initiative for projects.',
+      inputSchema: { id: initiativeRef, ...updateInitiativeInput.shape },
+    },
+    async ({ id, ...patch }) => json(await updateInitiative(id, patch)),
+  );
+
+  server.registerTool(
+    'add_project_to_initiative',
+    {
+      description:
+        'Add a project to an initiative (a project can be in several). Adding one that is already there changes nothing.',
+      inputSchema: initiativeProjectInput.shape,
+    },
+    async (args) => json(await addProjectToInitiative(args)),
+  );
+
+  server.registerTool(
+    'remove_project_from_initiative',
+    {
+      description: 'Remove a project from an initiative. The project and its issues are unchanged.',
+      inputSchema: initiativeProjectInput.shape,
+    },
+    async (args) => json(await removeProjectFromInitiative(args)),
   );
 
   return server;

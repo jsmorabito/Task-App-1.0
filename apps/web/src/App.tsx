@@ -1,6 +1,8 @@
 import { Route, Routes } from 'react-router';
 import { AuthGate } from './components/AuthGate';
 import { InboxPage } from './routes/InboxPage';
+import { InitiativeDetailPage } from './routes/InitiativeDetailPage';
+import { InitiativeListPage } from './routes/InitiativeListPage';
 import { IssueDetailPage } from './routes/IssueDetailPage';
 import { IssueListPage } from './routes/IssueListPage';
 import {
@@ -30,6 +32,8 @@ export function App() {
             <Route path="team/:teamKey" element={<IssueListPage />} />
             <Route path="team/:teamKey/week" element={<WeekBoardPage />} />
             <Route path="issue/:ref" element={<IssueDetailPage />} />
+            <Route path="initiatives" element={<InitiativeListPage />} />
+            <Route path="initiative/:id" element={<InitiativeDetailPage />} />
             <Route path="projects" element={<ProjectListPage />} />
             <Route path="project/:id" element={<ProjectDetailPage />}>
               <Route index element={<ProjectOverviewTab />} />

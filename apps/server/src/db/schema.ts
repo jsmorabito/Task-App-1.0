@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   date,
@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -38,6 +39,14 @@ export const projectStatus = pgEnum('project_status', [
 export const projectHealth = pgEnum('project_health', ['on_track', 'at_risk', 'off_track']);
 export const relationType = pgEnum('relation_type', ['blocks', 'duplicate', 'related']);
 export const recurrenceUnit = pgEnum('recurrence_unit', ['day', 'week', 'month', 'year']);
+// Linear's initiative statuses (not project_status: no "paused", and "active" rather than "started").
+export const initiativeStatus = pgEnum('initiative_status', [
+  'proposed',
+  'planned',
+  'active',
+  'completed',
+  'canceled',
+]);
 
 export const teams = pgTable('teams', {
   id: id(),
@@ -100,6 +109,66 @@ export const projectMilestones = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('project_milestones_project_idx').on(t.projectId)],
+);
+
+// Linear's initiatives: a goal above projects. Projects link many-to-many (`initiativeProjects`);
+// progress is derived from the linked projects' issues (services/initiatives.ts), never stored.
+export const initiatives = pgTable('initiatives', {
+  id: id(),
+  name: text('name').notNull(),
+  // Markdown, like issue and project descriptions.
+  description: text('description'),
+  status: initiativeStatus('status').notNull().default('planned'),
+  // Linear's convention, like issues: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
+  priority: integer('priority').notNull().default(0),
+  targetDate: date('target_date'),
+  // The owning team (Linear's team initiatives). Informational and a list filter only; deleting the
+  // team leaves the initiative unowned.
+  teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const initiativeProjects = pgTable(
+  'initiative_projects',
+  {
+    initiativeId: uuid('initiative_id')
+      .notNull()
+      .references(() => initiatives.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.initiativeId, t.projectId] }),
+    index('initiative_projects_project_idx').on(t.projectId),
+  ],
+);
+
+// Initiative labels are one app-wide set, apart from the team-scoped issue `labels` (like Linear's).
+// Names are unique regardless of case; `labelIdsForInitiative()` creates them on first use.
+export const initiativeLabels = pgTable(
+  'initiative_labels',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    color: text('color').notNull().default('#7c86ff'),
+  },
+  (t) => [uniqueIndex('initiative_labels_name_idx').on(sql`lower(${t.name})`)],
+);
+
+export const initiativeLabelLinks = pgTable(
+  'initiative_label_links',
+  {
+    initiativeId: uuid('initiative_id')
+      .notNull()
+      .references(() => initiatives.id, { onDelete: 'cascade' }),
+    labelId: uuid('label_id')
+      .notNull()
+      .references(() => initiativeLabels.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.initiativeId, t.labelId] })],
 );
 
 export const cycles = pgTable(
@@ -387,6 +456,36 @@ export const projectsRelations = relations(projects, ({ many }) => ({
   milestones: many(projectMilestones),
   comments: many(projectComments),
   updates: many(projectUpdates),
+  initiatives: many(initiativeProjects),
+}));
+
+export const initiativesRelations = relations(initiatives, ({ one, many }) => ({
+  team: one(teams, { fields: [initiatives.teamId], references: [teams.id] }),
+  projects: many(initiativeProjects),
+  labels: many(initiativeLabelLinks),
+}));
+
+export const initiativeProjectsRelations = relations(initiativeProjects, ({ one }) => ({
+  initiative: one(initiatives, {
+    fields: [initiativeProjects.initiativeId],
+    references: [initiatives.id],
+  }),
+  project: one(projects, { fields: [initiativeProjects.projectId], references: [projects.id] }),
+}));
+
+export const initiativeLabelsRelations = relations(initiativeLabels, ({ many }) => ({
+  initiatives: many(initiativeLabelLinks),
+}));
+
+export const initiativeLabelLinksRelations = relations(initiativeLabelLinks, ({ one }) => ({
+  initiative: one(initiatives, {
+    fields: [initiativeLabelLinks.initiativeId],
+    references: [initiatives.id],
+  }),
+  label: one(initiativeLabels, {
+    fields: [initiativeLabelLinks.labelId],
+    references: [initiativeLabels.id],
+  }),
 }));
 
 export const projectCommentsRelations = relations(projectComments, ({ one }) => ({

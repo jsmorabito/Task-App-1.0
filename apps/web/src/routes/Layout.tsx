@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Settings,
+  Target,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
@@ -18,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { BottomTabBar } from '../components/BottomTabBar';
 import { FloatingMarkdownToolbar } from '../components/MarkdownToolbar';
 import { CommandPalette } from '../components/CommandPalette';
+import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
@@ -52,6 +54,7 @@ export function Layout() {
   const unread = useInboxUnreadCount();
   const [creating, setCreating] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
+  const [creatingInitiative, setCreatingInitiative] = useState(false);
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -72,7 +75,7 @@ export function Layout() {
   useModHotkey(
     'k',
     useCallback(() => setPaletteOpen((open) => !open), []),
-    !creating && !creatingProject && !creatingTeam && !shortcutsOpen,
+    !creating && !creatingProject && !creatingInitiative && !creatingTeam && !shortcutsOpen,
   );
   useModHotkey(
     '\\',
@@ -147,6 +150,11 @@ export function Layout() {
         <NavLink to="/projects" className={navCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={Box} pixel="projects" /> Projects
+          </span>
+        </NavLink>
+        <NavLink to="/initiatives" className={navCls}>
+          <span className="flex items-center gap-2">
+            <NavIcon icon={Target} pixel="initiatives" /> Initiatives
           </span>
         </NavLink>
       </nav>
@@ -278,6 +286,7 @@ export function Layout() {
         onOpenChange={setPaletteOpen}
         onCreateIssue={() => setCreating(true)}
         onCreateProject={() => setCreatingProject(true)}
+        onCreateInitiative={() => setCreatingInitiative(true)}
         onCreateTeam={() => setCreatingTeam(true)}
         onShowShortcuts={() => setShortcutsOpen(true)}
       />
@@ -288,6 +297,9 @@ export function Layout() {
         <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />
       )}
       {creatingProject && <CreateProjectDialog onClose={() => setCreatingProject(false)} />}
+      {creatingInitiative && (
+        <CreateInitiativeDialog onClose={() => setCreatingInitiative(false)} />
+      )}
       {creatingTeam && <CreateTeamDialog onClose={() => setCreatingTeam(false)} />}
     </div>
   );

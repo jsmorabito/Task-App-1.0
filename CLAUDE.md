@@ -398,6 +398,20 @@ page's Overview description is keyed by its saved value (uncontrolled field that
 prefetches the tab's issues/milestones so they don't wait on `project.get`.
 Behavior spec: the OpenSpec capability `project-activity`.
 
+### Initiatives (`services/initiatives.ts`, `routes/InitiativeListPage.tsx`, `routes/InitiativeDetailPage.tsx`)
+
+Linear's initiatives: a goal above projects, at `/initiatives` and `/initiative/:id`. Projects link **many-to-many**
+through `initiative_projects` (both FKs cascade, so deleting either side only drops the link; adding twice is
+`ON CONFLICT DO NOTHING`). Status is its own enum (`initiative_status`: proposed/planned/active/completed/canceled —
+not `project_status`), priority is issues' 0–4, the owning team is optional (`SET NULL`; the list filter takes the
+team's subtree). **Labels are a separate app-wide set** (`initiative_labels`, unique on `lower(name)`, created on first
+use by name), never the team-scoped issue `labels`. Progress is never stored: two grouped queries (per initiative for
+the list, per project for the detail) with the project/milestone definition (completed ÷ non-canceled, non-trashed
+issues, `progressPercent()`). The project page lists a project's initiatives via `initiative.list({ projectId })`
+(`components/ProjectInitiatives.tsx`); project mutations invalidate `initiative.*` since those embed project names.
+Status icons reuse issue state shapes (`InitiativeStatusIcon`). MCP has no delete tool (web-only, with `confirm()`).
+Behavior spec: the OpenSpec capability `initiatives`.
+
 ### Teams page (`routes/TeamListPage.tsx`, `components/CreateTeamDialog.tsx`)
 
 `/teams` lists every team and creates new ones (so do the sidebar's "Teams" heading + "+", and the palette's

@@ -1,0 +1,297 @@
+import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { db, schema, type Executor } from '../db';
+import { NotFoundError } from './errors';
+import { progressPercent } from './project-activity-feed';
+import type {
+  CreateInitiativeInput,
+  InitiativeProjectInput,
+  ListInitiativesInput,
+  UpdateInitiativeInput,
+} from './schemas';
+import { teamSubtreeIds } from './teams';
+
+const {
+  initiatives,
+  initiativeProjects,
+  initiativeLabels,
+  initiativeLabelLinks,
+  projects,
+  teams,
+  issues,
+  workflowStates,
+} = schema;
+
+export type Progress = { total: number; completed: number; percent: number };
+const NO_PROGRESS: Progress = { total: 0, completed: 0, percent: 0 };
+
+/**
+ * Completed issues among the non-canceled, non-trashed issues of the linked projects — the same
+ * definition as a project's or milestone's progress. An issue has one project and a link is unique
+ * per (initiative, project), so each issue counts once per group without DISTINCT. `by` picks the
+ * grouping: per initiative (the list) or per project (the detail page's project rows).
+ */
+async function progressBy(ex: Executor, by: 'initiative' | 'project', ids: string[]) {
+  const out = new Map<string, Progress>();
+  if (!ids.length) return out;
+  const key = by === 'initiative' ? initiativeProjects.initiativeId : issues.projectId;
+  const scope =
+    by === 'initiative'
+      ? inArray(initiativeProjects.initiativeId, ids)
+      : inArray(issues.projectId, ids);
+  const counted = and(scope, isNull(issues.deletedAt), ne(workflowStates.type, 'canceled'));
+  const completed =
+    sql<number>`count(*) filter (where ${workflowStates.type} = 'completed')`.mapWith(Number);
+  const rows =
+    by === 'initiative'
+      ? await ex
+          .select({ id: key, total: count(), completed })
+          .from(initiativeProjects)
+          .innerJoin(issues, eq(issues.projectId, initiativeProjects.projectId))
+          .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
+          .where(counted)
+          .groupBy(key)
+      : await ex
+          .select({ id: key, total: count(), completed })
+          .from(issues)
+          .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
+          .where(counted)
+          .groupBy(key);
+  for (const row of rows) {
+    if (!row.id) continue;
+    out.set(row.id, {
+      total: row.total,
+      completed: row.completed,
+      percent: progressPercent(row.completed, row.total),
+    });
+  }
+  return out;
+}
+
+/** The owning team for a write: `undefined` = not specified, `null` = none. Unknown = not found. */
+async function resolveTeamId(
+  ex: Executor,
+  ref: { teamId?: string | null; teamKey?: string },
+): Promise<string | null | undefined> {
+  if (ref.teamKey) {
+    const [team] = await ex
+      .select({ id: teams.id })
+      .from(teams)
+      .where(eq(teams.key, ref.teamKey.toUpperCase()));
+    if (!team) throw new NotFoundError(`Team ${ref.teamKey} not found`);
+    return team.id;
+  }
+  if (!ref.teamId) return ref.teamId;
+  const [team] = await ex.select({ id: teams.id }).from(teams).where(eq(teams.id, ref.teamId));
+  if (!team) throw new NotFoundError(`Team ${ref.teamId} not found`);
+  return team.id;
+}
+
+async function assertProjectsExist(ex: Executor, ids: string[]) {
+  if (!ids.length) return;
+  const found = await ex
+    .select({ id: projects.id })
+    .from(projects)
+    .where(inArray(projects.id, ids));
+  const known = new Set(found.map((p) => p.id));
+  const missing = ids.find((id) => !known.has(id));
+  if (missing) throw new NotFoundError(`Project ${missing} not found`);
+}
+
+/**
+ * Initiative label ids for these names, creating the missing ones. Names match regardless of case
+ * (a unique index on lower(name)); the insert skips existing names, so concurrent writers can't
+ * create a duplicate, and the select then returns whichever row won.
+ */
+async function labelIdsFor(ex: Executor, names: string[]) {
+  const byLower = new Map<string, string>();
+  for (const name of names.map((n) => n.trim()).filter(Boolean)) {
+    if (!byLower.has(name.toLowerCase())) byLower.set(name.toLowerCase(), name);
+  }
+  if (!byLower.size) return [];
+  await ex
+    .insert(initiativeLabels)
+    .values([...byLower.values()].map((name) => ({ name })))
+    .onConflictDoNothing();
+  const rows = await ex
+    .select({ id: initiativeLabels.id })
+    .from(initiativeLabels)
+    .where(inArray(sql`lower(${initiativeLabels.name})`, [...byLower.keys()]));
+  return rows.map((r) => r.id);
+}
+
+async function setLabels(ex: Executor, initiativeId: string, names: string[]) {
+  await ex.delete(initiativeLabelLinks).where(eq(initiativeLabelLinks.initiativeId, initiativeId));
+  const ids = await labelIdsFor(ex, names);
+  if (ids.length) {
+    await ex.insert(initiativeLabelLinks).values(ids.map((labelId) => ({ initiativeId, labelId })));
+  }
+}
+
+async function linkProjects(ex: Executor, initiativeId: string, projectIds: string[]) {
+  if (!projectIds.length) return;
+  await ex
+    .insert(initiativeProjects)
+    .values(projectIds.map((projectId) => ({ initiativeId, projectId })))
+    .onConflictDoNothing();
+}
+
+async function assertInitiativeExists(ex: Executor, id: string) {
+  const [row] = await ex
+    .select({ id: initiatives.id })
+    .from(initiatives)
+    .where(eq(initiatives.id, id));
+  if (!row) throw new NotFoundError(`Initiative ${id} not found`);
+}
+
+const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name);
+
+export async function listInitiatives(filter: ListInitiativesInput = {}) {
+  const conditions: (SQL | undefined)[] = [];
+  if (filter.status) conditions.push(eq(initiatives.status, filter.status));
+  if (filter.teamId || filter.teamKey) {
+    // Like issue lists, a parent team's view includes its sub-teams'.
+    const teamIds = await teamSubtreeIds(db, filter);
+    conditions.push(teamIds.length ? inArray(initiatives.teamId, teamIds) : sql`false`);
+  }
+  if (filter.projectId) {
+    conditions.push(
+      inArray(
+        initiatives.id,
+        db
+          .select({ id: initiativeProjects.initiativeId })
+          .from(initiativeProjects)
+          .where(eq(initiativeProjects.projectId, filter.projectId)),
+      ),
+    );
+  }
+  const rows = await db.query.initiatives.findMany({
+    where: and(...conditions),
+    with: { team: true, labels: { with: { label: true } }, projects: true },
+    orderBy: [asc(initiatives.name)],
+  });
+  const progress = await progressBy(
+    db,
+    'initiative',
+    rows.map((r) => r.id),
+  );
+  return rows.map(({ labels, projects: links, ...rest }) => ({
+    ...rest,
+    labels: labels.map((l) => l.label).toSorted(byName),
+    projectCount: links.length,
+    progress: progress.get(rest.id) ?? NO_PROGRESS,
+  }));
+}
+
+export async function getInitiative(id: string) {
+  const row = await db.query.initiatives.findFirst({
+    where: eq(initiatives.id, id),
+    with: {
+      team: true,
+      labels: { with: { label: true } },
+      projects: { with: { project: true } },
+    },
+  });
+  if (!row) throw new NotFoundError(`Initiative ${id} not found`);
+  const projectIds = row.projects.map((l) => l.projectId);
+  const [overall, perProject] = await Promise.all([
+    progressBy(db, 'initiative', [row.id]),
+    progressBy(db, 'project', projectIds),
+  ]);
+  const { labels, projects: links, ...rest } = row;
+  return {
+    ...rest,
+    labels: labels.map((l) => l.label).toSorted(byName),
+    projects: links
+      .map((l) => ({ ...l.project, progress: perProject.get(l.projectId) ?? NO_PROGRESS }))
+      .toSorted(byName),
+    progress: overall.get(row.id) ?? NO_PROGRESS,
+  };
+}
+
+export async function createInitiative(input: CreateInitiativeInput) {
+  const id = await db.transaction(async (tx) => {
+    const teamId = await resolveTeamId(tx, input);
+    const projectIds = [...new Set(input.projectIds ?? [])];
+    await assertProjectsExist(tx, projectIds);
+    const [initiative] = await tx
+      .insert(initiatives)
+      .values({
+        name: input.name,
+        description: input.description,
+        status: input.status,
+        priority: input.priority,
+        targetDate: input.targetDate,
+        teamId,
+      })
+      .returning({ id: initiatives.id });
+    if (input.labels?.length) await setLabels(tx, initiative!.id, input.labels);
+    await linkProjects(tx, initiative!.id, projectIds);
+    return initiative!.id;
+  });
+  return getInitiative(id);
+}
+
+export async function updateInitiative(id: string, patch: UpdateInitiativeInput) {
+  await db.transaction(async (tx) => {
+    const set: Partial<typeof initiatives.$inferInsert> = { updatedAt: new Date() };
+    if (patch.name !== undefined) set.name = patch.name;
+    if (patch.description !== undefined) set.description = patch.description;
+    if (patch.status !== undefined) set.status = patch.status;
+    if (patch.priority !== undefined) set.priority = patch.priority;
+    if (patch.targetDate !== undefined) set.targetDate = patch.targetDate;
+    const teamId = await resolveTeamId(tx, patch);
+    if (teamId !== undefined) set.teamId = teamId;
+
+    // Existence check and write in one statement, as updateProject does.
+    const [updated] = await tx
+      .update(initiatives)
+      .set(set)
+      .where(eq(initiatives.id, id))
+      .returning({ id: initiatives.id });
+    if (!updated) throw new NotFoundError(`Initiative ${id} not found`);
+    if (patch.labels) await setLabels(tx, id, patch.labels);
+  });
+  return getInitiative(id);
+}
+
+/** Its projects are untouched; only the links (and label links) go with it. */
+export async function deleteInitiative(id: string) {
+  const [deleted] = await db
+    .delete(initiatives)
+    .where(eq(initiatives.id, id))
+    .returning({ id: initiatives.id });
+  if (!deleted) throw new NotFoundError(`Initiative ${id} not found`);
+}
+
+/** Idempotent: adding a project that is already in the initiative changes nothing. */
+export async function addProjectToInitiative({ initiativeId, projectId }: InitiativeProjectInput) {
+  await db.transaction(async (tx) => {
+    await assertInitiativeExists(tx, initiativeId);
+    await assertProjectsExist(tx, [projectId]);
+    await linkProjects(tx, initiativeId, [projectId]);
+  });
+  return getInitiative(initiativeId);
+}
+
+/** Idempotent: removing a project that isn't in the initiative changes nothing. */
+export async function removeProjectFromInitiative({
+  initiativeId,
+  projectId,
+}: InitiativeProjectInput) {
+  await assertInitiativeExists(db, initiativeId);
+  await db
+    .delete(initiativeProjects)
+    .where(
+      and(
+        eq(initiativeProjects.initiativeId, initiativeId),
+        eq(initiativeProjects.projectId, projectId),
+      ),
+    );
+  return getInitiative(initiativeId);
+}
+
+/** Every initiative label, for pickers. */
+export async function listInitiativeLabels() {
+  const rows = await db.select().from(initiativeLabels);
+  return rows.toSorted(byName);
+}

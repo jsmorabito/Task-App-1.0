@@ -178,3 +178,58 @@ export const updateRecurringIssueInput = z.object({
   active: z.boolean().optional(),
 });
 export type UpdateRecurringIssueInput = z.infer<typeof updateRecurringIssueInput>;
+
+export const initiativeStatusValue = z.enum([
+  'proposed',
+  'planned',
+  'active',
+  'completed',
+  'canceled',
+]);
+/** Initiatives have no identifier scheme (like projects) — always a uuid. */
+export const initiativeRef = z.uuid();
+
+export const createInitiativeInput = z.object({
+  name: z.string().trim().min(1),
+  description: z.string().optional(),
+  status: initiativeStatusValue.optional(),
+  priority: priority.optional(),
+  targetDate: dateString.optional(),
+  // Owning team, by id or key. Optional: an initiative can belong to no team.
+  teamId: z.uuid().optional(),
+  teamKey: z.string().optional(),
+  // Initiative labels by name (app-wide, created on first use; not issue labels).
+  labels: labelNames.optional(),
+  projectIds: z.array(projectRef).optional(),
+});
+export type CreateInitiativeInput = z.infer<typeof createInitiativeInput>;
+
+// `null` clears a nullable field; leaving a field out leaves it unchanged.
+export const updateInitiativeInput = z.object({
+  name: z.string().trim().min(1).optional(),
+  description: z.string().nullable().optional(),
+  status: initiativeStatusValue.optional(),
+  priority: priority.optional(),
+  targetDate: dateString.nullable().optional(),
+  teamId: z.uuid().nullable().optional(),
+  teamKey: z.string().optional(),
+  // Replaces the initiative's labels.
+  labels: labelNames.optional(),
+});
+export type UpdateInitiativeInput = z.infer<typeof updateInitiativeInput>;
+
+export const listInitiativesInput = z.object({
+  status: initiativeStatusValue.optional(),
+  // With a team: also its sub-teams' initiatives, as issue lists do.
+  teamId: z.uuid().optional(),
+  teamKey: z.string().optional(),
+  // Only the initiatives this project belongs to.
+  projectId: projectRef.optional(),
+});
+export type ListInitiativesInput = z.infer<typeof listInitiativesInput>;
+
+export const initiativeProjectInput = z.object({
+  initiativeId: initiativeRef,
+  projectId: projectRef,
+});
+export type InitiativeProjectInput = z.infer<typeof initiativeProjectInput>;

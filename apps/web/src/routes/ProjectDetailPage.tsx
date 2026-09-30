@@ -49,6 +49,7 @@ import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { ProjectActivity } from '../components/ProjectActivity';
+import { ProjectInitiatives } from '../components/ProjectInitiatives';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { useTabTitle } from '../lib/tabs';
 import {
@@ -131,13 +132,14 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const phone = useIsPhone();
   useTabTitle(project.name);
 
-  // Issues embed a denormalized `project` and `milestone` (name/status/...), so a rename, status
-  // change, or delete here must also invalidate cached issue queries or they'd show stale data.
+  // Issues and initiatives embed a denormalized `project` (name/status/...), so a rename, status
+  // change, or delete here must also invalidate their cached queries or they'd show stale data.
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries(trpc.project.pathFilter()),
       queryClient.invalidateQueries(trpc.milestone.pathFilter()),
       queryClient.invalidateQueries(trpc.issue.pathFilter()),
+      queryClient.invalidateQueries(trpc.initiative.pathFilter()),
     ]);
   const update = useUpdateProject(refresh);
   const remove = useMutation(
@@ -200,6 +202,11 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           />
         </div>
 
+        <div className="mt-3 px-4">
+          <h2 className="text-sm text-muted-foreground">Initiatives</h2>
+          <ProjectInitiatives projectId={project.id} phone />
+        </div>
+
         <div className="mt-4 overflow-x-auto px-4">
           <ProjectTabs projectId={project.id} phone />
         </div>
@@ -238,6 +245,10 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             value={project.targetDate ?? ''}
             onChange={(e) => patch({ targetDate: e.target.value || null })}
           />
+        </Field>
+
+        <Field label="Initiatives">
+          <ProjectInitiatives projectId={project.id} />
         </Field>
 
         <Button variant="destructive" onClick={confirmDelete} className="mt-4">

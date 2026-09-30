@@ -415,6 +415,26 @@ export const inboxState = pgTable('inbox_state', {
   archivedAt: timestamp('archived_at', { withTimezone: true }),
 });
 
+/**
+ * "Remind me" (`services/reminders.ts`): at `remind_at` the issue shows up in the inbox. An issue
+ * has at most one pending reminder (setting another replaces it); rows whose time has passed are
+ * kept, because they are the inbox events.
+ */
+export const issueReminders = pgTable(
+  'issue_reminders',
+  {
+    id: id(),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    remindAt: timestamp('remind_at', { withTimezone: true }).notNull(),
+    // Who set it: 'user' or 'mcp'.
+    source: text('source').notNull().default('user'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('issue_reminders_issue_idx').on(t.issueId, t.remindAt)],
+);
+
 // Ties an issue to the thing it came from (an email thread, a news item, a workout).
 // (source, external_id) is the dedupe key, so re-running a connector never duplicates.
 export const externalLinks = pgTable(

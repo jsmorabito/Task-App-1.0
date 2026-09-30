@@ -367,6 +367,19 @@ unread; archiving hides activity up to `archived_at`, so the next event brings t
 Opening a row marks it read; `E` archives, `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
 
+### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
+
+Linear's "Remind me": `issue_reminders` rows; at `remind_at` the issue shows up in the inbox ("You asked to be reminded
+about this issue"). **Nothing fires at that moment** — `listInbox()` unions in rows whose `remind_at <= now()` (whoever
+set them: reminders bypass `OWN_SOURCES`), so there is no scheduler and a reminder that came due while the server was
+down still appears. An issue has at most one _pending_ reminder (`setReminder` replaces it, `clearReminder` deletes only
+pending ones); past rows are kept because they _are_ the inbox events. `getIssue` returns the pending one as `reminder`.
+Web: the desktop header has the chip ("21 hours from now"; its menu reschedules/cancels) and a "…" menu; ⇧H opens the
+quick-pick popover (presets + a typed-time field parsed by `parseReminder`, pure and tested) and "Custom…" opens a
+two-month calendar dialog. A menu item that opens the popover/dialog does it from the menu's `onCloseAutoFocus` (the
+menu's focus return would otherwise dismiss it). Phone: "…" → `ReminderPhoneModal`, plus a chip in the properties
+panel. MCP: `set_reminder` / `clear_reminder`. Behavior spec: the OpenSpec capability `issue-reminders`.
+
 ### Trash (`issues.deletedAt`, `routes/TrashPage.tsx`, `components/TrashedBanner.tsx`)
 
 Deleting an issue is a soft delete: `deleteIssue()` sets `deletedAt`, records a `deleted` history row and sends the

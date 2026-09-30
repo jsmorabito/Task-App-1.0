@@ -1,10 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, ExternalLink, Trash2 } from 'lucide-react';
+import { AlarmClock, ChevronRight, ExternalLink, MoreHorizontal, Trash2 } from 'lucide-react';
 import { cn } from 'cn';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
@@ -14,6 +21,7 @@ import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import { LabelsField } from '../components/Labels';
 import { Loading } from '../components/Loading';
+import { ReminderControl, RemindMeShortcut } from '../components/Reminders';
 import {
   MilestonePicker,
   PriorityPicker,
@@ -54,6 +62,9 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const queryClient = useQueryClient();
   const isPhone = useIsPhone();
   const [comment, setComment] = useState('');
+  const [remindOpen, setRemindOpen] = useState(false);
+  // "Remind me…" opens its popover once the "…" menu has closed (see `ReminderControl`).
+  const remindNext = useRef(false);
   useTabTitle(`${issue.identifier} ${issue.title}`);
 
   // Milestone progress counts issues, so any issue change can move it.
@@ -111,6 +122,37 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             </Link>
             <span>/</span>
             <span className="font-mono">{issue.identifier}</span>
+            {!trashed && (
+              <div className="ml-auto flex items-center gap-1">
+                <ReminderControl issue={issue} open={remindOpen} onOpenChange={setRemindOpen} />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label="Issue actions">
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    className="min-w-48"
+                    onCloseAutoFocus={(e) => {
+                      if (!remindNext.current) return;
+                      e.preventDefault();
+                      remindNext.current = false;
+                      setRemindOpen(true);
+                    }}
+                  >
+                    <DropdownMenuItem onSelect={() => (remindNext.current = true)}>
+                      <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
+                      <RemindMeShortcut />
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                      <Trash2 /> Delete issue
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
           </div>
 
           <InlineInput

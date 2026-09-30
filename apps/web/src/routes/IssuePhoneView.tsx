@@ -1,5 +1,15 @@
 import { cn } from 'cn';
-import { ArrowUp, Copy, ExternalLink, Link2, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import {
+  AlarmClock,
+  ArrowUp,
+  Copy,
+  ExternalLink,
+  Link2,
+  MoreHorizontal,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -24,6 +34,7 @@ import {
 } from '../components/IssuePickers';
 import { LabelsChip } from '../components/Labels';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
+import { ReminderChip, ReminderPhoneModal } from '../components/Reminders';
 import { TrashedBanner } from '../components/TrashedBanner';
 import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
@@ -51,11 +62,19 @@ export function IssuePhoneView({
   commenting: boolean;
 }) {
   const trashed = !!issue.deletedAt;
+  const [remindOpen, setRemindOpen] = useState(false);
   return (
     <div className="pb-8">
       <PhoneHeader fallback="/">
-        <IssueMenu issue={issue} onDelete={trashed ? undefined : onDelete} />
+        <IssueMenu
+          issue={issue}
+          onRemind={trashed ? undefined : () => setRemindOpen(true)}
+          onDelete={trashed ? undefined : onDelete}
+        />
       </PhoneHeader>
+      <DialogPrimitive.Root open={remindOpen} onOpenChange={setRemindOpen}>
+        {remindOpen && <ReminderPhoneModal issue={issue} onDone={() => setRemindOpen(false)} />}
+      </DialogPrimitive.Root>
 
       {trashed && <TrashedBanner issue={issue} className="mx-4 mt-2 rounded-2xl" />}
       {/* In the trash it can be read but not edited (the server would refuse anyway). */}
@@ -121,6 +140,7 @@ export function IssuePhoneView({
               onChange={(milestoneId) => patch({ milestoneId: milestoneId || null })}
             />
           )}
+          <ReminderChip issue={issue} onOpen={() => setRemindOpen(true)} />
         </div>
 
         <div className="px-4">
@@ -190,8 +210,19 @@ export function IssuePhoneView({
   );
 }
 
-function IssueMenu({ issue, onDelete }: { issue: IssueDetail; onDelete?: () => void }) {
+function IssueMenu({
+  issue,
+  onRemind,
+  onDelete,
+}: {
+  issue: IssueDetail;
+  onRemind?: () => void;
+  onDelete?: () => void;
+}) {
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+  // The reminder modal opens once the menu has closed: opened earlier, the menu's focus return
+  // would dismiss it at once.
+  const remindNext = useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -199,7 +230,24 @@ function IssueMenu({ issue, onDelete }: { issue: IssueDetail; onDelete?: () => v
           <MoreHorizontal />
         </RoundButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-48"
+        onCloseAutoFocus={(e) => {
+          if (!remindNext.current) return;
+          e.preventDefault();
+          remindNext.current = false;
+          onRemind?.();
+        }}
+      >
+        {onRemind && (
+          <>
+            <DropdownMenuItem onSelect={() => (remindNext.current = true)}>
+              <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem onSelect={() => copy(issue.identifier)}>
           <Copy /> Copy ID
         </DropdownMenuItem>

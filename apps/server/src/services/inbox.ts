@@ -16,7 +16,7 @@ const LIMIT = 100;
 
 type ActivityRow = {
   issue_id: string;
-  kind: 'history' | 'comment';
+  kind: 'history' | 'comment' | 'reminder';
   field: string | null;
   from: unknown;
   to: unknown;
@@ -29,7 +29,7 @@ type ActivityRow = {
 
 /**
  * Linear-style inbox: one row per issue that something other than the owner created, changed or
- * commented on, showing the latest such event. Derived from `issue_history` + `comments`; the only
+ * commented on, or whose reminder came due, showing the latest such event. Derived from `issue_history` + `comments`; the only
  * state of its own is `inbox_state` (read / archived marks). Archiving hides the issue until the
  * next event after it; reading marks everything up to now as seen.
  */
@@ -45,6 +45,10 @@ export async function listInbox() {
       union all
       select issue_id, 'comment', null, null, null, body, source, created_at
         from comments where source not in (${own})
+      union all
+      -- A reminder is news at its time whoever set it (usually the owner); see services/reminders.ts.
+      select issue_id, 'reminder', null, null, null, null, source, remind_at
+        from issue_reminders where remind_at <= now()
     ),
     visible as (
       select a.*, s.read_at

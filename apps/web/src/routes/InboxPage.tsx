@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
-import { Archive, Check, Inbox, MoreHorizontal, Undo2 } from 'lucide-react';
+import { AlarmClock, Archive, Check, Inbox, MoreHorizontal, Undo2 } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,7 @@ export function InboxPage() {
 
 /**
  * Linear-style inbox: issues that Claude (MCP) or an integration created, changed or commented on,
- * newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
+ * or whose reminder came due, newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
  * hides it until something new happens to the issue. Server side: `services/inbox.ts`.
  */
 function InboxList({ memoryKey }: { memoryKey: string }) {
@@ -160,7 +160,8 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
           <EmptyArt />
           <p className="text-base font-medium text-foreground md:text-sm">You're all caught up</p>
           <p className="max-w-72 text-sm">
-            Issues that Claude or an integration creates, changes or comments on show up here.
+            Issues that Claude or an integration creates, changes or comments on show up here, and
+            so do your reminders.
           </p>
         </div>
       )}
@@ -231,13 +232,24 @@ function InboxRow({
             </span>
           </span>
           <span className="truncate text-muted-foreground">
-            <Actor source={latest.source} />{' '}
-            {latest.kind === 'comment' ? (
-              <>commented: {latest.body}</>
-            ) : latest.field === 'created' ? (
-              'created the issue'
+            {latest.kind === 'reminder' ? (
+              <>
+                <AlarmClock className="mr-1 inline size-3.5 align-[-2px]" />
+                {latest.source === 'mcp'
+                  ? 'Claude set a reminder for this issue'
+                  : 'You asked to be reminded about this issue'}
+              </>
             ) : (
-              describe({ field: latest.field ?? '', from: latest.from, to: latest.to })
+              <>
+                <Actor source={latest.source} />{' '}
+                {latest.kind === 'comment' ? (
+                  <>commented: {latest.body}</>
+                ) : latest.field === 'created' ? (
+                  'created the issue'
+                ) : (
+                  describe({ field: latest.field ?? '', from: latest.from, to: latest.to })
+                )}
+              </>
             )}
           </span>
         </span>

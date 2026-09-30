@@ -9,6 +9,7 @@ import { milestoneRouter } from './routers/milestone';
 import { projectRouter } from './routers/project';
 import { projectActivityRouter } from './routers/project-activity';
 import { recurringIssueRouter } from './routers/recurring-issue';
+import { reminderRouter } from './routers/reminder';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { procedure, router } from './trpc';
 
@@ -22,6 +23,7 @@ export const appRouter = router({
   milestone: milestoneRouter,
   issue: issueRouter,
   recurringIssue: recurringIssueRouter,
+  reminder: reminderRouter,
   inbox: inboxRouter,
   connector: connectorRouter,
   /** Settings shows the subscribe URL; the session guards it like everything else. */

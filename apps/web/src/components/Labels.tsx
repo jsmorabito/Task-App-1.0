@@ -90,12 +90,14 @@ export function LabelPicker({
   labels,
   onChange,
   align = 'start',
+  onOpenChange,
   children,
 }: {
   scope?: LabelScope;
   labels: LabelLike[];
   onChange: (names: string[]) => void;
   align?: 'start' | 'center' | 'end';
+  onOpenChange?: (open: boolean) => void;
   /** The trigger; forwards its props and ref to a DOM node (see `Picker`). */
   children: ReactNode;
 }) {
@@ -114,6 +116,7 @@ export function LabelPicker({
       if (scope) void known.refetch();
     }
     setOpen(next);
+    onOpenChange?.(next);
   };
 
   const names = labels.map((l) => l.name);
@@ -316,6 +319,9 @@ export function LabelsField({
   variant?: 'inline' | 'field';
 }) {
   const labels = useColored(scope, given);
+  // While a picker opened from a pill is open, the pills hold still: unchecking that pill's label
+  // would otherwise unmount the pill, and its open picker with it.
+  const [frozen, setFrozen] = useState<LabelLike[] | null>(null);
   if (variant === 'field') {
     return (
       <LabelPicker scope={scope} labels={labels} onChange={onChange}>
@@ -337,8 +343,14 @@ export function LabelsField({
   }
   return (
     <div className="flex flex-wrap gap-1.5">
-      {labels.map((l) => (
-        <LabelPicker key={l.name} scope={scope} labels={labels} onChange={onChange}>
+      {(frozen ?? labels).map((l) => (
+        <LabelPicker
+          key={l.name}
+          scope={scope}
+          labels={labels}
+          onChange={onChange}
+          onOpenChange={(open) => setFrozen(open ? labels : null)}
+        >
           <Button
             type="button"
             variant="outline"

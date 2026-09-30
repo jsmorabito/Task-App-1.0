@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
 import { schema, type Executor } from '../db';
 import { ancestry } from './team-tree';
 
@@ -19,7 +19,8 @@ export async function labelTeamIds(ex: Executor, teamId: string) {
 export async function listLabelsFor(ex: Executor, teamId: string) {
   const chain = await labelTeamIds(ex, teamId);
   const rank = (t: string) => (chain.includes(t) ? chain.indexOf(t) : chain.length);
-  const all = await ex.select().from(labels);
+  // Ordered by id so ties (other teams' labels) resolve the same way `labelIdsFor` copies them.
+  const all = await ex.select().from(labels).orderBy(asc(labels.id));
   const byName = new Map<string, (typeof all)[number]>();
   for (const label of all.toSorted((a, b) => rank(a.teamId) - rank(b.teamId))) {
     const key = label.name.toLowerCase();
@@ -51,8 +52,11 @@ export async function labelIdsFor(ex: Executor, teamId: string, names: string[])
     const elsewhere = await ex
       .select({ name: labels.name, color: labels.color })
       .from(labels)
-      .where(inArray(labels.name, missing));
-    const color = new Map(elsewhere.map((l) => [l.name, l.color]));
+      .where(inArray(labels.name, missing))
+      .orderBy(asc(labels.id));
+    // First per name, the same label `listLabelsFor` offered (and showed the color of).
+    const color = new Map<string, string>();
+    for (const l of elsewhere) if (!color.has(l.name)) color.set(l.name, l.color);
     await ex
       .insert(labels)
       .values(missing.map((name) => ({ teamId, name, color: color.get(name) })))

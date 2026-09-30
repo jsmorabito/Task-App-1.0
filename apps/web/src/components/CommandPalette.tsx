@@ -12,6 +12,7 @@ import {
   Plus,
   Settings,
   Sun,
+  Trash2,
   Tv,
   Users,
   type LucideIcon,
@@ -170,6 +171,13 @@ export function CommandPalette({
         },
       ]),
       { id: 'nav-settings', label: 'Settings', Icon: Settings, run: go('/settings') },
+      {
+        id: 'nav-trash',
+        label: 'Trash',
+        keywords: ['deleted', 'restore', 'bin'],
+        Icon: Trash2,
+        run: go('/trash'),
+      },
     ];
   }, [teams, allIcons, navigate]);
 

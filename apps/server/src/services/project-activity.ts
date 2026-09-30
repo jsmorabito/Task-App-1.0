@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { NotFoundError } from './errors';
 import { FEED_LIMIT, mergeFeed, progressPercent, updateSnapshot } from './project-activity-feed';
@@ -38,7 +38,13 @@ export async function projectProgress(ex: Executor, projectId: string) {
     })
     .from(issues)
     .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
-    .where(and(eq(issues.projectId, projectId), ne(workflowStates.type, 'canceled')));
+    .where(
+      and(
+        eq(issues.projectId, projectId),
+        isNull(issues.deletedAt),
+        ne(workflowStates.type, 'canceled'),
+      ),
+    );
   return progressPercent(row?.completed ?? 0, row?.total ?? 0);
 }
 

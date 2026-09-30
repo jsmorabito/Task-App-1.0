@@ -162,6 +162,9 @@ export const issues = pgTable(
     sortOrder: real('sort_order').notNull().default(0),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     canceledAt: timestamp('canceled_at', { withTimezone: true }),
+    // In the trash (soft-deleted): hidden everywhere but the Trash page and its own URL, restorable
+    // until `purgeDeletedIssues()` removes it for good (services/issues.ts).
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -317,7 +320,7 @@ export const issueHistory = pgTable(
       .notNull()
       .references(() => issues.id, { onDelete: 'cascade' }),
     // 'created', 'title', 'description', 'status', 'priority', 'dueDate', 'dueTime', 'project',
-    // 'milestone', 'labels'.
+    // 'milestone', 'labels', 'deleted' (moved to the trash), 'restored'.
     field: text('field').notNull(),
     from: jsonb('from'),
     to: jsonb('to'),

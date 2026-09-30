@@ -11,6 +11,7 @@ import {
 } from './routes/ProjectDetailPage';
 import { ProjectListPage } from './routes/ProjectListPage';
 import { TeamListPage } from './routes/TeamListPage';
+import { TrashPage } from './routes/TrashPage';
 import { SettingsPage } from './routes/SettingsPage';
 import { WeekBoardPage } from './routes/WeekBoardPage';
 import { Layout } from './routes/Layout';
@@ -36,6 +37,7 @@ export function App() {
               <Route path="issues" element={<ProjectIssuesTab />} />
             </Route>
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="trash" element={<TrashPage />} />
           </Route>
         </Routes>
       </TabsProvider>

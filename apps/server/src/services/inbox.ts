@@ -49,6 +49,7 @@ export async function listInbox() {
     visible as (
       select a.*, s.read_at
         from activity a
+        join issues i on i.id = a.issue_id and i.deleted_at is null
         left join inbox_state s on s.issue_id = a.issue_id
        where s.archived_at is null or a.created_at > s.archived_at
     )

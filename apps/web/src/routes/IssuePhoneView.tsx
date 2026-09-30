@@ -35,6 +35,7 @@ import {
   StatusPicker,
 } from '../components/IssuePickers';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
+import { TrashedBanner } from '../components/TrashedBanner';
 import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
@@ -60,141 +61,146 @@ export function IssuePhoneView({
   onComment: (body: string) => Promise<unknown>;
   commenting: boolean;
 }) {
+  const trashed = !!issue.deletedAt;
   return (
     <div className="pb-8">
       <PhoneHeader fallback="/">
-        <IssueMenu issue={issue} onDelete={onDelete} />
+        <IssueMenu issue={issue} onDelete={trashed ? undefined : onDelete} />
       </PhoneHeader>
 
-      <div className="px-4">
-        <div className="mt-1 font-mono text-sm text-muted-foreground">{issue.identifier}</div>
-        <InlineInput
-          defaultValue={issue.title}
-          onBlur={(e) => {
-            const title = e.target.value.trim();
-            if (title && title !== issue.title) patch({ title });
-          }}
-          enterKeyHint="done"
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          className="mt-1 text-2xl font-semibold tracking-tight md:text-2xl"
-        />
-      </div>
-
-      <div className="mx-2 mt-3 flex flex-wrap gap-2 rounded-3xl bg-panel p-2">
-        <StatusPicker
-          variant="chip"
-          teamId={issue.teamId}
-          stateId={issue.stateId}
-          state={issue.state}
-          onChange={(stateId) => patch({ stateId })}
-        />
-        <PriorityPicker
-          variant="chip"
-          value={issue.priority}
-          onChange={(priority) => patch({ priority })}
-        />
-        <DateChip
-          variant="secondary"
-          value={issue.dueDate ?? ''}
-          onChange={(dueDate) => patch({ dueDate: dueDate || null })}
-        />
-        {issue.dueDate && (
-          <TimeChip
-            variant="secondary"
-            value={issue.dueTime ?? ''}
-            onChange={(dueTime) => patch({ dueTime: dueTime || null })}
+      {trashed && <TrashedBanner issue={issue} className="mx-4 mt-2 rounded-2xl" />}
+      {/* In the trash it can be read but not edited (the server would refuse anyway). */}
+      <div inert={trashed} className={cn(trashed && 'opacity-60')}>
+        <div className="px-4">
+          <div className="mt-1 font-mono text-sm text-muted-foreground">{issue.identifier}</div>
+          <InlineInput
+            defaultValue={issue.title}
+            onBlur={(e) => {
+              const title = e.target.value.trim();
+              if (title && title !== issue.title) patch({ title });
+            }}
+            enterKeyHint="done"
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            className="mt-1 text-2xl font-semibold tracking-tight md:text-2xl"
           />
-        )}
-        <LabelsChip
-          labels={issue.labels.map((l) => l.name)}
-          onChange={(labels) => patch({ labels })}
-        />
-        <ProjectPicker
-          variant="chip"
-          projectId={issue.projectId ?? ''}
-          project={issue.project}
-          onChange={(projectId) => patch({ projectId: projectId || null })}
-        />
-        {issue.projectId && (
-          <MilestonePicker
+        </div>
+
+        <div className="mx-2 mt-3 flex flex-wrap gap-2 rounded-3xl bg-panel p-2">
+          <StatusPicker
             variant="chip"
-            // Keyed so moving the issue to another project drops the old project's list.
-            key={issue.projectId}
-            projectId={issue.projectId}
-            milestoneId={issue.milestoneId ?? ''}
-            milestone={issue.milestone}
-            onChange={(milestoneId) => patch({ milestoneId: milestoneId || null })}
+            teamId={issue.teamId}
+            stateId={issue.stateId}
+            state={issue.state}
+            onChange={(stateId) => patch({ stateId })}
           />
-        )}
+          <PriorityPicker
+            variant="chip"
+            value={issue.priority}
+            onChange={(priority) => patch({ priority })}
+          />
+          <DateChip
+            variant="secondary"
+            value={issue.dueDate ?? ''}
+            onChange={(dueDate) => patch({ dueDate: dueDate || null })}
+          />
+          {issue.dueDate && (
+            <TimeChip
+              variant="secondary"
+              value={issue.dueTime ?? ''}
+              onChange={(dueTime) => patch({ dueTime: dueTime || null })}
+            />
+          )}
+          <LabelsChip
+            labels={issue.labels.map((l) => l.name)}
+            onChange={(labels) => patch({ labels })}
+          />
+          <ProjectPicker
+            variant="chip"
+            projectId={issue.projectId ?? ''}
+            project={issue.project}
+            onChange={(projectId) => patch({ projectId: projectId || null })}
+          />
+          {issue.projectId && (
+            <MilestonePicker
+              variant="chip"
+              // Keyed so moving the issue to another project drops the old project's list.
+              key={issue.projectId}
+              projectId={issue.projectId}
+              milestoneId={issue.milestoneId ?? ''}
+              milestone={issue.milestone}
+              onChange={(milestoneId) => patch({ milestoneId: milestoneId || null })}
+            />
+          )}
+        </div>
+
+        <div className="px-4">
+          <InlineMarkdownEditor
+            defaultValue={issue.description ?? ''}
+            onBlur={(value) =>
+              value !== (issue.description ?? '') && patch({ description: value || null })
+            }
+            placeholder="Add description…"
+            rows={3}
+            toolbar="floating"
+            // Grows with its content, like a document, instead of scrolling inside the page.
+            autoGrow
+            className="mt-4 resize-none text-base leading-relaxed md:text-base"
+          />
+
+          {issue.children.length > 0 && (
+            <div className="mt-5">
+              <h2 className="mb-1 text-sm font-medium text-muted-foreground">Sub-issues</h2>
+              {issue.children.map((c) => (
+                <Link
+                  key={c.id}
+                  to={`/issue/${c.identifier}`}
+                  className="flex h-11 items-center gap-2.5 text-base active:bg-accent"
+                >
+                  <StatusIcon type={c.state.type} />
+                  <span className="font-mono text-sm text-muted-foreground">{c.identifier}</span>
+                  <span className="min-w-0 truncate">{c.title}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {issue.links.length > 0 && (
+            <div className="mt-5">
+              <h2 className="mb-1 text-sm font-medium text-muted-foreground">Linked from</h2>
+              {issue.links.map((l) => (
+                <div key={l.id} className="flex h-10 items-center gap-2 text-base">
+                  <span className="shrink-0 font-mono text-sm text-muted-foreground">
+                    {l.source.split(':')[0]}
+                  </span>
+                  {l.url && (
+                    <a
+                      href={l.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex min-w-0 items-center gap-1 text-primary"
+                    >
+                      <span className="truncate">{l.url}</span>
+                      <ExternalLink size={14} className="shrink-0" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <section className="mt-8 border-t border-border px-4 pt-5">
+          <h2 className="mb-4 text-lg font-medium">Activity</h2>
+          <IssueActivity issue={issue} />
+        </section>
       </div>
 
-      <div className="px-4">
-        <InlineMarkdownEditor
-          defaultValue={issue.description ?? ''}
-          onBlur={(value) =>
-            value !== (issue.description ?? '') && patch({ description: value || null })
-          }
-          placeholder="Add description…"
-          rows={3}
-          toolbar="floating"
-          // Grows with its content, like a document, instead of scrolling inside the page.
-          autoGrow
-          className="mt-4 resize-none text-base leading-relaxed md:text-base"
-        />
-
-        {issue.children.length > 0 && (
-          <div className="mt-5">
-            <h2 className="mb-1 text-sm font-medium text-muted-foreground">Sub-issues</h2>
-            {issue.children.map((c) => (
-              <Link
-                key={c.id}
-                to={`/issue/${c.identifier}`}
-                className="flex h-11 items-center gap-2.5 text-base active:bg-accent"
-              >
-                <StatusIcon type={c.state.type} />
-                <span className="font-mono text-sm text-muted-foreground">{c.identifier}</span>
-                <span className="min-w-0 truncate">{c.title}</span>
-              </Link>
-            ))}
-          </div>
-        )}
-
-        {issue.links.length > 0 && (
-          <div className="mt-5">
-            <h2 className="mb-1 text-sm font-medium text-muted-foreground">Linked from</h2>
-            {issue.links.map((l) => (
-              <div key={l.id} className="flex h-10 items-center gap-2 text-base">
-                <span className="shrink-0 font-mono text-sm text-muted-foreground">
-                  {l.source.split(':')[0]}
-                </span>
-                {l.url && (
-                  <a
-                    href={l.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex min-w-0 items-center gap-1 text-primary"
-                  >
-                    <span className="truncate">{l.url}</span>
-                    <ExternalLink size={14} className="shrink-0" />
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <section className="mt-8 border-t border-border px-4 pt-5">
-        <h2 className="mb-4 text-lg font-medium">Activity</h2>
-        <IssueActivity issue={issue} />
-      </section>
-
-      <CommentComposer onSubmit={onComment} pending={commenting} />
+      {!trashed && <CommentComposer onSubmit={onComment} pending={commenting} />}
     </div>
   );
 }
 
-function IssueMenu({ issue, onDelete }: { issue: IssueDetail; onDelete: () => void }) {
+function IssueMenu({ issue, onDelete }: { issue: IssueDetail; onDelete?: () => void }) {
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
   return (
     <DropdownMenu>
@@ -210,10 +216,14 @@ function IssueMenu({ issue, onDelete }: { issue: IssueDetail; onDelete: () => vo
         <DropdownMenuItem onSelect={() => copy(window.location.href)}>
           <Link2 /> Copy link
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-          <Trash2 /> Delete issue
-        </DropdownMenuItem>
+        {onDelete && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 /> Delete issue
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

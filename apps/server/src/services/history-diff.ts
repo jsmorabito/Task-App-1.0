@@ -39,7 +39,9 @@ export type HistoryField =
   | 'dueTime'
   | 'project'
   | 'milestone'
-  | 'labels';
+  | 'labels'
+  | 'deleted'
+  | 'restored';
 
 export type HistoryEntry = { field: HistoryField; from: unknown; to: unknown };
 

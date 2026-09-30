@@ -276,7 +276,11 @@ and a wrapper component that drops them yields a button that silently does nothi
 props for this reason). `IconTrigger` also wraps its `Button` in a `Tooltip` (for the icon-only variant's hover
 hint) — that's a _second_ `asChild` layer, one further in (`TooltipTrigger asChild` around the same `Button`), and it
 composes cleanly with the first: Radix merges the two sets of injected handlers rather than one clobbering the
-other, so both the popover's click/aria-expanded and the tooltip's hover/focus behavior keep working. List rows are a
+other, so both the popover's click/aria-expanded and the tooltip's hover/focus behavior keep working. **Labels** use `LabelPicker` (`components/Labels.tsx`), not `Picker`: multi-select (a pick toggles and stays open), a
+colored dot per label, the labels applied as of opening listed first above a divider (order frozen while open so rows
+don't jump), and "Create label …" for a query that names none. It edits names (the server creates unknown ones);
+`scope` = `{ teamId }` (issue labels) or `'initiative'` only fetches the offered labels and their colors.
+`LabelsChip` (phone) and `LabelsField` (desktop sidebar pills + "+", or `variant="field"` in a form) are its triggers. List rows are a
 `div` with two `<Link>`s and the pickers between them, because a picker is a
 button and can't nest inside a link. Radix Popover content has `role="dialog"`, so don't select the create dialog by
 that role. Week-board cards have status/priority pickers too: the card's title `Link` is stretched over the card

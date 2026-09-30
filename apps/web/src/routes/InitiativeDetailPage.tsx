@@ -89,7 +89,6 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   const confirmDelete = () =>
     confirm(`Delete ${initiative.name}? Its projects are kept.`) &&
     remove.mutate({ id: initiative.id });
-  const labelNames = initiative.labels.map((l) => l.name);
   const linked = initiative.projects.map((p) => p.id);
   const add = (projectId: string) => addProject.mutate({ initiativeId: initiative.id, projectId });
   const unlink = (projectId: string) =>
@@ -222,7 +221,11 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
             team={initiative.team}
             onChange={(teamId) => patch({ teamId: teamId || null })}
           />
-          <LabelsChip labels={labelNames} onChange={(labels) => patch({ labels })} />
+          <LabelsChip
+            scope="initiative"
+            labels={initiative.labels}
+            onChange={(labels) => patch({ labels })}
+          />
         </div>
 
         <div className="px-4">
@@ -304,7 +307,11 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
           />
         </Field>
         <Field label="Labels">
-          <LabelsField labels={labelNames} onChange={(labels) => patch({ labels })} />
+          <LabelsField
+            scope="initiative"
+            labels={initiative.labels}
+            onChange={(labels) => patch({ labels })}
+          />
         </Field>
         <Field label="Progress">
           <div className="flex items-center gap-2 text-sm">

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, ExternalLink, Trash2, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, Trash2 } from 'lucide-react';
 import { cn } from 'cn';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -12,6 +12,7 @@ import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import { LabelsField } from '../components/Labels';
 import { Loading } from '../components/Loading';
 import {
   MilestonePicker,
@@ -53,7 +54,6 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const queryClient = useQueryClient();
   const isPhone = useIsPhone();
   const [comment, setComment] = useState('');
-  const [newLabel, setNewLabel] = useState('');
   useTabTitle(`${issue.identifier} ${issue.title}`);
 
   // Milestone progress counts issues, so any issue change can move it.
@@ -82,7 +82,6 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   );
 
   const patch = (p: IssuePatch) => update.mutate({ ref: issue.id, patch: p });
-  const labelNames = issue.labels.map((l) => l.name);
   const onDelete = () => remove.mutate({ ref: issue.id });
 
   if (isPhone) {
@@ -255,29 +254,10 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           )}
 
           <Field label="Labels">
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {issue.labels.map((l) => (
-                <Badge key={l.id} variant="outline">
-                  {l.name}
-                  <button
-                    onClick={() => patch({ labels: labelNames.filter((n) => n !== l.name) })}
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={`Remove ${l.name}`}
-                  >
-                    <X size={11} />
-                  </button>
-                </Badge>
-              ))}
-            </div>
-            <Input
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter' || !newLabel.trim()) return;
-                patch({ labels: [...labelNames, newLabel.trim()] });
-                setNewLabel('');
-              }}
-              placeholder="Add label…"
+            <LabelsField
+              scope={{ teamId: issue.teamId }}
+              labels={issue.labels}
+              onChange={(labels) => patch({ labels })}
             />
           </Field>
 

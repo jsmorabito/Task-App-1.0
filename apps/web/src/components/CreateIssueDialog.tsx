@@ -11,6 +11,7 @@ import { useIsPhone } from '../lib/useViewport';
 import { CreateIssueSheet } from './CreateIssueSheet';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
+import { LabelsField } from './Labels';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
@@ -53,7 +54,7 @@ export function CreateIssueDialog({
   const [dueTime, setDueTime] = useState('');
   const [projectId, setProjectId] = useState(defaultProjectId ?? '');
   const [milestoneId, setMilestoneId] = useState(defaultMilestoneId ?? '');
-  const [labels, setLabels] = useState('');
+  const [labels, setLabels] = useState<string[]>([]);
   // The recurring form's "First due" reuses `dueDate`/`changeDueDate` — the two fields are never
   // shown at once, so one date state serves both, and it keeps Fill with AI and toggling recurring
   // on/off from silently dropping whichever date was already entered.
@@ -117,7 +118,7 @@ export function CreateIssueDialog({
         setPriority(r.priority);
         changeDueDate(r.dueDate ?? '');
         setDueTime(r.dueTime ?? '');
-        setLabels(r.labels.join(', '));
+        setLabels(r.labels);
       },
     }),
   );
@@ -127,10 +128,6 @@ export function CreateIssueDialog({
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (!canSubmit) return;
-    const labelList = labels
-      .split(',')
-      .map((l) => l.trim())
-      .filter(Boolean);
     if (recurring) {
       if (createRecurring.isPending) return;
       createRecurring.mutate({
@@ -140,7 +137,7 @@ export function CreateIssueDialog({
         priority,
         projectId: projectId || undefined,
         milestoneId: milestoneId || undefined,
-        labels: labelList,
+        labels,
         firstDueDate: dueDate,
         intervalCount,
         intervalUnit,
@@ -158,7 +155,7 @@ export function CreateIssueDialog({
       dueTime: (dueDate && dueTime) || undefined,
       projectId: projectId || undefined,
       milestoneId: milestoneId || undefined,
-      labels: labelList,
+      labels,
     });
   };
 
@@ -227,7 +224,7 @@ export function CreateIssueDialog({
           },
           dueDate: { value: dueDate, onChange: changeDueDate },
           dueTime: { value: dueTime, onChange: setDueTime },
-          labels: { value: labels, onChange: setLabels },
+          labels: { value: labels, onChange: setLabels, teamId: team?.id },
           project: { value: projectId, options: projectOptions, onChange: changeProject },
           milestone: { value: milestoneId, options: milestoneOptions, onChange: setMilestoneId },
           recurring: {
@@ -316,10 +313,11 @@ export function CreateIssueDialog({
                 </Button>
               </div>
             )}
-            <Input
-              value={labels}
-              onChange={(e) => setLabels(e.target.value)}
-              placeholder="Labels, comma separated"
+            <LabelsField
+              variant="field"
+              scope={team ? { teamId: team.id } : undefined}
+              labels={labels.map((name) => ({ name }))}
+              onChange={setLabels}
             />
             <PickerField
               value={projectId}

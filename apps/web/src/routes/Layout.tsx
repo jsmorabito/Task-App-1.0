@@ -85,8 +85,9 @@ export function Layout() {
     }, [setCollapsed]),
   );
 
-  // `skyActive` is false for the floating (collapsed) sidebar while it isn't being shown, so its
-  // canvas — a ResizeObserver plus a once-a-minute day/night redraw — doesn't run for nothing.
+  // `skyActive` is for the floating (collapsed) sidebar, which draws its own sky, and only while
+  // shown, so its canvas — a ResizeObserver plus a once-a-minute day/night redraw — doesn't run for
+  // nothing. The pinned sidebar has none: the app frame's sky shows through it.
   const renderSidebarContent = (skyActive: boolean): ReactNode => (
     <>
       {pixel && skyActive && <SidebarSky />}
@@ -211,14 +212,23 @@ export function Layout() {
   );
 
   return (
-    <div className="relative flex h-full md:gap-2 md:bg-panel md:p-2">
+    // `isolate` holds the Humongous sky canvas behind everything in the frame. Below md there's no
+    // frame (and no sidebar), so there's no sky either.
+    <div data-app-frame className="relative isolate flex h-full md:gap-2 md:bg-panel md:p-2">
+      {pixel && (
+        <SidebarSky
+          key={collapsed ? 'collapsed' : 'pinned'}
+          clear="[data-sidebar='pinned'] [data-sky-clear]"
+          scenery="[data-sidebar='pinned']"
+          className="hidden md:block"
+        />
+      )}
       {!collapsed && (
-        // `relative isolate` holds the Humongous sky canvas behind the content.
         <aside
-          data-sidebar
-          className="relative isolate hidden w-56 shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
+          data-sidebar="pinned"
+          className="relative hidden w-56 shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
         >
-          {renderSidebarContent(true)}
+          {renderSidebarContent(false)}
         </aside>
       )}
 
@@ -253,7 +263,7 @@ export function Layout() {
             {/* `inert` while not peeking so its links aren't keyboard-focusable/clickable while
                 invisible — opacity/pointer-events alone don't remove an element from tab order. */}
             <aside
-              data-sidebar
+              data-sidebar="floating"
               inert={!peeking}
               className={`absolute inset-y-0 left-2 isolate z-30 flex w-56 flex-col gap-3 overflow-hidden rounded-lg border border-border bg-panel p-2 shadow-xl transition-[opacity,transform] duration-300 ease-out ${
                 peeking ? 'translate-x-0 opacity-100' : '-translate-x-1 opacity-0'
@@ -265,7 +275,10 @@ export function Layout() {
         </>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col md:overflow-hidden md:rounded-lg md:border md:border-border md:bg-background">
+      <div
+        data-main-panel
+        className="flex min-w-0 flex-1 flex-col md:overflow-hidden md:rounded-lg md:border md:border-border md:bg-background"
+      >
         <div className="hidden md:contents">
           <TabBar />
         </div>

@@ -306,12 +306,22 @@
   box-shadow: 2px 2px 0 var(--ink-shadow);
 }
 
-/* The sidebar shows the sky through (the canvas sits behind its content). Text over the sky uses
-   the full text color, and the current page is a paper chip with an ink edge. */
+/* The sky fills the app frame (SidebarSky, behind everything): it shows through the pinned sidebar
+   and in the gutters around the main panel, which sits on the landscape as an ink-outlined card.
+   The floating (collapsed) sidebar draws its own sky and is outlined the same way. Text over the
+   sky uses the full text color, and the current page is a paper chip with an ink edge. */
+:root[data-skin='humongous'] [data-app-frame],
 :root[data-skin='humongous'] [data-sidebar] {
   background: transparent;
-  border-right: 2px solid var(--ink);
+}
+:root[data-skin='humongous'] [data-sidebar] {
   --muted-foreground: var(--foreground);
+}
+@media (width >= 48rem) {
+  :root[data-skin='humongous'] :is([data-main-panel], [data-sidebar='floating']) {
+    border: 2px solid var(--ink-line);
+    box-shadow: 3px 3px 0 var(--ink-shadow);
+  }
 }
 /* The bottom of the sidebar sits on the field; a paper sign keeps it readable over the flowers. */
 :root[data-skin='humongous'] [data-sidebar-footer] {

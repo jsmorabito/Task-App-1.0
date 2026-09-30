@@ -113,6 +113,12 @@ export type SkyOptions = {
   seed?: number;
   /** A small preview (Settings card): no fence, sun/moon high. */
   thumb?: boolean;
+  /**
+   * The CSS px column the scenery (sun or moon, clouds, fence) belongs in — the sidebar's, when the
+   * sky fills the whole window and everything else is behind the main panel. Default: all of it.
+   */
+  sceneryLeft?: number;
+  sceneryWidth?: number;
 };
 
 /** Draws the scene into `canvas` at one canvas pixel per art pixel; CSS scales it up (pixelated). */
@@ -132,15 +138,20 @@ export function drawSky(canvas: HTMLCanvasElement, opts: SkyOptions) {
   const horizon = Math.min(h - 10, Math.max(Math.round(h * 0.74), clear + 24));
   const bands = P.sky;
   const bandHeight = horizon / bands.length;
+  // The scenery column, in art pixels.
+  const colLeft = Math.floor((opts.sceneryLeft ?? 0) / S);
+  const colWidth = Math.min(w - colLeft, Math.ceil((opts.sceneryWidth ?? opts.width) / S));
+  const col = (fraction: number) => colLeft + Math.round(colWidth * fraction);
 
-  // Sky: flat bands, with a two-row checker dither between neighbours.
+  // Sky: flat bands, with a two-row checker dither between neighbours. Whole rows are one rect and
+  // only the dither pixels are drawn singly: the sky can fill the whole window.
   for (let y = 0; y < horizon + 6; y++) {
     const i = Math.min(bands.length - 1, Math.floor(y / bandHeight));
-    const within = y - i * bandHeight;
-    for (let x = 0; x < w; x++) {
-      const dither = i < bands.length - 1 && within >= bandHeight - 2 && (x + y) % 2 === 0;
-      c.fillStyle = dither ? bands[i + 1] : bands[i];
-      c.fillRect(x, y, 1, 1);
+    c.fillStyle = bands[i];
+    c.fillRect(0, y, w, 1);
+    if (i < bands.length - 1 && y - i * bandHeight >= bandHeight - 2) {
+      c.fillStyle = bands[i + 1];
+      for (let x = y % 2; x < w; x += 2) c.fillRect(x, y, 1, 1);
     }
   }
 
@@ -164,9 +175,9 @@ export function drawSky(canvas: HTMLCanvasElement, opts: SkyOptions) {
     }
     c.globalAlpha = 1;
     const my = Math.round(opts.thumb ? horizon * 0.2 : low + room * 0.3);
-    blit(c, MOON, Math.round(w * 0.62), my, { O: P.ink, M: P.moon! });
+    blit(c, MOON, col(0.62), my, { O: P.ink, M: P.moon! });
   } else {
-    const sx = Math.round(w * 0.64);
+    const sx = col(0.64);
     const sy = Math.round(opts.thumb ? horizon * 0.18 : low + room * 0.25);
     c.fillStyle = P.sun!;
     for (const [dx, dy] of [
@@ -183,9 +194,9 @@ export function drawSky(canvas: HTMLCanvasElement, opts: SkyOptions) {
     }
     blit(c, SUN, sx, sy, { O: P.ink, Y: P.sun! });
     const cy = Math.round(opts.thumb ? horizon * 0.5 : low + room * 0.45);
-    blit(c, CLOUD, Math.round(w * 0.05), cy, { O: P.ink, W: P.cloud! });
+    blit(c, CLOUD, col(0.05), cy, { O: P.ink, W: P.cloud! });
     if (!opts.thumb && room > 26) {
-      blit(c, CLOUD, Math.round(w * 0.55), Math.round(low + room * 0.72), {
+      blit(c, CLOUD, col(0.55), Math.round(low + room * 0.72), {
         O: P.ink,
         W: P.cloud!,
       });
@@ -199,9 +210,11 @@ export function drawSky(canvas: HTMLCanvasElement, opts: SkyOptions) {
     for (let x = 0; x < w; x++) {
       const top = base + Math.round(amp * Math.sin(x / freq + phase));
       tops.push(top);
-      for (let y = top; y < h; y++) {
-        c.fillStyle = fill2 && (y - top) % 5 === 3 && (x + y) % 2 ? fill2 : fill;
-        c.fillRect(x, y, 1, 1);
+      c.fillStyle = fill;
+      c.fillRect(x, top, 1, h - top);
+      if (fill2) {
+        c.fillStyle = fill2;
+        for (let y = top + 3; y < h; y += 5) if ((x + y) % 2) c.fillRect(x, y, 1, 1);
       }
       c.fillStyle = P.ink;
       c.fillRect(x, top, 1, 1);
@@ -216,7 +229,8 @@ export function drawSky(canvas: HTMLCanvasElement, opts: SkyOptions) {
 
   // A short fence along the near field, like the one in Putt-Putt's countryside.
   if (!opts.thumb) {
-    for (let fx = 2; fx < w * 0.45; fx += 7) {
+    const fenceEnd = col(0.45);
+    for (let fx = colLeft + 2; fx < fenceEnd; fx += 7) {
       const top = near[fx] - 5;
       c.fillStyle = P.ink;
       c.fillRect(fx - 1, top - 1, 3, 7);
@@ -224,7 +238,7 @@ export function drawSky(canvas: HTMLCanvasElement, opts: SkyOptions) {
       c.fillRect(fx, top, 1, 5);
     }
     c.fillStyle = P.ink;
-    for (let rx = 2; rx < w * 0.45 - 5; rx++) {
+    for (let rx = colLeft + 2; rx < fenceEnd - 5; rx++) {
       c.fillRect(rx, near[rx] - 4, 1, 1);
       c.fillRect(rx, near[rx] - 2, 1, 1);
     }

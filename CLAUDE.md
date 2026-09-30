@@ -205,10 +205,13 @@ card — hard offset shadows). Headings (`h1`–`h3`) switch to Fredoka; body te
   status / project status / priority / milestone icons (`Icons.tsx`), sidebar nav icons (`NavIcon` in `Layout.tsx`), activity
   avatars (`Actor`), `components/Loading.tsx` (hourglass; use it instead of a bare "Loading…"), the empty inbox's window, and
   the Appearance cards. A new pixel icon keeps the vector icon's size (7×7 at 2× = 14px).
-- **Sidebar sky** (`components/SidebarSky.tsx`, drawing in `lib/sky.ts`): a canvas behind the sidebar (`relative isolate`,
-  `-z-10`), sky on top and field below, in four palettes (mode × day/night). Seeded, so redraws don't reshuffle. Scenery stays
-  below `[data-sky-clear]` (the teams block) so nothing sits behind nav text; `[data-sidebar-footer]` gets a paper panel over
-  the field. Day/night follows the clock between two user-set times (`sky-day` / `sky-night`, default 07:00 / 19:00, re-checked
+- **Sky** (`components/SidebarSky.tsx`, drawing in `lib/sky.ts`): a canvas behind the whole app frame (`[data-app-frame]`,
+  `relative isolate`, canvas `-z-10`, desktop only), so it shows through the pinned sidebar and in the gutters around the main
+  panel (`[data-main-panel]`, an ink-outlined card on the landscape); the floating (collapsed) sidebar draws its own. Sky on top,
+  field below, in four palettes (mode × day/night); seeded, so redraws don't reshuffle. Scenery stays below the pinned
+  sidebar's `[data-sky-clear]` (the teams block) so nothing sits behind nav text, and the sun/moon, clouds and fence stay in
+  the sidebar's column (`sceneryLeft`/`sceneryWidth`) — elsewhere they'd be behind the panel. The sky is drawn with row rects,
+  not per-pixel, since it fills the window. `[data-sidebar-footer]` gets a paper panel over the field. Day/night follows the clock between two user-set times (`sky-day` / `sky-night`, default 07:00 / 19:00, re-checked
   each minute by `useSkyTime`) or is pinned (`sky` = `day` | `night`).
 - **Cursors** (`lib/pixelCursors.ts`, installed once from `main.tsx`): SVG data URIs built from the cursor sprites, in one
   unlayered stylesheet scoped to `data-skin='humongous'`. Every element gets the arrow, then keywords are mapped by selector

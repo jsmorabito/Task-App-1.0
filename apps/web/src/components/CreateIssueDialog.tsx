@@ -45,7 +45,7 @@ export function CreateIssueDialog({
 
   const phone = useIsPhone();
   const [teamKey, setTeamKey] = useState(defaultTeamKey ?? '');
-  // '' = the server's default status for the team (its first "unstarted" one).
+  // '' = the server's default status for the team (its first "backlog" one).
   const [stateId, setStateId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -75,7 +75,7 @@ export function CreateIssueDialog({
       { enabled: phone && !!team, staleTime: 60_000 },
     ),
   );
-  const defaultState = states?.find((s) => s.type === 'unstarted') ?? states?.[0];
+  const defaultState = states?.find((s) => s.type === 'backlog') ?? states?.[0];
 
   // A time only means something alongside a date.
   const changeDueDate = (value: string) => {

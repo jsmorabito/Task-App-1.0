@@ -85,6 +85,7 @@ export function CreateIssueDialog({
 
   const create = useMutation(
     trpc.issue.create.mutationOptions({
+      meta: { errorToast: false }, // shown in the form
       onSuccess: async () => {
         await Promise.all([
           queryClient.invalidateQueries(trpc.issue.pathFilter()),
@@ -97,6 +98,7 @@ export function CreateIssueDialog({
 
   const createRecurring = useMutation(
     trpc.recurringIssue.create.mutationOptions({
+      meta: { errorToast: false }, // shown in the form
       onSuccess: async () => {
         // A due-today template spawns its first issue synchronously (see recurring-issues.ts),
         // so the issue list needs invalidating too, not just the recurring-templates list.
@@ -112,6 +114,7 @@ export function CreateIssueDialog({
   // Local LLM: turns "call the dentist friday, urgent" into structured fields.
   const fill = useMutation(
     trpc.ai.parseQuickAdd.mutationOptions({
+      meta: { errorToast: false }, // shown in the form
       onSuccess: (r) => {
         setTitle(r.title);
         setDescription(r.description ?? '');

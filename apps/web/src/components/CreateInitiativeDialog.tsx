@@ -25,6 +25,7 @@ export function CreateInitiativeDialog({ onClose }: { onClose: () => void }) {
 
   const create = useMutation(
     trpc.initiative.create.mutationOptions({
+      meta: { errorToast: false }, // shown in the form
       onSuccess: async (initiative) => {
         await queryClient.invalidateQueries(trpc.initiative.pathFilter());
         onClose();

@@ -233,3 +233,9 @@ export const initiativeProjectInput = z.object({
   projectId: projectRef,
 });
 export type InitiativeProjectInput = z.infer<typeof initiativeProjectInput>;
+
+/** `remindAt` is an ISO 8601 date-time with an offset (`2026-10-01T09:00:00-04:00` or `…Z`). */
+export const setReminderInput = z.object({
+  ref: issueRef,
+  remindAt: z.iso.datetime({ offset: true }),
+});

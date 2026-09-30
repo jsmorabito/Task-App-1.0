@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
-import { Archive, Check, Inbox, MoreHorizontal, Undo2 } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { AlarmClock, Archive, Check, Inbox, MoreHorizontal } from 'lucide-react';
+import { useCallback, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +18,7 @@ import { Loading } from '../components/Loading';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { windowScene } from '../lib/pixelArt';
 import { useTabs } from '../lib/tabs';
+import { toast } from '../lib/toast';
 import { useSkyTime } from '../lib/theme';
 import { useTRPC, type InboxItem } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
@@ -33,7 +34,7 @@ export function InboxPage() {
 
 /**
  * Linear-style inbox: issues that Claude (MCP) or an integration created, changed or commented on,
- * newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
+ * or whose reminder came due, newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
  * hides it until something new happens to the issue. Server side: `services/inbox.ts`.
  */
 function InboxList({ memoryKey }: { memoryKey: string }) {
@@ -46,7 +47,6 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
     isPending,
     error,
   } = useQuery(trpc.inbox.list.queryOptions(undefined, { refetchInterval: 30_000 }));
-  const [archived, setArchived] = useState<InboxItem | null>(null);
 
   // Optimistic: the row changes at once, then the list and the tab badge refetch.
   const patchCache = (ids: string[], change: (item: InboxItem) => InboxItem | null) =>
@@ -57,13 +57,22 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
         return next ? [next] : [];
       }),
     );
-  const settle = { onSettled: () => queryClient.invalidateQueries(trpc.inbox.pathFilter()) };
-  const markRead = useMutation(trpc.inbox.markRead.mutationOptions(settle));
-  const markUnread = useMutation(trpc.inbox.markUnread.mutationOptions(settle));
-  const archive = useMutation(trpc.inbox.archive.mutationOptions(settle));
-  const unarchive = useMutation(trpc.inbox.unarchive.mutationOptions(settle));
-  const markAllRead = useMutation(trpc.inbox.markAllRead.mutationOptions(settle));
-  const archiveAll = useMutation(trpc.inbox.archiveAll.mutationOptions(settle));
+  const settle = (errorToast: string) => ({
+    meta: { errorToast },
+    onSettled: () => queryClient.invalidateQueries(trpc.inbox.pathFilter()),
+  });
+  const markRead = useMutation(trpc.inbox.markRead.mutationOptions(settle("Couldn't mark read")));
+  const markUnread = useMutation(
+    trpc.inbox.markUnread.mutationOptions(settle("Couldn't mark unread")),
+  );
+  const archive = useMutation(trpc.inbox.archive.mutationOptions(settle("Couldn't archive")));
+  const unarchive = useMutation(
+    trpc.inbox.unarchive.mutationOptions(settle("Couldn't undo the archive")),
+  );
+  const markAllRead = useMutation(
+    trpc.inbox.markAllRead.mutationOptions(settle("Couldn't mark all as read")),
+  );
+  const archiveAll = useMutation(trpc.inbox.archiveAll.mutationOptions(settle("Couldn't archive")));
 
   const setRead = (item: InboxItem, read: boolean) => {
     if (item.unread !== read) return;
@@ -73,12 +82,10 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
   const archiveItem = (item: InboxItem) => {
     patchCache([item.issue.id], () => null);
     archive.mutate({ refs: [item.issue.id] });
-    setArchived(item);
-  };
-  const undoArchive = () => {
-    if (!archived) return;
-    unarchive.mutate({ refs: [archived.issue.id] });
-    setArchived(null);
+    toast(`${item.issue.identifier} archived`, {
+      id: 'inbox-archive', // a second archive replaces the toast rather than stacking
+      action: { label: 'Undo', onClick: () => unarchive.mutate({ refs: [item.issue.id] }) },
+    });
   };
 
   const ids = (items ?? []).map((i) => i.issue.id);
@@ -104,9 +111,6 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
   });
 
   const unread = items?.filter((i) => i.unread).length ?? 0;
-  const failed = [markRead, markUnread, archive, unarchive, markAllRead, archiveAll].find(
-    (m) => m.error,
-  );
 
   return (
     <div>
@@ -114,11 +118,6 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
         <h1 className="text-sm font-medium">Inbox</h1>
         {unread > 0 && <span className="text-sm text-muted-foreground">{unread} unread</span>}
         <div className="ml-auto flex items-center gap-1">
-          {archived && (
-            <Button variant="ghost" size="sm" onClick={undoArchive}>
-              <Undo2 /> Undo archive
-            </Button>
-          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="Inbox actions">
@@ -149,18 +148,14 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
       {error && (
         <p className="p-4 text-sm text-destructive">Couldn't load the inbox: {error.message}</p>
       )}
-      {failed?.error && (
-        <p className="p-4 text-sm text-destructive">
-          Couldn't update the inbox: {failed.error.message}
-        </p>
-      )}
       {isPending && <Loading />}
       {items?.length === 0 && (
         <div className="flex flex-col items-center gap-2 px-4 py-16 text-center text-muted-foreground">
           <EmptyArt />
           <p className="text-base font-medium text-foreground md:text-sm">You're all caught up</p>
           <p className="max-w-72 text-sm">
-            Issues that Claude or an integration creates, changes or comments on show up here.
+            Issues that Claude or an integration creates, changes or comments on show up here, and
+            so do your reminders.
           </p>
         </div>
       )}
@@ -231,13 +226,24 @@ function InboxRow({
             </span>
           </span>
           <span className="truncate text-muted-foreground">
-            <Actor source={latest.source} />{' '}
-            {latest.kind === 'comment' ? (
-              <>commented: {latest.body}</>
-            ) : latest.field === 'created' ? (
-              'created the issue'
+            {latest.kind === 'reminder' ? (
+              <>
+                <AlarmClock className="mr-1 inline size-3.5 align-[-2px]" />
+                {latest.source === 'mcp'
+                  ? 'Claude set a reminder for this issue'
+                  : 'You asked to be reminded about this issue'}
+              </>
             ) : (
-              describe({ field: latest.field ?? '', from: latest.from, to: latest.to })
+              <>
+                <Actor source={latest.source} />{' '}
+                {latest.kind === 'comment' ? (
+                  <>commented: {latest.body}</>
+                ) : latest.field === 'created' ? (
+                  'created the issue'
+                ) : (
+                  describe({ field: latest.field ?? '', from: latest.from, to: latest.to })
+                )}
+              </>
             )}
           </span>
         </span>

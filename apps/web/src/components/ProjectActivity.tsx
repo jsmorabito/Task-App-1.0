@@ -61,10 +61,16 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
     return queryClient.invalidateQueries(trpc.projectActivity.pathFilter());
   };
   const addComment = useMutation(
-    trpc.projectActivity.addComment.mutationOptions({ onSuccess: (_, v) => done(v.body) }),
+    trpc.projectActivity.addComment.mutationOptions({
+      meta: { errorToast: false }, // shown in the composer
+      onSuccess: (_, v) => done(v.body),
+    }),
   );
   const postUpdate = useMutation(
-    trpc.projectActivity.postUpdate.mutationOptions({ onSuccess: (_, v) => done(v.body ?? '') }),
+    trpc.projectActivity.postUpdate.mutationOptions({
+      meta: { errorToast: false }, // shown in the composer
+      onSuccess: (_, v) => done(v.body ?? ''),
+    }),
   );
   const pending = addComment.isPending || postUpdate.isPending;
   const error = (mode === 'comment' ? addComment : postUpdate).error;

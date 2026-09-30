@@ -12,6 +12,7 @@ import {
   snapshotIssue,
 } from './history';
 import { labelIdsFor } from './labels';
+import { pendingReminder } from './reminders';
 import {
   createIssueInput,
   type CreateIssueInput,
@@ -182,6 +183,7 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
     comments: row.comments.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     history: row.history.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     purgeAt: purgeDate(row.deletedAt),
+    reminder: await pendingReminder(db, row.id),
   };
 }
 

@@ -20,6 +20,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
 
   const create = useMutation(
     trpc.project.create.mutationOptions({
+      meta: { errorToast: false }, // shown in the form
       onSuccess: async () => {
         await queryClient.invalidateQueries(trpc.project.pathFilter());
         onClose();

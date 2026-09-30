@@ -12,6 +12,7 @@ import {
   updateInitiative,
 } from './services/initiatives';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
+import { clearReminder, setReminder } from './services/reminders';
 import {
   createMilestone,
   listMilestones,
@@ -40,6 +41,7 @@ import {
   postProjectUpdateInput,
   projectRef,
   reorderMilestonesInput,
+  setReminderInput,
   updateInitiativeInput,
   updateIssueInput,
   updateMilestoneInput,
@@ -144,6 +146,28 @@ export function createMcpServer() {
       inputSchema: { ref: issueRef, body: z.string().min(1) },
     },
     async ({ ref, body }) => json(await addComment(ref, body, 'mcp')),
+  );
+
+  server.registerTool(
+    'set_reminder',
+    {
+      description:
+        'Remind the owner about an issue: at `remindAt` it shows up in their inbox ("You asked to be reminded about this issue"). Replaces the issue\'s pending reminder. `remindAt` is an ISO 8601 date-time with an offset, in the future. get_issue shows the pending one as `reminder`.',
+      inputSchema: setReminderInput.shape,
+    },
+    async ({ ref, remindAt }) => json(await setReminder(ref, new Date(remindAt), 'mcp')),
+  );
+
+  server.registerTool(
+    'clear_reminder',
+    {
+      description: "Cancel an issue's pending reminder.",
+      inputSchema: { ref: issueRef },
+    },
+    async ({ ref }) => {
+      await clearReminder(ref);
+      return json({ ok: true });
+    },
   );
 
   server.registerTool(

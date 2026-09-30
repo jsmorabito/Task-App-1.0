@@ -279,7 +279,8 @@ composes cleanly with the first: Radix merges the two sets of injected handlers 
 other, so both the popover's click/aria-expanded and the tooltip's hover/focus behavior keep working. **Labels** use `LabelPicker` (`components/Labels.tsx`), not `Picker`: multi-select (a pick toggles and stays open), a
 colored dot per label, the labels applied as of opening listed first above a divider (order frozen while open so rows
 don't jump), and "Create label …" for a query that names none. It edits names (the server creates unknown ones);
-`scope` = `{ teamId }` (issue labels) or `'initiative'` only fetches the offered labels and their colors.
+`scope` = `{ teamId }` (issue labels) or `'initiative'` only fetches the offered labels and their colors. `label.list`
+(`listLabelsFor`) offers every team's labels, the team's own chain first; picking another team's makes a same-color copy.
 `LabelsChip` (phone) and `LabelsField` (desktop sidebar pills + "+", or `variant="field"` in a form) are its triggers. List rows are a
 `div` with two `<Link>`s and the pickers between them, because a picker is a
 button and can't nest inside a link. Radix Popover content has `role="dialog"`, so don't select the create dialog by

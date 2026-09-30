@@ -51,6 +51,17 @@ the nearest team first; a name none of them has SHALL become a new label of the 
 - **WHEN** Engineering has label "bug" and a Frontend issue is labeled "bug"
 - **THEN** the issue uses Engineering's "bug" label, not a new copy
 
+### Requirement: Labels used elsewhere are offered
+
+The label list for a team (`label.list`, the label picker) SHALL offer the team's own and its ancestors' labels
+and, after them, every other team's labels, one per name ignoring case (the team's own chain wins). Picking a label
+of an unrelated team SHALL give the issue's team its own label of that name, in the same color.
+
+#### Scenario: Pick another team's label
+
+- **WHEN** Design has label "rug" (purple) and a Tasks issue is labeled "rug" from the picker
+- **THEN** Tasks gets its own purple "rug" label, and Design's issues keep Design's
+
 ### Requirement: Un-nesting keeps labels
 
 When a team's ancestors change (un-nested or moved), any label its issues or recurring templates use that belongs

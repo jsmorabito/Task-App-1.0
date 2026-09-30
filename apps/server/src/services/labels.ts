@@ -11,6 +11,24 @@ export async function labelTeamIds(ex: Executor, teamId: string) {
 }
 
 /**
+ * The labels offered to `teamId`'s issues: its own and its ancestors' (nearest first, as
+ * `labelIdsFor` resolves them), then any other team's under a name not already offered, so a label
+ * used elsewhere can be picked here too (picking one gives the team its own copy). One label per
+ * name, ignoring case; sorted by name.
+ */
+export async function listLabelsFor(ex: Executor, teamId: string) {
+  const chain = await labelTeamIds(ex, teamId);
+  const rank = (t: string) => (chain.includes(t) ? chain.indexOf(t) : chain.length);
+  const all = await ex.select().from(labels);
+  const byName = new Map<string, (typeof all)[number]>();
+  for (const label of all.toSorted((a, b) => rank(a.teamId) - rank(b.teamId))) {
+    const key = label.name.toLowerCase();
+    if (!byName.has(key)) byName.set(key, label);
+  }
+  return [...byName.values()].toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
  * Label ids for `names` on an issue (or recurring template) in `teamId`. Like Linear's sub-teams, a
  * name already used by the team or one of its ancestors resolves to that label (the nearest team
  * wins); any other name becomes a new label of the team itself.
@@ -29,9 +47,15 @@ export async function labelIdsFor(ex: Executor, teamId: string, names: string[])
   }
   const missing = unique.filter((n) => !nearest.has(n));
   if (missing.length) {
+    // A name another team already uses (offered by `listLabelsFor`) keeps that label's color.
+    const elsewhere = await ex
+      .select({ name: labels.name, color: labels.color })
+      .from(labels)
+      .where(inArray(labels.name, missing));
+    const color = new Map(elsewhere.map((l) => [l.name, l.color]));
     await ex
       .insert(labels)
-      .values(missing.map((name) => ({ teamId, name })))
+      .values(missing.map((name) => ({ teamId, name, color: color.get(name) })))
       .onConflictDoNothing();
     const created = await ex
       .select()

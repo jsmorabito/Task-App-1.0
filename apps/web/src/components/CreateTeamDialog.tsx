@@ -41,6 +41,7 @@ export function CreateTeamDialog({
 
   const create = useMutation(
     trpc.team.create.mutationOptions({
+      meta: { errorToast: false }, // shown in the form
       onSuccess: async (team) => {
         await queryClient.invalidateQueries(trpc.team.pathFilter());
         onClose();

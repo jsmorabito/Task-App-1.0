@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
@@ -43,6 +42,7 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
   const { data: issues, isPending, error } = useQuery(trpc.issue.list.queryOptions({ teamKey }));
   const update = useMutation(
     trpc.issue.update.mutationOptions({
+      meta: { errorToast: "Couldn't update issue" },
       onSuccess: () => queryClient.invalidateQueries(trpc.issue.pathFilter()),
     }),
   );
@@ -85,14 +85,6 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
 
       {error && (
         <p className="p-4 text-sm text-destructive">Couldn't load issues: {error.message}</p>
-      )}
-      {update.error && (
-        <div className="flex items-center gap-2 p-4 text-sm text-destructive">
-          <p className="min-w-0 flex-1">Couldn't update issue: {update.error.message}</p>
-          <Button variant="ghost" size="xs" onClick={() => update.reset()}>
-            Dismiss
-          </Button>
-        </div>
       )}
       {isPending && <Loading />}
       {issues?.length === 0 && (

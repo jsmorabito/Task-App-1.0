@@ -30,6 +30,7 @@ import {
   reminderFromNow,
   reminderPresets,
 } from '../lib/reminders';
+import { toast } from '../lib/toast';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { Chip } from './Chip';
@@ -62,15 +63,32 @@ export function useReminder(issue: IssueDetail) {
       queryClient.invalidateQueries(trpc.issue.get.queryFilter({ ref: issue.identifier })),
       queryClient.invalidateQueries(trpc.inbox.pathFilter()),
     ]);
-  const set = useMutation(trpc.reminder.set.mutationOptions({ onSuccess }));
-  const clear = useMutation(trpc.reminder.clear.mutationOptions({ onSuccess }));
+  const set = useMutation(
+    trpc.reminder.set.mutationOptions({
+      meta: { errorToast: "Couldn't set the reminder" },
+      onSuccess: (r) => {
+        toast.success('Reminder set', {
+          description: `You will receive a reminder on ${formatReminder(r.remindAt)}`,
+        });
+        return onSuccess();
+      },
+    }),
+  );
+  const clear = useMutation(
+    trpc.reminder.clear.mutationOptions({
+      meta: { errorToast: "Couldn't cancel the reminder" },
+      onSuccess: () => {
+        toast('Reminder canceled');
+        return onSuccess();
+      },
+    }),
+  );
   const now = useNow();
   // Hidden once due, even before the page refetches (by then it's in the inbox).
   const pending = issue.reminder && issue.reminder.remindAt > now ? issue.reminder : null;
   return {
     now,
     pending,
-    error: set.error ?? clear.error,
     set: (at: Date) => set.mutate({ ref: issue.id, remindAt: at.toISOString() }),
     clear: () => clear.mutate({ ref: issue.id }),
   };
@@ -163,11 +181,6 @@ export function ReminderControl({
           />
         </PopoverContent>
       </Popover>
-      {reminder.error && (
-        <span className="text-xs text-destructive">
-          Couldn't set the reminder: {reminder.error.message}
-        </span>
-      )}
       <CustomReminderDialog
         open={custom}
         onOpenChange={setCustom}

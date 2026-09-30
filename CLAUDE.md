@@ -237,6 +237,13 @@ tooltip, or peer-checked native radio anywhere in the app:
 
 - `Button` (`variant`, `size`), `Input`, `Textarea`, `Dialog`, `Popover`, `Command*`, `Badge`, `Tabs*`, `Tooltip*`,
   `RadioGroup*`, `Kbd`/`KbdGroup`. There are no native `<select>`s: use a picker.
+- **Toasts** are sonner (`ui/sonner.tsx`, hand-written from shadcn's because its registry may be unreachable; theme from
+  `lib/theme.ts`, not next-themes), mounted once in `main.tsx`: bottom-right, or top-center on phones (the bottom is the
+  tab bar / comment composer). `import { toast } from '../lib/toast'`. **A failed mutation toasts by itself**
+  (`MutationCache.onError`, never for UNAUTHORIZED): give it `meta: { errorToast: "Couldn't …" }` for a specific title,
+  or `meta: { errorToast: false }` when it shows its own error (forms: the create dialogs, login, composers) — so don't
+  add an inline error banner for a mutation that isn't a form. Use success toasts sparingly, for results you can't see
+  (reminder set) or can undo (`action: { label: 'Undo', onClick }`, like the inbox's archive).
 - Dialogs that must control focus (the palette hands focus to the next dialog from `onCloseAutoFocus`) use
   `Dialog`/`DialogContent` directly rather than `CommandDialog`, which doesn't pass those props through.
 - `Tooltip` needs `TooltipProvider` once at the root (`main.tsx`); it's not per-component.
@@ -364,7 +371,7 @@ on (Claude over MCP, webhooks, connectors), newest event first. It is **derived*
 by `source`; its only table is `inbox_state` (per-issue `read_at` / `archived_at`). Activity after `read_at` is
 unread; archiving hides activity up to `archived_at`, so the next event brings the issue back. `OWN_SOURCES`
 (`user`, `obsidian`) never count — Obsidian is the owner editing a note, and would flood it on every autosave.
-Opening a row marks it read; `E` archives, `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
+Opening a row marks it read; `E` archives (with an Undo toast), `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
 
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
@@ -378,7 +385,7 @@ Web: the desktop header has the chip ("21 hours from now"; its menu reschedules/
 quick-pick popover (presets + a typed-time field parsed by `parseReminder`, pure and tested) and "Custom…" opens a
 two-month calendar dialog. A menu item that opens the popover/dialog does it from the menu's `onCloseAutoFocus` (the
 menu's focus return would otherwise dismiss it). Phone: "…" → `ReminderPhoneModal`, plus a chip in the properties
-panel. MCP: `set_reminder` / `clear_reminder`. Behavior spec: the OpenSpec capability `issue-reminders`.
+panel. Setting one toasts "Reminder set" with the time. MCP: `set_reminder` / `clear_reminder`. Behavior spec: the OpenSpec capability `issue-reminders`.
 
 ### Trash (`issues.deletedAt`, `routes/TrashPage.tsx`, `components/TrashedBanner.tsx`)
 

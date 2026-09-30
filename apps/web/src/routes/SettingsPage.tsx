@@ -314,6 +314,7 @@ function IntegrationsSection() {
   const { data: connectors, error } = useQuery(trpc.connector.list.queryOptions());
   const sync = useMutation(
     trpc.connector.sync.mutationOptions({
+      meta: { errorToast: false }, // shown under the integration
       onSettled: () => queryClient.invalidateQueries(trpc.connector.pathFilter()),
     }),
   );

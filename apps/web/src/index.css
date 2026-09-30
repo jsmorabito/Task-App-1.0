@@ -294,7 +294,8 @@
     [data-slot='popover-content'],
     [data-slot='dropdown-menu-content'],
     [data-slot='dropdown-menu-sub-content'],
-    [data-slot='dialog-content']
+    [data-slot='dialog-content'],
+    [data-sonner-toast]
   ) {
   border: 2px solid var(--ink-line);
   box-shadow: 4px 4px 0 var(--ink-shadow);

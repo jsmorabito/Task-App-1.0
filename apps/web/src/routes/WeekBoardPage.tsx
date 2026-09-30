@@ -125,6 +125,7 @@ function WeekBoard({ memoryKey }: { memoryKey: string }) {
   // and roll back if the server rejects it.
   const place = useMutation(
     trpc.issue.place.mutationOptions({
+      meta: { errorToast: "Couldn't move the card" },
       onMutate: async ({ dueDate, ids }) => {
         await queryClient.cancelQueries({ queryKey: listKey });
         const previous = queryClient.getQueryData(listKey);
@@ -146,6 +147,7 @@ function WeekBoard({ memoryKey }: { memoryKey: string }) {
 
   const update = useMutation(
     trpc.issue.update.mutationOptions({
+      meta: { errorToast: "Couldn't update issue" },
       onSettled: () => queryClient.invalidateQueries(trpc.issue.pathFilter()),
     }),
   );
@@ -293,14 +295,6 @@ function WeekBoard({ memoryKey }: { memoryKey: string }) {
 
       {error && (
         <p className="p-4 text-sm text-destructive">Couldn't load issues: {error.message}</p>
-      )}
-      {update.error && (
-        <div className="flex items-center gap-2 px-4 pt-4 text-sm text-destructive">
-          <p className="min-w-0 flex-1">Couldn't update issue: {update.error.message}</p>
-          <Button variant="ghost" size="xs" onClick={() => update.reset()}>
-            Dismiss
-          </Button>
-        </div>
       )}
       {isPending && <Loading />}
 

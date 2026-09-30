@@ -27,6 +27,7 @@ export function TeamListPage() {
   const queryClient = useQueryClient();
   const update = useMutation(
     trpc.team.update.mutationOptions({
+      meta: { errorToast: "Couldn't change the team" },
       onSettled: () => queryClient.invalidateQueries(trpc.team.pathFilter()),
     }),
   );
@@ -63,11 +64,6 @@ export function TeamListPage() {
         <p className="p-4 text-sm text-destructive">Couldn't load teams: {error.message}</p>
       )}
       {isPending && <Loading />}
-      {update.error && (
-        <p className="p-4 text-sm text-destructive">
-          Couldn't change the team: {update.error.message}
-        </p>
-      )}
     </>
   );
   const dialog = creating && <CreateTeamDialog onClose={() => setCreating(false)} />;

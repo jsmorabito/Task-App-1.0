@@ -6,11 +6,13 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import superjson from 'superjson';
 import { App } from './App';
+import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
 import { SESSION_KEY } from './lib/auth';
 import { installPixelCursors } from './lib/pixelCursors';
 import { initTheme } from './lib/theme';
+import { toastMutationError } from './lib/toast';
 import { TRPCProvider } from './lib/trpc';
 
 initTheme();
@@ -20,14 +22,23 @@ function Root() {
   const [queryClient] = useState(() => {
     // A session that expires (or is revoked) mid-use surfaces as UNAUTHORIZED from any call;
     // flip to the login screen instead of leaving the UI full of errors.
+    const unauthorized = (error: unknown) =>
+      error instanceof TRPCClientError && error.data?.code === 'UNAUTHORIZED';
     const onError = (error: unknown) => {
-      if (error instanceof TRPCClientError && error.data?.code === 'UNAUTHORIZED') {
+      if (unauthorized(error)) {
         client.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: false });
       }
     };
     const client: QueryClient = new QueryClient({
       queryCache: new QueryCache({ onError }),
-      mutationCache: new MutationCache({ onError }),
+      mutationCache: new MutationCache({
+        onError: (error, _variables, _context, mutation) => {
+          onError(error);
+          // A failed change is never silent: a toast, unless the mutation shows its own error (a
+          // form) or it's the expired session (the login screen says that).
+          if (!unauthorized(error)) toastMutationError(error, mutation.meta);
+        },
+      }),
       defaultOptions: {
         queries: {
           staleTime: 10_000,
@@ -56,6 +67,7 @@ function Root() {
         <BrowserRouter>
           <TooltipProvider>
             <App />
+            <Toaster />
           </TooltipProvider>
         </BrowserRouter>
       </TRPCProvider>

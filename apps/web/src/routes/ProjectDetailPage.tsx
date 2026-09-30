@@ -552,6 +552,7 @@ function Milestones({
 
   const create = useMutation(
     trpc.milestone.create.mutationOptions({
+      meta: { errorToast: false }, // shown under the field
       onSuccess: async () => {
         setName('');
         await onChange();
@@ -578,6 +579,8 @@ function Milestones({
   const isLastReorder = () => queryClient.isMutating({ mutationKey: reorderKey }) <= 1;
   const reorderMutation = useMutation({
     ...trpc.milestone.reorder.mutationOptions({
+      // The list has already been rolled back and refetched by then; the toast says why.
+      meta: { errorToast: "Couldn't reorder milestones" },
       onMutate: async ({ ids }) => {
         await queryClient.cancelQueries({ queryKey: listKey });
         const previous = queryClient.getQueryData(listKey);
@@ -705,12 +708,6 @@ function Milestones({
         </form>
       )}
       {create.error && <p className="mt-2 text-sm text-destructive">{create.error.message}</p>}
-      {reorderMutation.error && (
-        // The list has already been rolled back and refetched; say why the drop didn't stick.
-        <p className="mt-2 text-sm text-destructive">
-          Couldn't reorder: {reorderMutation.error.message}. The list has been refreshed; try again.
-        </p>
-      )}
     </>
   );
 

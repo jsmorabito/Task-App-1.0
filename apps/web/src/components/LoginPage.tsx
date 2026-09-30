@@ -18,6 +18,7 @@ export function LoginPage() {
 
   const signIn = useMutation({
     mutationFn: login,
+    meta: { errorToast: false }, // shown under the password field
     onSuccess: async () => {
       queryClient.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: true });
       // Anything that failed as UNAUTHORIZED while signed out should load fresh.

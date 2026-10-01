@@ -1,11 +1,20 @@
 import { cn } from 'cn';
-import { Plus, X } from 'lucide-react';
+import { PanelLeftOpen, Plus, X } from 'lucide-react';
 import { useRef, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { modKeyLabel } from '../lib/useModHotkey';
 import { useTabs } from '../lib/tabs';
 
-export function TabBar() {
+export function TabBar({
+  sidebarCollapsed,
+  onExpandSidebar,
+}: {
+  /** Shows a sidebar-expand icon at the left edge, like Linear's — only while collapsed; a pinned
+   * sidebar has its own way to collapse, inside the sidebar itself. */
+  sidebarCollapsed?: boolean;
+  onExpandSidebar?: () => void;
+}) {
   const { tabs, activeId, activateTab, closeTab, openTab } = useTabs();
   const tabRefs = useRef(new Map<string, HTMLDivElement>());
 
@@ -33,6 +42,22 @@ export function TabBar() {
       aria-label="Open tabs"
       className="flex h-9 shrink-0 items-end gap-1 overflow-x-auto border-b border-border bg-panel px-2 pt-1.5"
     >
+      {sidebarCollapsed && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={onExpandSidebar}
+              aria-label="Expand sidebar"
+              className="mr-1 shrink-0 self-center text-muted-foreground"
+            >
+              <PanelLeftOpen />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Expand sidebar ({modKeyLabel()}\)</TooltipContent>
+        </Tooltip>
+      )}
       {tabs.map((tab, index) => {
         const active = tab.id === activeId;
         return (

@@ -280,7 +280,13 @@ export function Layout() {
         className="flex min-w-0 flex-1 flex-col md:overflow-hidden md:rounded-lg md:border md:border-border md:bg-background"
       >
         <div className="hidden md:contents">
-          <TabBar />
+          <TabBar
+            sidebarCollapsed={collapsed}
+            onExpandSidebar={() => {
+              setCollapsed(false);
+              setPeeking(false);
+            }}
+          />
         </div>
         {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}
         <main

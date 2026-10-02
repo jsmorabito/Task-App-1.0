@@ -11,14 +11,7 @@ import {
   Target,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  useCallback,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
@@ -81,41 +74,60 @@ export function Layout() {
   const [peeking, setPeeking] = useState(false);
   const [width, setWidth] = useSidebarWidth();
   // The live width while the resize handle is held; null the rest of the time, so a drag doesn't
-  // write to localStorage on every pointer move (only `onResizePointerUp` commits it to `width`).
+  // write to localStorage on every pointer move (only releasing it commits to `width`).
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragRef = useRef<{ startX: number; startWidth: number; raw: number } | null>(null);
 
-  const onResizePointerDown = useCallback(
-    (e: PointerEvent<HTMLDivElement>) => {
+  // Window-level listeners, not pointer capture: capture support for a custom drag handle is
+  // inconsistent enough across browsers/trackpads that it's not worth trusting — a listener on
+  // `window` gets every move/up regardless, no matter what's under the pointer meanwhile. Started
+  // from either `pointerdown` or `mousedown` (whichever actually fires for a given browser/input
+  // device), guarded so a click that fires both only starts one drag.
+  const onResizeDown = useCallback(
+    (e: { preventDefault: () => void; currentTarget: HTMLDivElement; clientX: number }) => {
+      if (dragRef.current) return;
       // `preventDefault` stops text selection while dragging, but it also suppresses the browser's
       // default focus-on-click — so focus it back explicitly, or Tab/arrow-key resize breaks.
       e.preventDefault();
       e.currentTarget.focus();
       dragRef.current = { startX: e.clientX, startWidth: width, raw: width };
       setDragWidth(width);
-      e.currentTarget.setPointerCapture(e.pointerId);
+
+      // `mousemove`/`mouseup` ride along too — belt and suspenders in case Pointer Events behave
+      // oddly for some trackpad/browser combination; both event types carry `clientX`.
+      const onMove = (ev: { clientX: number }) => {
+        const drag = dragRef.current;
+        if (!drag) return;
+        const raw = drag.startWidth + (ev.clientX - drag.startX);
+        drag.raw = raw;
+        setDragWidth(clampSidebarWidth(raw));
+      };
+      // Below the threshold, collapse instead of snapping back open — "drag it closed", like Linear.
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        const drag = dragRef.current;
+        dragRef.current = null;
+        setDragWidth(null);
+        if (!drag) return;
+        if (drag.raw < SIDEBAR_COLLAPSE_AT) {
+          setCollapsed(true);
+          setPeeking(false);
+        } else {
+          setWidth(clampSidebarWidth(drag.raw));
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
     },
-    [width],
+    [width, setCollapsed, setWidth],
   );
-  const onResizePointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
-    const raw = dragRef.current.startWidth + (e.clientX - dragRef.current.startX);
-    dragRef.current.raw = raw;
-    setDragWidth(clampSidebarWidth(raw));
-  }, []);
-  // Below the threshold, collapse instead of snapping back open — "drag it closed", like Linear.
-  const onResizePointerUp = useCallback(() => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    dragRef.current = null;
-    setDragWidth(null);
-    if (drag.raw < SIDEBAR_COLLAPSE_AT) {
-      setCollapsed(true);
-      setPeeking(false);
-    } else {
-      setWidth(clampSidebarWidth(drag.raw));
-    }
-  }, [setCollapsed, setWidth]);
   const onResizeKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'ArrowLeft') {
@@ -313,9 +325,8 @@ export function Layout() {
             aria-valuemin={SIDEBAR_MIN_WIDTH}
             aria-valuemax={SIDEBAR_MAX_WIDTH}
             tabIndex={0}
-            onPointerDown={onResizePointerDown}
-            onPointerMove={onResizePointerMove}
-            onPointerUp={onResizePointerUp}
+            onPointerDown={onResizeDown}
+            onMouseDown={onResizeDown}
             onKeyDown={onResizeKeyDown}
             className="group absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none"
           >

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Box,
+  CalendarDays,
   Copy,
   Inbox,
   PanelLeftClose,
@@ -224,6 +225,12 @@ export function Layout() {
         <NavLink to="/" end className={navCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={Copy} pixel="issues" /> All issues
+          </span>
+        </NavLink>
+        {/* Not `end`: its Week and Month views light it up too. */}
+        <NavLink to="/upcoming" className={navCls}>
+          <span className="flex items-center gap-2">
+            <NavIcon icon={CalendarDays} pixel="calendar" /> Upcoming
           </span>
         </NavLink>
         <NavLink to="/projects" className={navCls}>

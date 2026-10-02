@@ -160,7 +160,21 @@ export function CommandPalette({
         Icon: Target,
         run: go('/initiatives'),
       },
-      { id: 'nav-week', label: 'Week board', Icon: CalendarDays, run: go('/week') },
+      {
+        id: 'nav-upcoming',
+        label: 'Upcoming',
+        keywords: ['due', 'calendar', 'schedule', 'agenda'],
+        Icon: CalendarDays,
+        run: go('/upcoming'),
+      },
+      { id: 'nav-week', label: 'Week board', Icon: CalendarDays, run: go('/upcoming/week') },
+      {
+        id: 'nav-month',
+        label: 'Month calendar',
+        keywords: ['upcoming', 'due', 'calendar'],
+        Icon: CalendarDays,
+        run: go('/upcoming/month'),
+      },
       { id: 'nav-teams', label: 'Teams', Icon: Users, run: go('/teams') },
       ...(teams ?? []).flatMap<Cmd>((team) => [
         {

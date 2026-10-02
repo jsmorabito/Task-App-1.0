@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import {
   Box,
+  CalendarDays,
   ChevronsUpDown,
   Copy,
   Inbox,
@@ -30,7 +31,8 @@ import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 type Tab = { to: string; label: string; icon: LucideIcon; match: (pathname: string) => boolean };
 
 // All issues opens on the list; the list and the week board are one tab (the header's List / Week
-// switch moves between them), so `/week` and a team's routes light it up too. Teams live in the Menu.
+// switch moves between them), so `/week` and a team's routes light it up too. Upcoming is likewise
+// one tab for its List / Week / Month. Teams live in the Menu.
 const TABS: Tab[] = [
   {
     to: '/inbox',
@@ -43,6 +45,12 @@ const TABS: Tab[] = [
     label: 'All issues',
     icon: Copy,
     match: (p) => p === '/' || p === '/week' || /^\/team\/[^/]+(\/week)?$/.test(p),
+  },
+  {
+    to: '/upcoming',
+    label: 'Upcoming',
+    icon: CalendarDays,
+    match: (p) => p === '/upcoming' || p.startsWith('/upcoming/'),
   },
   {
     to: '/projects',
@@ -58,8 +66,8 @@ const linkCls =
 /**
  * Phone navigation, after Trainer's: a floating, icon-only pill at the bottom of the screen, in
  * place of the sidebar and the browser-style tab strip (both hidden below `md`, see Layout). The
- * tabs are Inbox, All issues (list first; its header switches to the week board), New issue and
- * Projects. The trailing Menu holds what the sidebar has beyond them; while one of its
+ * tabs are Inbox, All issues (list first; its header switches to the week board), New issue,
+ * Upcoming and Projects. The trailing Menu holds what the sidebar has beyond them; while one of its
  * destinations is current, the toggle shows that destination's icon with a small chevron badge.
  */
 export function BottomTabBar({

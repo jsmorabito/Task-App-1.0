@@ -24,10 +24,12 @@ import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
-import { ViewSwitch } from '../components/ViewSwitch';
+import { UpcomingSwitch, ViewSwitch } from '../components/ViewSwitch';
 import { addDays, formatMonthDay, formatWeekday, isWeekend, todayISO } from '../lib/dates';
 import { useTabs } from '../lib/tabs';
+import { byDueDate, byManualOrder, isOpen } from '../lib/issueOrder';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
+import { usePlaceIssues } from '../lib/usePlaceIssues';
 import { useListNavigation } from '../lib/useListNavigation';
 
 const DAYS_SHOWN = 7;
@@ -46,30 +48,6 @@ type Column = {
 
 /** Where a drag would land: a column, and how many other open cards sit above the drop point. */
 type DropTarget = { column: string; index: number };
-
-const isOpen = (issue: IssueListItem) =>
-  issue.state.type !== 'completed' && issue.state.type !== 'canceled';
-
-// sortOrder 0 means "never placed" (see schema.ts): those cards go after the placed ones.
-const placedKey = (i: IssueListItem) => (i.sortOrder === 0 ? Infinity : i.sortOrder);
-const priorityRank = (p: number) => (p === 0 ? 5 : p);
-
-/** Open cards first; then the manual order; unplaced cards by priority (urgent first), then age. */
-function byManualOrder(a: IssueListItem, b: IssueListItem) {
-  const [ka, kb] = [placedKey(a), placedKey(b)];
-  return (
-    Number(isOpen(b)) - Number(isOpen(a)) ||
-    (ka === kb ? 0 : ka < kb ? -1 : 1) ||
-    priorityRank(a.priority) - priorityRank(b.priority) ||
-    a.number - b.number
-  );
-}
-
-/** Overdue is read-only, so it sorts by how late things are instead. */
-const byDueDate = (a: IssueListItem, b: IssueListItem) =>
-  (a.dueDate ?? '').localeCompare(b.dueDate ?? '') ||
-  priorityRank(a.priority) - priorityRank(b.priority) ||
-  a.number - b.number;
 
 // The column under the pointer wins; the keyboard has no pointer, so fall back to overlap.
 const collision: CollisionDetection = (args) => {
@@ -101,49 +79,28 @@ function dropTargetOf(event: DragMoveEvent | DragEndEvent): DropTarget | null {
   };
 }
 
-/** Keyed like `IssueListPage`, for the same reason: `useListNavigation` reads its state on mount. */
-export function WeekBoardPage() {
+/**
+ * Keyed like `IssueListPage`, for the same reason: `useListNavigation` reads its state on mount.
+ * Shown under All issues (`/week`, `/team/:key/week`) and under Upcoming (`/upcoming/week`).
+ */
+export function WeekBoardPage({ upcoming = false }: { upcoming?: boolean }) {
   const { key } = useLocation();
   const { tabs, activeId } = useTabs();
   const memoryKey = tabs.find((t) => t.id === activeId)?.locationKey ?? key;
-  return <WeekBoard key={memoryKey} memoryKey={memoryKey} />;
+  return <WeekBoard key={memoryKey} memoryKey={memoryKey} upcoming={upcoming} />;
 }
 
 type Nav = ReturnType<typeof useListNavigation>;
 
-function WeekBoard({ memoryKey }: { memoryKey: string }) {
+function WeekBoard({ memoryKey, upcoming }: { memoryKey: string; upcoming: boolean }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { teamKey } = useParams();
 
   const listInput = { teamKey, limit: 500 };
-  const listKey = trpc.issue.list.queryKey(listInput);
   const { data: issues, isPending, error } = useQuery(trpc.issue.list.queryOptions(listInput));
-
-  // A drop only changes due dates and order. Update the cache first so the card lands instantly,
-  // and roll back if the server rejects it.
-  const place = useMutation(
-    trpc.issue.place.mutationOptions({
-      meta: { errorToast: "Couldn't move the card" },
-      onMutate: async ({ dueDate, ids }) => {
-        await queryClient.cancelQueries({ queryKey: listKey });
-        const previous = queryClient.getQueryData(listKey);
-        const position = new Map(ids.map((id, i) => [id, i + 1]));
-        queryClient.setQueryData(listKey, (old) =>
-          old?.map((i) => {
-            const sortOrder = position.get(i.id);
-            return sortOrder === undefined ? i : { ...i, dueDate, sortOrder };
-          }),
-        );
-        return { previous };
-      },
-      onError: (_err, _vars, ctx) => {
-        if (ctx?.previous) queryClient.setQueryData(listKey, ctx.previous);
-      },
-      onSettled: () => queryClient.invalidateQueries(trpc.issue.pathFilter()),
-    }),
-  );
+  const place = usePlaceIssues(listInput);
 
   const update = useMutation(
     trpc.issue.update.mutationOptions({
@@ -250,8 +207,10 @@ function WeekBoard({ memoryKey }: { memoryKey: string }) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-10 items-center gap-3 border-b border-border bg-background px-4">
-        <h1 className="text-sm font-medium">{teamKey ? `${teamKey} issues` : 'All issues'}</h1>
-        <ViewSwitch teamKey={teamKey} />
+        <h1 className="text-sm font-medium">
+          {upcoming ? 'Upcoming' : teamKey ? `${teamKey} issues` : 'All issues'}
+        </h1>
+        {upcoming ? <UpcomingSwitch /> : <ViewSwitch teamKey={teamKey} />}
         <div className="ml-auto flex items-center gap-2">
           <span className="text-xs text-muted-foreground">
             {formatMonthDay(start)} – {formatMonthDay(end)}

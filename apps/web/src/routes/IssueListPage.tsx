@@ -1,13 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { Kbd } from '@/components/ui/kbd';
 import { StatusIcon } from '../components/Icons';
-import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { IssueRow } from '../components/IssueRow';
 import { Loading } from '../components/Loading';
 import { ViewSwitch } from '../components/ViewSwitch';
-import { formatMonthDay, formatTime } from '../lib/dates';
 import { STATE_TYPE_ORDER } from '../lib/meta';
 import { useTabs } from '../lib/tabs';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
@@ -100,63 +98,9 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
             {group.name}
             <span className="text-muted-foreground">{group.items.length}</span>
           </div>
-          {group.items.map((issue, i) => {
-            const to = `/issue/${issue.identifier}`;
-            // Not one big <Link>: the pickers are buttons, and those can't nest inside a link.
-            return (
-              <div
-                key={issue.id}
-                {...nav.rowProps(issue.id)}
-                // The highlight is the keyboard/pointer selection, so there is no separate :hover.
-                // scroll-mt clears the sticky page header (40px); a group's first row also clears
-                // the group header (32px), so scrolling up to it doesn't hide the header.
-                className={`flex h-9 ${i === 0 ? 'scroll-mt-[4.5rem]' : 'scroll-mt-11'} items-center gap-1 border-b border-border/60 pl-3 pr-4 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]`}
-              >
-                <PriorityPicker
-                  variant="icon"
-                  value={issue.priority}
-                  onChange={(priority) => patch(issue.id, { priority })}
-                  shortcut="P"
-                  {...nav.pickerProps(issue.id, 'priority')}
-                />
-                <Link
-                  to={to}
-                  className="flex h-full w-14 shrink-0 items-center pl-1 font-mono text-xs text-muted-foreground"
-                >
-                  {issue.identifier}
-                </Link>
-                <StatusPicker
-                  variant="icon"
-                  teamId={issue.teamId}
-                  stateId={issue.stateId}
-                  state={issue.state}
-                  onChange={(stateId) => patch(issue.id, { stateId })}
-                  shortcut="S"
-                  {...nav.pickerProps(issue.id, 'status')}
-                />
-                <Link to={to} className="flex h-full min-w-0 flex-1 items-center gap-3 pl-1.5">
-                  <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-                  {issue.labels.map((label) => (
-                    <Badge key={label.id} variant="outline" className="text-muted-foreground">
-                      {label.name}
-                    </Badge>
-                  ))}
-                  {issue.dueDate && (
-                    <span
-                      className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground"
-                      title={
-                        issue.dueTime
-                          ? `${issue.dueDate} ${formatTime(issue.dueTime)}`
-                          : issue.dueDate
-                      }
-                    >
-                      {formatMonthDay(issue.dueDate)}
-                    </span>
-                  )}
-                </Link>
-              </div>
-            );
-          })}
+          {group.items.map((issue, i) => (
+            <IssueRow key={issue.id} issue={issue} nav={nav} onPatch={patch} first={i === 0} />
+          ))}
         </section>
       ))}
     </div>

@@ -59,3 +59,41 @@ export function dueState(iso: string | null | undefined, today = todayISO()) {
         : `${n} ${n === 1 ? 'day' : 'days'} overdue`;
   return { days, label, overdue: days < 0 };
 }
+
+const monthYear = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const weekdayMonthDay = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+});
+const weekdayMonthDayYear = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+/** `'2026-10-14'` → `'October 2026'`. */
+export const formatMonthYear = (iso: string) => monthYear.format(fromISODate(iso));
+
+/** `'Mon, Oct 5'`, with the year only when it isn't this year's. */
+export function formatDayHeading(iso: string, today = todayISO()): string {
+  const format = iso.slice(0, 4) === today.slice(0, 4) ? weekdayMonthDay : weekdayMonthDayYear;
+  return format.format(fromISODate(iso));
+}
+
+/** The first day of `iso`'s month, `months` months later (negative = earlier). */
+export function addMonths(iso: string, months: number): string {
+  const d = fromISODate(iso);
+  return toISODate(new Date(d.getFullYear(), d.getMonth() + months, 1));
+}
+
+/**
+ * The 6×7 days of a month calendar: Sunday on or before the 1st, then 42 days, so every month
+ * fits and the grid never changes height when paging.
+ */
+export function monthGrid(iso: string): string[] {
+  const first = fromISODate(iso.slice(0, 8) + '01');
+  const start = toISODate(new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay()));
+  return Array.from({ length: 42 }, (_, i) => addDays(start, i));
+}

@@ -387,6 +387,18 @@ Drag-and-drop is `@dnd-kit/core`: `MouseSensor` (6px to start, so a click still 
 (250ms press-and-hold, so swiping still scrolls the board). No keyboard sensor yet. The drop position is computed from
 the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`), not from dnd-kit's sortable.
 
+### Upcoming (`routes/UpcomingPage.tsx`)
+
+Sidebar "Upcoming" (calendar icon; a bottom-bar tab on phones): issues by due date in three URL-routed views —
+List (`/upcoming`: open issues with a date, Overdue first, then one group per day, rows show only the time), Week
+(`/upcoming/week`: the week board itself, `WeekBoardPage upcoming`, which only swaps the header) and Month
+(`/upcoming/month`: a 6×7 grid from `monthGrid()` in `lib/dates.ts`, Sunday first). All three read the same
+`issue.list({ limit: 500 })` cache, so they share the week board's window. Day ordering (`isOpen`, `byManualOrder`,
+`byDueDate`) is `lib/issueOrder.ts` and the optimistic drop is `lib/usePlaceIssues.ts`, both shared with the week board.
+Month: drag a chip to another day = `issue.place` appending it to that day; canceled hidden, finished struck through and
+not draggable; keyboard nav treats each day as a column. On phones the cells show dots and the tapped day lists below.
+Not team-scoped yet. The issue row is `components/IssueRow.tsx` (shared with `IssueListPage`).
+
 ### Inbox (`services/inbox.ts`, `routes/InboxPage.tsx`)
 
 Linear-style inbox at `/inbox`: one row per issue that something other than the owner created, changed or commented

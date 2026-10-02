@@ -71,6 +71,8 @@ export const MILESTONE = {
 export const NAV = {
   inbox: { rows: ['.OOOOO', '.O...O', 'O.....O', 'OOO.OOO', 'O.OOO.O', 'O.....O', 'OOOOOOO'] },
   issues: { rows: ['OOOOO', 'O...O', 'O.OOOOO', 'O.O...O', 'OOO...O', '..O...O', '..OOOOO'] },
+  // A calendar page with two binder rings, like lucide's `CalendarDays`.
+  calendar: { rows: ['.O...O', 'OOOOOOO', 'O.....O', 'O.O.O.O', 'O.....O', 'O.O.O.O', 'OOOOOOO'] },
   projects: { rows: ['.OOOOO', 'O.....O', 'OOOOOOO', 'O..O..O', 'O.....O', 'O.....O', 'OOOOOOO'] },
   // A target, like lucide's `Target` used for initiatives elsewhere.
   initiatives: { rows: ['..OOO', '.O...O', 'O..O..O', 'O.OOO.O', 'O..O..O', '.O...O', '..OOO'] },

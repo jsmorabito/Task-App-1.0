@@ -22,6 +22,7 @@ function defaultTitle(path: string): string {
   if (pathname === '/') return 'All issues';
   if (pathname === '/inbox' || pathname.startsWith('/inbox/')) return 'Inbox';
   if (pathname === '/week') return 'Week';
+  if (pathname === '/upcoming' || pathname.startsWith('/upcoming/')) return 'Upcoming';
   if (pathname === '/projects') return 'Projects';
   if (pathname === '/teams') return 'Teams';
   if (pathname === '/settings') return 'Settings';

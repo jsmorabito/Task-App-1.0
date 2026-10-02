@@ -92,13 +92,22 @@ export function fileNameFor(identifier: string, title: string): string {
  */
 export function titleFromStem(
   stem: string,
-  identifier: string | null,
+  identifier: string | string[] | null,
   knownTitle?: string,
 ): string {
   let title = stem.trim();
-  if (identifier && title.startsWith(`${identifier} `))
-    title = title.slice(identifier.length + 1).trim();
-  else if (identifier && title === identifier) title = '';
+  // Several when the issue moved to another team: the note still has the old identifier (its file
+  // name and `id`) until the next sync renames it, and that prefix is not part of the title.
+  for (const id of [identifier ?? []].flat()) {
+    if (title.startsWith(`${id} `)) {
+      title = title.slice(id.length + 1).trim();
+      break;
+    }
+    if (title === id) {
+      title = '';
+      break;
+    }
+  }
   if (knownTitle !== undefined && cleanFileName(knownTitle) === title) return knownTitle;
   return title;
 }
@@ -136,7 +145,9 @@ export function noteFields(
 ): NoteFields {
   const fields: NoteFields = { description: normalizeBody(note.body) };
 
-  const title = titleFromStem(fileStem, identifier, knownTitle);
+  const noteId = typeof note.data.id === 'string' ? note.data.id.trim() : '';
+  const ids = identifier && noteId && noteId !== identifier ? [identifier, noteId] : identifier;
+  const title = titleFromStem(fileStem, ids, knownTitle);
   if (title) fields.title = title;
 
   const { status, priority, due, labels } = note.data;

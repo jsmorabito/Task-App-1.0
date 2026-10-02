@@ -336,23 +336,29 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput, source =
 
     let teamId = current!.teamId;
     let state: typeof workflowStates.$inferSelect | undefined;
+    // Only a team move's own mapping (Done → the new team's Done) keeps when it was completed; a
+    // status picked by hand restamps it, even between two states of one type.
+    let mapped = false;
     if (patch.teamId || patch.teamKey) {
       const move = await moveToTeam(tx, current!, patch);
       if (move) {
         Object.assign(set, move.set);
         teamId = move.set.teamId;
         state = move.state;
+        mapped = true;
       }
     }
-    if (patch.stateId || patch.state) state = await resolveState(tx, teamId, patch);
-    // A team move into a state of the same type (Done → Done) keeps when it was completed.
-    if (state && state.id !== current!.stateId && state.type !== before.status.type) {
-      const now = new Date();
+    if (patch.stateId || patch.state) {
+      state = await resolveState(tx, teamId, patch);
+      mapped = false;
+    }
+    if (state && state.id !== current!.stateId) {
       set.stateId = state.id;
-      set.completedAt = state.type === 'completed' ? now : null;
-      set.canceledAt = state.type === 'canceled' ? now : null;
-    } else if (state && state.id !== current!.stateId) {
-      set.stateId = state.id;
+      if (!mapped || state.type !== before.status.type) {
+        const now = new Date();
+        set.completedAt = state.type === 'completed' ? now : null;
+        set.canceledAt = state.type === 'canceled' ? now : null;
+      }
     }
 
     await tx.update(issues).set(set).where(eq(issues.id, issueId));

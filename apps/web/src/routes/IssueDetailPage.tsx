@@ -128,6 +128,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
       {
         onSuccess: (moved) => {
           toast.success(`Moved to ${moved.team.name}`, { description: `Now ${moved.identifier}` });
+          // The inbox rows show identifiers, and its split view finds the previewed row by one.
+          void queryClient.invalidateQueries(trpc.inbox.pathFilter());
           if (ref.toUpperCase() !== issue.identifier) return;
           queryClient.setQueryData(trpc.issue.get.queryKey({ ref: moved.identifier }), moved);
           navigate(location.pathname.replace(ref, moved.identifier), { replace: true });

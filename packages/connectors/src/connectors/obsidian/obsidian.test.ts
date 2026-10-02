@@ -131,6 +131,12 @@ describe('titles and filenames', () => {
     assert.equal(titleFromStem('TSK-1 New name', 'TSK-1', 'Old name'), 'New name');
     assert.equal(titleFromStem('Totally different', 'TSK-1', 'Old name'), 'Totally different');
   });
+
+  it("strips a note's old identifier after the issue moved to another team", () => {
+    const note = parse('---\nid: TSK-12\n---\n');
+    assert.equal(noteFields(note, 'TSK-12 Gift', 'ENG-3', 'Gift').title, 'Gift');
+    assert.equal(noteFields(note, 'ENG-3 Gift', 'ENG-3', 'Gift').title, 'Gift');
+  });
 });
 
 describe('noteFields', () => {

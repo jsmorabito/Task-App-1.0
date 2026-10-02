@@ -11,7 +11,14 @@ import {
   Target,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
@@ -34,6 +41,16 @@ import { useTRPC } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { modKeyLabel, useModHotkey } from '../lib/useModHotkey';
 import { useSidebarCollapsed } from '../lib/useSidebarCollapsed';
+import {
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  clampSidebarWidth,
+  useSidebarWidth,
+} from '../lib/useSidebarWidth';
+
+/** Below this, releasing the resize handle collapses the sidebar instead of snapping it back open. */
+const SIDEBAR_COLLAPSE_AT = 140;
+const SIDEBAR_RESIZE_STEP = 16;
 
 const navCls = ({ isActive }: { isActive: boolean }) =>
   `flex h-7 items-center justify-between gap-2 rounded-md px-2 text-sm ${
@@ -62,6 +79,55 @@ export function Layout() {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   // Only meaningful while collapsed: the sidebar floats over the content on hover, like Linear.
   const [peeking, setPeeking] = useState(false);
+  const [width, setWidth] = useSidebarWidth();
+  // The live width while the resize handle is held; null the rest of the time, so a drag doesn't
+  // write to localStorage on every pointer move (only `onResizePointerUp` commits it to `width`).
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const dragRef = useRef<{ startX: number; startWidth: number; raw: number } | null>(null);
+
+  const onResizePointerDown = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      // `preventDefault` stops text selection while dragging, but it also suppresses the browser's
+      // default focus-on-click — so focus it back explicitly, or Tab/arrow-key resize breaks.
+      e.preventDefault();
+      e.currentTarget.focus();
+      dragRef.current = { startX: e.clientX, startWidth: width, raw: width };
+      setDragWidth(width);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    [width],
+  );
+  const onResizePointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    const raw = dragRef.current.startWidth + (e.clientX - dragRef.current.startX);
+    dragRef.current.raw = raw;
+    setDragWidth(clampSidebarWidth(raw));
+  }, []);
+  // Below the threshold, collapse instead of snapping back open — "drag it closed", like Linear.
+  const onResizePointerUp = useCallback(() => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    setDragWidth(null);
+    if (drag.raw < SIDEBAR_COLLAPSE_AT) {
+      setCollapsed(true);
+      setPeeking(false);
+    } else {
+      setWidth(clampSidebarWidth(drag.raw));
+    }
+  }, [setCollapsed, setWidth]);
+  const onResizeKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setWidth((w) => clampSidebarWidth(w - SIDEBAR_RESIZE_STEP));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setWidth((w) => clampSidebarWidth(w + SIDEBAR_RESIZE_STEP));
+      }
+    },
+    [setWidth],
+  );
 
   useHotkey(
     'c',
@@ -214,7 +280,12 @@ export function Layout() {
   return (
     // `isolate` holds the Humongous sky canvas behind everything in the frame. Below md there's no
     // frame (and no sidebar), so there's no sky either.
-    <div data-app-frame className="relative isolate flex h-full md:gap-2 md:bg-panel md:p-2">
+    <div
+      data-app-frame
+      className={`relative isolate flex h-full md:gap-2 md:bg-panel md:p-2 ${
+        dragWidth !== null ? 'cursor-col-resize select-none' : ''
+      }`}
+    >
       {pixel && (
         <SidebarSky
           key={collapsed ? 'collapsed' : 'pinned'}
@@ -226,9 +297,29 @@ export function Layout() {
       {!collapsed && (
         <aside
           data-sidebar="pinned"
-          className="relative hidden w-56 shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
+          style={{ width: dragWidth ?? width }}
+          className="relative hidden shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
         >
           {renderSidebarContent(false)}
+          {/* Drag to resize; past `SIDEBAR_COLLAPSE_AT` on release it collapses instead, like
+              Linear's. Straddles the sidebar's own right edge (half in its padding, half in the gap
+              before the main panel) so the hit zone sits exactly on the boundary being dragged. */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize sidebar"
+            aria-valuenow={Math.round(dragWidth ?? width)}
+            aria-valuemin={SIDEBAR_MIN_WIDTH}
+            aria-valuemax={SIDEBAR_MAX_WIDTH}
+            tabIndex={0}
+            onPointerDown={onResizePointerDown}
+            onPointerMove={onResizePointerMove}
+            onPointerUp={onResizePointerUp}
+            onKeyDown={onResizeKeyDown}
+            className="group absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none"
+          >
+            <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent group-hover:bg-border group-focus-visible:bg-primary" />
+          </div>
         </aside>
       )}
 

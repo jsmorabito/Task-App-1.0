@@ -357,3 +357,7 @@ export const CURSORS: Record<CursorName, { rows: readonly string[]; hot: [number
   },
   busy: { hot: [4, 5], rows: HOURGLASS_ROWS },
 };
+
+/** The sky's cloud (`sky.ts`), also drawn 3× behind the sidebar's current page (`pixelImages.ts`).
+ * O outline, W fill. */
+export const CLOUD = ['...OOO', '..OWWWOOO', '.OWWWWWWWO', 'OWWWWWWWWWO', '.OOOOOOOOO'];

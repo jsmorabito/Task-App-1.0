@@ -218,6 +218,10 @@ re-tinted to manila inside `[data-main-panel]` only, so portaled popovers/dialog
   status / project status / priority / milestone icons (`Icons.tsx`), sidebar nav icons (`NavIcon` in `Layout.tsx`), activity
   avatars (`Actor`), `components/Loading.tsx` (hourglass; use it instead of a bare "Loading…"), the empty inbox's window, and
   the Appearance cards. A new pixel icon keeps the vector icon's size (7×7 at 2× = 14px).
+- **CSS-drawn sprites** (`lib/pixelImages.ts`, installed from `main.tsx`): sprites built as SVG data URIs per mode with
+  literal colors (a data URI can't read CSS variables), exposed as `--sprite-*` variables for `index.css`. The sidebar's
+  current page sits in the sky's `CLOUD` (in `pixelArt.ts`, shared with `sky.ts`), every pixel 3×, drawn by the row's
+  `::before` with its shoulder stretched across the row by `border-image`.
 - **Sky** (`components/SidebarSky.tsx`, drawing in `lib/sky.ts`): a canvas behind the whole app frame (`[data-app-frame]`,
   `relative isolate`, canvas `-z-10`, desktop only), so it shows through the pinned sidebar and in the gutters around the main
   panel (`[data-main-panel]`, an ink-outlined card on the landscape); the floating (collapsed) sidebar draws its own. Sky on top,

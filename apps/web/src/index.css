@@ -446,9 +446,28 @@
   background: var(--background);
   box-shadow: 2px 2px 0 var(--ink-shadow);
 }
+/* The current page sits in the sky's cloud (CLOUD in lib/pixelArt.ts, installed by
+   lib/pixelImages.ts), every pixel drawn 7px, across the whole row: the flat shoulder stretches
+   (border-image, sliced left/right only), the bump and the slopes keep their shape. It reaches past
+   the row so the icon sits under the bump and the count/team key clear the right slope, and 5px up
+   so the label sits in the white band between the outlines. */
 :root[data-skin='humongous'] [data-sidebar] a[aria-current='page'] {
-  background: var(--background);
-  box-shadow: 0 0 0 1.5px var(--ink-line);
+  position: relative;
+  isolation: isolate;
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-skin='humongous'] [data-sidebar] a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -5px;
+  left: -13px;
+  right: -10px;
+  height: 35px;
+  border: 0 solid transparent;
+  border-image: var(--sprite-cloud) 0 3 0 7 fill / 0 21px 0 49px stretch;
+  image-rendering: pixelated;
 }
 
 /* Settings' Default theme card previews that theme whatever theme is on, so its colors are literal

@@ -11,12 +11,14 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
 import { SESSION_KEY } from './lib/auth';
 import { installPixelCursors } from './lib/pixelCursors';
+import { installPixelImages } from './lib/pixelImages';
 import { initTheme } from './lib/theme';
 import { toastMutationError } from './lib/toast';
 import { TRPCProvider } from './lib/trpc';
 
 initTheme();
 installPixelCursors();
+installPixelImages();
 
 function Root() {
   const [queryClient] = useState(() => {

@@ -2,6 +2,8 @@
 // a coarse pixel grid with ink outlines. Four versions: light/dark mode × day/night. Drawing is
 // deterministic (seeded), so a redraw on resize never reshuffles the stars and flowers.
 
+import { CLOUD } from './pixelArt';
+
 type Palette = {
   ink: string;
   sky: string[]; // bands, top to horizon
@@ -77,7 +79,6 @@ const PALETTES: Record<'light' | 'dark', Record<'day' | 'night', Palette>> = {
 
 const SUN = ['..OOO', '.OYYYO', 'OYYYYYO', 'OYYYYYO', 'OYYYYYO', '.OYYYO', '..OOO'];
 const MOON = ['..OOO', '.OMMMO', 'OMMOO', 'OMO', 'OMMOO', '.OMMMO', '..OOO'];
-const CLOUD = ['...OOO', '..OWWWOOO', '.OWWWWWWWO', 'OWWWWWWWWWO', '.OOOOOOOOO'];
 
 function random(seed: number) {
   let s = seed;

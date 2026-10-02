@@ -234,7 +234,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         <Outlet context={context} />
       </div>
 
-      <aside className="flex flex-col gap-3 text-sm">
+      <aside data-properties className="flex flex-col gap-3 self-start text-sm">
         <Field label="Status">
           <ProjectStatusPicker value={project.status} onChange={(status) => patch({ status })} />
         </Field>

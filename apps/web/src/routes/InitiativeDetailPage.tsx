@@ -279,7 +279,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
         </section>
       </div>
 
-      <aside className="flex flex-col gap-3 text-sm">
+      <aside data-properties className="flex flex-col gap-3 self-start text-sm">
         <Field label="Status">
           <InitiativeStatusPicker
             value={initiative.status}

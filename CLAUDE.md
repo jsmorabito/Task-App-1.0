@@ -211,7 +211,10 @@ dark) and `--ink-line`/`--ink-shadow` (the UI's outlines: primary/outline button
 card — hard offset shadows). Text is hand-lettered (Patrick Hand, `--font-sans`, with `text-sm`/body bumped to 14px because
 it runs small); headings (`h1`–`h3`) are Fredoka. On desktop the main panel is a **manila folder**: the open-tabs strip
 (`TabBar`, `[data-folder-tabs]`) stands on the sky as folder tabs and the `<main>` is the folder; the surface tokens are
-re-tinted to manila inside `[data-main-panel]` only, so portaled popovers/dialogs stay paper. The rest is pixel art:
+re-tinted to manila inside `[data-main-panel]` only, so portaled popovers/dialogs stay paper. Inside the folder (`[data-folder]`,
+padding + ink outline) the scrolling `<main>` is a sheet of ruled paper (its own token block; the rules are a `local`
+background so they scroll with the page), and the properties column of the issue/project/initiative pages
+(`aside[data-properties]`, `self-start`) is a taped, slightly rotated sticky note with yellow tokens. The rest is pixel art:
 
 - **Sprites** live in `lib/pixelArt.ts` as character grids with a palette of tokens (`'var(--started)'`, `currentColor`), so
   they follow light/dark; `components/PixelSprite.tsx` draws them as crisp SVG runs. Components switch with `usePixelArt()`:

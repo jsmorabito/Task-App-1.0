@@ -398,13 +398,17 @@ export function Layout() {
             }}
           />
         </div>
-        {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}
-        <main
-          data-scroll-container
-          className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"
-        >
-          <Outlet />
-        </main>
+        {/* The folder around the page (Humongous draws a manila folder with a paper sheet inside;
+            elsewhere it's a plain flex column). */}
+        <div data-folder className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}
+          <main
+            data-scroll-container
+            className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"
+          >
+            <Outlet />
+          </main>
+        </div>
       </div>
 
       <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => setPaletteOpen(true)} />

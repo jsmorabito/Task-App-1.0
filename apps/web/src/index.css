@@ -364,6 +364,81 @@
   --input: #57482f;
   --folder-tab: #211b13;
 }
+/* The page itself is a sheet of paper in the folder (drawn below, desktop only). */
+:root[data-skin='humongous'] [data-folder] > main {
+  --background: #fffdf4;
+  --panel: #f8f3e3;
+  --raised: #efe7cf;
+  --muted: #f4eedb;
+  --accent: #f4eedb;
+  --secondary: #f4eedb;
+  --muted-foreground: #6d6149;
+  --border: #e8dfc6;
+  --input: #cdbf98;
+  --paper-rule: #dbe6f2;
+}
+:root[data-skin='humongous'][data-theme='dark'] [data-folder] > main {
+  --background: #3a362f;
+  --panel: #332f29;
+  --raised: #48433a;
+  --muted: #433e36;
+  --accent: #433e36;
+  --secondary: #433e36;
+  --foreground: #f1ead8;
+  --muted-foreground: #b6ab94;
+  --border: #4d473c;
+  --input: #655d4c;
+  --paper-rule: #44464d;
+}
+/* The properties column of the issue/project/initiative pages is a sticky note stuck on the paper,
+   with a strip of tape across its top. */
+:root[data-skin='humongous'] [data-properties] {
+  --background: #fff3a0;
+  --panel: #fbea86;
+  --raised: #f5df6c;
+  --muted: #f8e67c;
+  --accent: #f8e67c;
+  --secondary: #f8e67c;
+  --muted-foreground: #74622a;
+  --border: #ead46a;
+  --input: #cdb44c;
+  position: relative;
+  padding: 1rem 0.75rem 0.75rem;
+  border: 2px solid var(--ink-line);
+  border-radius: 2px 2px 2px 1.25rem;
+  background: linear-gradient(to bottom, var(--panel), var(--background) 2.5rem);
+  box-shadow: 3px 3px 0 var(--ink-shadow);
+  rotate: 0.6deg;
+}
+:root[data-skin='humongous'][data-theme='dark'] [data-properties] {
+  /* Under the nightlight. */
+  --background: #4a4220;
+  --panel: #433b1b;
+  --raised: #5a5028;
+  --muted: #554b25;
+  --accent: #554b25;
+  --secondary: #554b25;
+  --foreground: #fbf3cf;
+  --muted-foreground: #d2c58e;
+  --border: #5c5229;
+  --input: #776a36;
+}
+:root[data-skin='humongous'] [data-properties]::before {
+  content: '';
+  position: absolute;
+  top: -0.6rem;
+  left: 50%;
+  width: 4.5rem;
+  height: 1.25rem;
+  translate: -50% 0;
+  rotate: -3deg;
+  border-inline: 1px dashed color-mix(in srgb, var(--ink-line) 25%, transparent);
+  background: color-mix(in srgb, white 55%, transparent);
+  pointer-events: none;
+}
+:root[data-skin='humongous'][data-theme='dark'] [data-properties]::before {
+  background: color-mix(in srgb, white 20%, transparent);
+}
 @media (width >= 48rem) {
   :root[data-skin='humongous'] [data-main-panel] {
     overflow: visible;
@@ -371,11 +446,26 @@
     border-radius: 0;
     background: transparent;
   }
-  :root[data-skin='humongous'] [data-main-panel] > main {
+  :root[data-skin='humongous'] [data-folder] {
+    padding: 0.625rem;
     border: 2px solid var(--ink-line);
     border-radius: calc(var(--radius) * 1.4);
     background: var(--background);
     box-shadow: 3px 3px 0 var(--ink-shadow);
+  }
+  /* A sheet of ruled paper in the folder. The rules scroll with the page (`local`); sticky headers
+     paint plain paper over them. */
+  :root[data-skin='humongous'] [data-folder] > main {
+    border: 1.5px solid var(--ink-line);
+    border-radius: 0.25rem;
+    background-color: var(--background);
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0 1.75rem,
+      var(--paper-rule) 1.75rem calc(1.75rem + 1px)
+    );
+    background-attachment: local;
+    box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink-shadow) 35%, transparent);
   }
   /* The tab strip sits on the sky and overlaps the folder's top edge by its border width, so the
      open tab can paint over that edge and join the folder; the other tabs stop short and the edge

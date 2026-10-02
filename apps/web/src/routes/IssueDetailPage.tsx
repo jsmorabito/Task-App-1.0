@@ -245,7 +245,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           </div>
         </div>
 
-        <aside className="flex flex-col gap-3 text-sm">
+        <aside data-properties className="flex flex-col gap-3 self-start text-sm">
           <Field label="Status">
             <StatusPicker
               teamId={issue.teamId}

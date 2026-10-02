@@ -302,8 +302,9 @@ export function Layout() {
         >
           {renderSidebarContent(false)}
           {/* Drag to resize; past `SIDEBAR_COLLAPSE_AT` on release it collapses instead, like
-              Linear's. Straddles the sidebar's own right edge (half in its padding, half in the gap
-              before the main panel) so the hit zone sits exactly on the boundary being dragged. */}
+              Linear's. Flush with the sidebar's own right edge, not straddling it — the aside is
+              `overflow-hidden`, so a handle centered on the boundary would have half its hit area
+              clipped (and unclickable) in the gap beyond it. */}
           <div
             role="separator"
             aria-orientation="vertical"
@@ -316,9 +317,9 @@ export function Layout() {
             onPointerMove={onResizePointerMove}
             onPointerUp={onResizePointerUp}
             onKeyDown={onResizeKeyDown}
-            className="group absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none"
+            className="group absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none"
           >
-            <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent group-hover:bg-border group-focus-visible:bg-primary" />
+            <div className="absolute inset-y-0 right-0 w-px bg-transparent group-hover:bg-border group-focus-visible:bg-primary" />
           </div>
         </aside>
       )}

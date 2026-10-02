@@ -498,6 +498,18 @@ issues, `progressPercent()`). The project page lists a project's initiatives via
 Status icons reuse issue state shapes (`InitiativeStatusIcon`). MCP has no delete tool (web-only, with `confirm()`).
 Behavior spec: the OpenSpec capability `initiatives`.
 
+### Next actions (`services/projects.ts`, `services/next-actions-order.ts`, `routes/NextActionsPage.tsx`)
+
+GTD-style view at `/projects/next` (Projects' List / Next actions switch): each `started` project with its `goal`
+(`projects.goal`, one line, ≤200 chars, `''` → null; also under the title on the project page, `ProjectGoal`) and its
+next action. **Nothing is stored**: `listNextActions()` loads the open issues of started projects and picks one per
+project with the pure `nextActionOrder` comparator (unit-tested; the only definition of the order), so completing one
+promotes the next on the refetch. Backlog never counts — that's how to park a task. Each next action carries
+`doneStateId` (its own team's first completed state; projects span teams), which the done button sends through the
+plain `issue.update`; Undo waits for that request before restoring. Quick-add is `project.quickAdd` →
+`addProjectIssue()`, not `issue.create`: that would land in Backlog, invisible here, so it picks an unstarted state of
+the team of the project's newest issue. MCP: `list_next_actions`. Behavior spec: the OpenSpec capability `next-actions`.
+
 ### Teams page (`routes/TeamListPage.tsx`, `components/CreateTeamDialog.tsx`)
 
 `/teams` lists every team and creates new ones (so do the sidebar's "Teams" heading + "+", and the palette's

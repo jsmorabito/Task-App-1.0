@@ -54,3 +54,15 @@ export function UpcomingSwitch() {
     />
   );
 }
+
+/** Projects' List / Next actions. */
+export function ProjectsSwitch() {
+  return (
+    <ViewTabs
+      views={[
+        { value: 'list', label: 'List', to: '/projects' },
+        { value: 'next', label: 'Next actions', to: '/projects/next' },
+      ]}
+    />
+  );
+}

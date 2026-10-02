@@ -84,9 +84,17 @@ export const listIssuesInput = z.object({
 });
 export type ListIssuesInput = z.infer<typeof listIssuesInput>;
 
+// One line, trimmed; an empty goal is stored as none (services/projects.ts).
+const projectGoal = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^[^\r\n]*$/, 'The goal is a single line');
+
 export const createProjectInput = z.object({
   name: z.string().trim().min(1),
   description: z.string().optional(),
+  goal: projectGoal.optional(),
   status: projectStatusValue.optional(),
   targetDate: dateString.optional(),
 });
@@ -96,10 +104,18 @@ export type CreateProjectInput = z.infer<typeof createProjectInput>;
 export const updateProjectInput = z.object({
   name: z.string().trim().min(1).optional(),
   description: z.string().nullable().optional(),
+  goal: projectGoal.nullable().optional(),
   status: projectStatusValue.optional(),
   targetDate: dateString.nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof updateProjectInput>;
+
+// Next actions' quick-add: the service picks the team and an unstarted status.
+export const addProjectIssueInput = z.object({
+  projectId: projectRef,
+  title: z.string().trim().min(1),
+});
+export type AddProjectIssueInput = z.infer<typeof addProjectIssueInput>;
 
 export const listProjectsInput = z.object({
   status: projectStatusValue.optional(),

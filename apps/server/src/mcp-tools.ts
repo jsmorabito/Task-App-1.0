@@ -25,7 +25,13 @@ import {
   listProjectActivity,
   postProjectUpdate,
 } from './services/project-activity';
-import { createProject, getProject, listProjects, updateProject } from './services/projects';
+import {
+  createProject,
+  getProject,
+  listNextActions,
+  listProjects,
+  updateProject,
+} from './services/projects';
 import {
   addIssueResourceInput,
   addProjectCommentInput,
@@ -219,7 +225,7 @@ export function createMcpServer() {
     'create_project',
     {
       description:
-        'Create a project. Status defaults to "planned". Description is Markdown. Target date is YYYY-MM-DD.',
+        'Create a project. Status defaults to "planned". Goal is a one-line desired outcome (max 200 chars); description is Markdown. Target date is YYYY-MM-DD.',
       inputSchema: createProjectInput.shape,
     },
     async (args) => json(await createProject(args)),
@@ -229,10 +235,20 @@ export function createMcpServer() {
     'update_project',
     {
       description:
-        'Update a project. Omitted fields are unchanged; null clears description/targetDate.',
+        'Update a project. Omitted fields are unchanged; null (or an empty goal) clears description/goal/targetDate.',
       inputSchema: { id: projectRef, ...updateProjectInput.shape },
     },
     async ({ id, ...patch }) => json(await updateProject(id, patch)),
+  );
+
+  server.registerTool(
+    'list_next_actions',
+    {
+      description:
+        'List every started project with its goal and its next action: the first open issue (not backlog) — in-progress issues first, then by milestone order, priority, due date. nextAction is null when nothing is eligible (backlog counts how many issues are parked). Complete one with update_issue({ ref: nextAction.identifier, stateId: nextAction.doneStateId }); the next issue is promoted automatically.',
+      inputSchema: {},
+    },
+    async () => json(await listNextActions()),
   );
 
   server.registerTool(

@@ -12,6 +12,7 @@ export type IssueDetail = RouterOutputs['issue']['get'];
 export type InboxItem = RouterOutputs['inbox']['list'][number];
 export type ProjectListItem = RouterOutputs['project']['list'][number];
 export type ProjectDetail = RouterOutputs['project']['get'];
+export type NextActionRow = RouterOutputs['project']['nextActions'][number];
 export type MilestoneListItem = RouterOutputs['milestone']['list'][number];
 export type RecurringIssueListItem = RouterOutputs['recurringIssue']['list'][number];
 export type ProjectActivityEntry = RouterOutputs['projectActivity']['list'][number];

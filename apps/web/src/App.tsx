@@ -12,6 +12,7 @@ import {
   ProjectIssuesTab,
   ProjectOverviewTab,
 } from './routes/ProjectDetailPage';
+import { NextActionsPage } from './routes/NextActionsPage';
 import { ProjectListPage } from './routes/ProjectListPage';
 import { TeamListPage } from './routes/TeamListPage';
 import { TrashPage } from './routes/TrashPage';
@@ -42,6 +43,7 @@ export function App() {
             <Route path="initiatives" element={<InitiativeListPage />} />
             <Route path="initiative/:id" element={<InitiativeDetailPage />} />
             <Route path="projects" element={<ProjectListPage />} />
+            <Route path="projects/next" element={<NextActionsPage />} />
             <Route path="project/:id" element={<ProjectDetailPage />}>
               <Route index element={<ProjectOverviewTab />} />
               <Route path="activity" element={<ProjectActivityTab />} />

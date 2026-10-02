@@ -83,6 +83,9 @@ export const projects = pgTable('projects', {
   id: id(),
   name: text('name').notNull(),
   description: text('description'),
+  // One line: the desired outcome (shown with the project's next action), unlike the Markdown
+  // description.
+  goal: text('goal'),
   status: projectStatus('status').notNull().default('planned'),
   targetDate: date('target_date'),
   createdAt: createdAt(),

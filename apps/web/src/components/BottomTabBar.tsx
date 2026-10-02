@@ -56,7 +56,7 @@ const TABS: Tab[] = [
     to: '/projects',
     label: 'Projects',
     icon: Box,
-    match: (p) => p === '/projects' || p.startsWith('/project/'),
+    match: (p) => p === '/projects' || p === '/projects/next' || p.startsWith('/project/'),
   },
 ];
 

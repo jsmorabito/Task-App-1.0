@@ -50,6 +50,7 @@ import { ProjectStatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { ProjectActivity } from '../components/ProjectActivity';
 import { ProjectInitiatives } from '../components/ProjectInitiatives';
+import { ProjectGoal } from '../components/ProjectGoal';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { useTabTitle } from '../lib/tabs';
 import {
@@ -171,6 +172,15 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     />
   );
 
+  const goal = (
+    <ProjectGoal
+      goal={project.goal}
+      onSave={(goal) => patch({ goal })}
+      placeholder="Add a goal: the outcome this project is for…"
+      className={phone ? 'mt-1 text-base text-muted-foreground' : 'mt-1 text-muted-foreground'}
+    />
+  );
+
   const confirmDelete = () =>
     confirm(`Delete ${project.name}?`) && remove.mutate({ id: project.id });
 
@@ -186,6 +196,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         <div className="px-4">
           <div className="mt-1 text-sm text-muted-foreground">Project</div>
           {title}
+          {goal}
         </div>
 
         <div className="mx-2 mt-3 flex flex-wrap gap-2 rounded-3xl bg-panel p-2">
@@ -226,6 +237,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         </div>
 
         {title}
+        {goal}
 
         <div className="mt-3">
           <ProjectTabs projectId={project.id} />

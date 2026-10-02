@@ -1,12 +1,15 @@
 import { z } from 'zod';
 import {
+  addProjectIssue,
   createProject,
   deleteProject,
   getProject,
+  listNextActions,
   listProjects,
   updateProject,
 } from '../../services/projects';
 import {
+  addProjectIssueInput,
   createProjectInput,
   listProjectsInput,
   projectRef,
@@ -24,4 +27,6 @@ export const projectRouter = router({
   delete: procedure
     .input(z.object({ id: projectRef }))
     .mutation(({ input }) => deleteProject(input.id)),
+  nextActions: procedure.query(() => listNextActions()),
+  quickAdd: procedure.input(addProjectIssueInput).mutation(({ input }) => addProjectIssue(input)),
 });

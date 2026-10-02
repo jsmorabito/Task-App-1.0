@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { ProjectStatusIcon } from '../components/Icons';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { Loading } from '../components/Loading';
+import { ProjectsSwitch } from '../components/ViewSwitch';
 import { formatMonthDay } from '../lib/dates';
 import { PROJECT_STATUSES, type ProjectStatus } from '../lib/meta';
 import { useTRPC, type ProjectListItem } from '../lib/trpc';
@@ -34,7 +35,9 @@ export function ProjectListPage() {
   return (
     <div>
       <header className="sticky top-0 z-10 flex h-10 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
-        <h1 className="flex-1 text-sm font-medium">Projects</h1>
+        <h1 className="text-sm font-medium">Projects</h1>
+        <ProjectsSwitch />
+        <div className="flex-1" />
         <Button size="xs" onClick={() => setCreating(true)}>
           New project
         </Button>

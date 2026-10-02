@@ -24,6 +24,7 @@ function defaultTitle(path: string): string {
   if (pathname === '/week') return 'Week';
   if (pathname === '/upcoming' || pathname.startsWith('/upcoming/')) return 'Upcoming';
   if (pathname === '/projects') return 'Projects';
+  if (pathname === '/projects/next') return 'Next actions';
   if (pathname === '/teams') return 'Teams';
   if (pathname === '/settings') return 'Settings';
   const teamWeek = pathname.match(/^\/team\/([^/]+)\/week$/);

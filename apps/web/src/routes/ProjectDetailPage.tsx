@@ -654,8 +654,8 @@ function Milestones({
 
   const body = (
     <>
-      {milestones?.length === 0 && !adding && (
-        <p className={cn('text-muted-foreground', phone ? 'text-base' : 'text-sm')}>
+      {phone && milestones?.length === 0 && !adding && (
+        <p className="text-base text-muted-foreground">
           Break the project into milestones to track its phases.
         </p>
       )}
@@ -745,16 +745,25 @@ function Milestones({
   }
 
   return (
-    <div className="mt-6 border-t border-border pt-3">
-      <div className="mb-2 flex h-6 items-center justify-between">
-        <h2 className="text-xs font-medium text-muted-foreground">Milestones</h2>
-        {!adding && (
-          <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
-            Add milestone
-          </Button>
-        )}
-      </div>
+    // Linear's: no heading or hint until there is a milestone, just a quiet "+ Milestone".
+    <div className="mt-6">
+      {(adding || !!milestones?.length) && (
+        <h2 className="mb-2 flex h-6 items-center text-xs font-medium text-muted-foreground">
+          Milestones
+        </h2>
+      )}
       {body}
+      {!adding && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setAdding(true)}
+          className="mt-2 -ml-2 text-muted-foreground"
+        >
+          <Plus />
+          Milestone
+        </Button>
+      )}
     </div>
   );
 }

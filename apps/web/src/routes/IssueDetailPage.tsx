@@ -125,12 +125,14 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-5">
+    // A container, so the properties drop below the content when the page is narrow (the inbox's
+    // preview pane) rather than squeezing it.
+    <div className="@container mx-auto max-w-5xl px-6 py-5">
       {trashed && <TrashedBanner issue={issue} className="mb-4" />}
       {/* In the trash it can be read but not edited (the server would refuse anyway). */}
       <div
         inert={trashed}
-        className={cn('grid grid-cols-[1fr_15rem] gap-8', trashed && 'opacity-60')}
+        className={cn('grid grid-cols-1 gap-8 @2xl:grid-cols-[1fr_15rem]', trashed && 'opacity-60')}
       >
         <div className="min-w-0">
           <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">

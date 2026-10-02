@@ -29,7 +29,7 @@ export function App() {
           <Route path="connect" element={<ConnectPage />} />
           <Route element={<Layout />}>
             <Route index element={<IssueListPage />} />
-            <Route path="inbox" element={<InboxPage />} />
+            <Route path="inbox/:ref?" element={<InboxPage />} />
             <Route path="week" element={<WeekBoardPage />} />
             <Route path="teams" element={<TeamListPage />} />
             <Route path="team/:teamKey" element={<IssueListPage />} />

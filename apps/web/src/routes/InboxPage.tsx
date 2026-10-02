@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { AlarmClock, Archive, Check, Inbox, MoreHorizontal } from 'lucide-react';
-import { useCallback, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -23,13 +23,24 @@ import { useSkyTime } from '../lib/theme';
 import { useTRPC, type InboxItem } from '../lib/trpc';
 import { useHotkey } from '../lib/useHotkey';
 import { useListNavigation } from '../lib/useListNavigation';
+import { useIsPhone } from '../lib/useViewport';
+import { IssueDetailPage } from './IssueDetailPage';
 
-/** Keyed like `IssueListPage`, so Back and tab switches restore the selection and scroll. */
+/**
+ * `/inbox` and `/inbox/:ref`. On desktop it is Linear's split view: the list on the left, the
+ * opened issue (`:ref`) on the right. On phones there is no room for both, so a row opens the issue
+ * page and a deep link to `/inbox/:ref` goes there too.
+ *
+ * Keyed by the tab, not by `location.key` like `IssueListPage`: opening a row changes the URL, and
+ * the list must not remount (and lose its place) each time. Back to the inbox, or switching to its
+ * tab, still restores the selection and scroll, from the tab's memory.
+ */
 export function InboxPage() {
-  const { key } = useLocation();
-  const { tabs, activeId } = useTabs();
-  const memoryKey = tabs.find((t) => t.id === activeId)?.locationKey ?? key;
-  return <InboxList key={memoryKey} memoryKey={memoryKey} />;
+  const { ref } = useParams();
+  const { activeId } = useTabs();
+  const isPhone = useIsPhone();
+  if (isPhone && ref) return <Navigate to={`/issue/${ref}`} replace />;
+  return <InboxList key={activeId} memoryKey={activeId} split={!isPhone} openRef={ref} />;
 }
 
 /**
@@ -37,7 +48,16 @@ export function InboxPage() {
  * or whose reminder came due, newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
  * hides it until something new happens to the issue. Server side: `services/inbox.ts`.
  */
-function InboxList({ memoryKey }: { memoryKey: string }) {
+function InboxList({
+  memoryKey,
+  split,
+  openRef,
+}: {
+  memoryKey: string;
+  split: boolean;
+  /** The issue shown in the preview pane (an identifier or uuid from the URL). */
+  openRef: string | undefined;
+}) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -79,7 +99,51 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
     patchCache([item.issue.id], (i) => ({ ...i, unread: !read, unreadCount: read ? 0 : 1 }));
     (read ? markRead : markUnread).mutate({ refs: [item.issue.id] });
   };
+  const ids = (items ?? []).map((i) => i.issue.id);
+  const byId = (id: string | null) => items?.find((i) => i.issue.id === id);
+  const opened = items?.find((i) => i.issue.identifier === openRef || i.issue.id === openRef);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Moving between notifications replaces the history entry: Back leaves the inbox rather than
+  // stepping through every issue previewed on the way.
+  const show = useCallback(
+    (item: InboxItem | undefined) =>
+      navigate(item ? `/inbox/${item.issue.identifier}` : '/inbox', { replace: !!openRef }),
+    [navigate, openRef],
+  );
+  const open = useCallback(
+    (id: string) => {
+      const item = items?.find((i) => i.issue.id === id);
+      if (!item) return;
+      if (item.unread) {
+        patchCache([id], (i) => ({ ...i, unread: false, unreadCount: 0 }));
+        markRead.mutate({ refs: [id] });
+      }
+      if (split) show(item);
+      else navigate(`/issue/${item.issue.identifier}`);
+    },
+    [items, markRead, navigate, show, split],
+  );
+
+  // Arriving on a preview some other way (a deep link, Back) marks it read too — once per issue,
+  // so pressing U on it afterwards sticks.
+  const markedOnOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!opened || markedOnOpen.current === opened.issue.id) return;
+    markedOnOpen.current = opened.issue.id;
+    if (!opened.unread) return;
+    patchCache([opened.issue.id], (i) => ({ ...i, unread: false, unreadCount: 0 }));
+    markRead.mutate({ refs: [opened.issue.id] });
+  }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const archiveItem = (item: InboxItem) => {
+    // Archiving the issue being previewed moves the preview on to its neighbor, like Linear.
+    if (opened?.issue.id === item.issue.id) {
+      const at = ids.indexOf(item.issue.id);
+      const next = byId(ids[at + 1] ?? null) ?? byId(ids[at - 1] ?? null);
+      if (next) open(next.issue.id);
+      else show(undefined);
+    }
     patchCache([item.issue.id], () => null);
     archive.mutate({ refs: [item.issue.id] });
     toast(`${item.issue.identifier} archived`, {
@@ -88,32 +152,35 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
     });
   };
 
-  const ids = (items ?? []).map((i) => i.issue.id);
-  const byId = (id: string | null) => items?.find((i) => i.issue.id === id);
-  const open = useCallback(
-    (id: string) => {
-      const item = items?.find((i) => i.issue.id === id);
-      if (!item) return;
-      if (item.unread) markRead.mutate({ refs: [id] });
-      navigate(`/issue/${item.issue.identifier}`);
-    },
-    [items, markRead, navigate],
-  );
-  const nav = useListNavigation({ ids, onOpen: open, memoryKey });
+  // With the preview open, j/k move it along with the selection.
+  const followKeys = useCallback((id: string) => openRef && open(id), [openRef, open]);
+  const nav = useListNavigation({
+    ids,
+    onOpen: open,
+    memoryKey,
+    scrollRef: split ? listRef : undefined,
+    onKeySelect: split ? followKeys : undefined,
+    anchorId: opened?.issue.id,
+  });
 
+  // E / U act on the selected row, else on the one being previewed.
+  const target = () => byId(nav.selected) ?? opened;
   useHotkey('e', () => {
-    const item = byId(nav.selected);
+    const item = target();
     if (item) archiveItem(item);
   });
   useHotkey('u', () => {
-    const item = byId(nav.selected);
+    const item = target();
     if (item) setRead(item, item.unread);
+  });
+  useHotkey('Escape', () => {
+    if (openRef) show(undefined);
   });
 
   const unread = items?.filter((i) => i.unread).length ?? 0;
 
-  return (
-    <div>
+  const list = (
+    <>
       <header className="sticky top-0 z-10 flex h-10 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur">
         <h1 className="text-sm font-medium">Inbox</h1>
         {unread > 0 && <span className="text-sm text-muted-foreground">{unread} unread</span>}
@@ -165,6 +232,7 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
           key={item.issue.id}
           item={item}
           rowProps={nav.rowProps(item.issue.id)}
+          open={item.issue.id === opened?.issue.id}
           onOpen={() => open(item.issue.id)}
           onToggleRead={() => setRead(item, item.unread)}
           onArchive={() => archiveItem(item)}
@@ -176,18 +244,44 @@ function InboxList({ memoryKey }: { memoryKey: string }) {
           <Kbd>E</Kbd> archive · <Kbd>U</Kbd> mark read / unread
         </p>
       )}
+    </>
+  );
+
+  if (!split) return <div>{list}</div>;
+  return (
+    <div className="flex h-full">
+      <div
+        ref={listRef}
+        className="w-[22rem] shrink-0 overflow-y-auto border-r border-border lg:w-96"
+      >
+        {list}
+      </div>
+      {/* Keyed so each issue starts at the top of the pane. */}
+      <section key={openRef ?? ''} className="min-w-0 flex-1 overflow-y-auto">
+        {openRef ? (
+          <IssueDetailPage />
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+            <EmptyArt />
+            {items?.length ? 'Select a notification to see the issue' : null}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
 
 function InboxRow({
   item,
+  open,
   rowProps,
   onOpen,
   onToggleRead,
   onArchive,
 }: {
   item: InboxItem;
+  /** Shown in the preview pane. */
+  open: boolean;
   rowProps: ReturnType<ReturnType<typeof useListNavigation>['rowProps']>;
   onOpen: () => void;
   onToggleRead: () => void;
@@ -197,7 +291,10 @@ function InboxRow({
   return (
     <div
       {...rowProps}
-      className="group flex scroll-mt-11 items-center gap-2 border-b border-border/60 pr-2 pl-3 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] md:pr-4"
+      className={cn(
+        'group flex scroll-mt-11 items-center gap-2 border-b border-border/60 pr-2 pl-3 data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] md:pr-4',
+        open ? 'bg-accent' : 'data-[selected=true]:bg-accent/60',
+      )}
     >
       <span
         aria-label={item.unread ? 'Unread' : undefined}

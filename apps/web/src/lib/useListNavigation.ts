@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from 'react';
 import { useLocation } from 'react-router';
 import { shortcutsSuspended } from './shortcuts';
 
@@ -59,18 +67,31 @@ const scrollContainer = () => document.querySelector<HTMLElement>('[data-scroll-
  * `IssueListPage` so switching between browser-style tabs (`lib/tabs.tsx`) restores a tab's own
  * scroll/selection, the same as Back/Forward would, even though tab-switching always assigns a
  * fresh `location.key`.
+ *
+ * `scrollRef`, if given, is the element the rows scroll in (a pane of a split view) instead of
+ * `<main data-scroll-container>`. `onKeySelect` runs when a key press (not the pointer) moves the
+ * selection — the inbox uses it to show the newly selected issue in its preview pane.
+ * `anchorId` is the row `j`/`k` move from while nothing is selected (the inbox's previewed issue,
+ * so a move after archiving it, or after a deep link, continues from there, not from the top).
  */
 export function useListNavigation({
   ids: listIds = NO_IDS,
   columns,
   onOpen,
   memoryKey,
+  scrollRef,
+  onKeySelect,
+  anchorId,
 }: {
   ids?: string[];
   columns?: string[][];
   onOpen: (id: string) => void;
   memoryKey?: string;
+  scrollRef?: RefObject<HTMLElement | null>;
+  onKeySelect?: (id: string) => void;
+  anchorId?: string | null;
 }) {
+  const scroller = () => (scrollRef ? scrollRef.current : scrollContainer());
   const ids = useMemo(() => columns?.flat() ?? listIds, [columns, listIds]);
   const { key: locationKey } = useLocation();
   const key = memoryKey ?? locationKey;
@@ -90,7 +111,7 @@ export function useListNavigation({
 
   // A row that has gone (deleted, filtered out) is no longer selected.
   const selected = selectedId !== null && ids.includes(selectedId) ? selectedId : null;
-  const index = selected === null ? -1 : ids.indexOf(selected);
+  const index = ids.indexOf(selected ?? anchorId ?? '');
 
   // Save on the way out. The cleanup also runs on each selection change, which just saves a value
   // the next cleanup overwrites; the last one to run (unmount) holds the final state.
@@ -102,7 +123,7 @@ export function useListNavigation({
   // Track the scroll offset as it changes: reading it on unmount is too late, because by then the
   // page has been replaced and the browser has clamped the offset.
   useEffect(() => {
-    const el = scrollContainer();
+    const el = scroller();
     if (!el) return;
     const onScroll = () => {
       // Once the rows are gone (navigating away) the offset is clamped, not scrolled by the user.
@@ -120,25 +141,25 @@ export function useListNavigation({
       el.removeEventListener('wheel', stopFollowing);
       el.removeEventListener('touchmove', stopFollowing);
     };
-  }, []);
+  }, [scrollRef]);
 
   // A fresh visit starts at the top: the scroll container outlives the page, so it would otherwise
   // keep the previous list's offset.
   useLayoutEffect(() => {
-    if (!remembered) scrollContainer()?.scrollTo({ top: 0 });
+    if (!remembered) scroller()?.scrollTo({ top: 0 });
   }, [remembered]);
 
   // Restore the offset once there are rows to scroll to (before paint, so there is no flash).
   useLayoutEffect(() => {
     if (!scrollPending.current || ids.length === 0) return;
     scrollPending.current = false;
-    const el = scrollContainer();
+    const el = scroller();
     if (el) el.scrollTop = scrollTop.current;
   }, [ids.length]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (shortcutsSuspended(e.target)) return;
 
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -151,6 +172,7 @@ export function useListNavigation({
         const active = document.activeElement as HTMLElement | null;
         if (active?.closest('[data-row-id]')) active.blur();
         setSelectedId(id);
+        onKeySelect?.(id);
       };
       const move = (to: number) => select(ids[Math.min(Math.max(to, 0), ids.length - 1)]);
 
@@ -215,7 +237,7 @@ export function useListNavigation({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [ids, columns, index, selected, onOpen]);
+  }, [ids, columns, index, selected, onOpen, onKeySelect]);
 
   // Keep the selection in view: after a key press moves it, and when a change (a new status)
   // moves the row itself. `scroll-mt-*` on the row leaves room for the sticky header.

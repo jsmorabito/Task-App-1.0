@@ -68,6 +68,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { label: 'Open the issue (marks it read)', keys: [['Enter'], ['O']] },
       { label: 'Mark read / unread', keys: [['U']] },
       { label: 'Archive', keys: [['E']] },
+      { label: 'Close the preview', keys: [['Esc']] },
     ],
   },
   {

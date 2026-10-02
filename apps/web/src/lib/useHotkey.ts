@@ -5,7 +5,8 @@ import { shortcutsSuspended } from './shortcuts';
 export function useHotkey(key: string, handler: () => void) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.key !== key) return;
+      // Already handled, e.g. the Escape that Radix used to close a popover or dialog.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key !== key) return;
       if (shortcutsSuspended(e.target)) return;
       e.preventDefault();
       handler();

@@ -384,7 +384,12 @@ on (Claude over MCP, webhooks, connectors), newest event first. It is **derived*
 by `source`; its only table is `inbox_state` (per-issue `read_at` / `archived_at`). Activity after `read_at` is
 unread; archiving hides activity up to `archived_at`, so the next event brings the issue back. `OWN_SOURCES`
 (`user`, `obsidian`) never count — Obsidian is the owner editing a note, and would flood it on every autosave.
-Opening a row marks it read; `E` archives (with an Undo toast), `U` toggles read. The web polls (`useInboxUnreadCount`, 60s) because
+Opening a row marks it read; `E` archives (with an Undo toast), `U` toggles read. On desktop it is Linear's split view:
+`/inbox/:ref` shows the issue (`IssueDetailPage`, whose grid is a container query so its properties stack in a narrow
+pane) beside the list, which scrolls in its own pane (`useListNavigation`'s `scrollRef`). With a preview open, `j`/`k`
+move it too (`onKeySelect`); archiving the previewed issue opens its neighbor; Esc closes it; moves replace the history
+entry. The list is keyed by the tab id, not `location.key`, so opening rows doesn't remount it. Phones redirect
+`/inbox/:ref` to `/issue/:ref`. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
 
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)

@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { matchPath, useLocation, useNavigate } from 'react-router';
 import {
   Command,
   CommandEmpty,
@@ -41,8 +41,9 @@ import {
   type ThemeName,
 } from '../lib/theme';
 import { useTRPC } from '../lib/trpc';
+import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { StatusIcon } from './Icons';
-import { needsAllIcons, teamIconFor, useAllIcons } from './TeamIcon';
+import { needsAllIcons, TeamIcon, teamIconFor, useAllIcons } from './TeamIcon';
 
 type Cmd = {
   id: string;
@@ -53,6 +54,8 @@ type Cmd = {
   current?: boolean;
   /** The command opens another dialog, so it runs only after this one has fully closed. */
   opensDialog?: boolean;
+  /** The command opens a page of the palette (a nested list), so the palette stays open. */
+  opensPage?: boolean;
   run: () => void;
 };
 
@@ -131,10 +134,31 @@ export function CommandPalette({
   // the user has typed something, so this never renders more than the matches.
   const issues = useQuery(trpc.issue.list.queryOptions({ limit: 500 }, { enabled: open }));
 
-  // Every open starts from a clean field.
+  // The issue on screen (its page, or the inbox's preview), for the "Issue" commands. Same query
+  // as the page's, so it is already cached.
+  const { pathname } = useLocation();
+  const issueRef = (matchPath('/issue/:ref', pathname) ?? matchPath('/inbox/:ref', pathname))
+    ?.params.ref;
+  const { data: current } = useQuery(
+    trpc.issue.get.queryOptions({ ref: issueRef ?? '' }, { enabled: open && !!issueRef }),
+  );
+  const issue = issueRef && current && !current.deletedAt ? current : null;
+  const moveToTeam = useMoveToTeam();
+  // A nested page, like Linear's: "Move to team…" swaps the list for the teams. Backspace in the
+  // empty field or Esc goes back.
+  const [page, setPage] = useState<'move-team' | null>(null);
+  const openPage = (next: typeof page) => {
+    setPage(next);
+    setSearch('');
+  };
+
+  // Every open starts from a clean field, on the root page.
   useEffect(() => {
     if (open) afterClose.current = null;
-    else setSearch('');
+    else {
+      setSearch('');
+      setPage(null);
+    }
   }, [open]);
 
   const query = search.trim();
@@ -248,6 +272,19 @@ export function CommandPalette({
     },
   ];
 
+  const issueCommands: Cmd[] = issue
+    ? [
+        {
+          id: 'issue-move-team',
+          label: 'Move to team…',
+          keywords: ['team', 'move', 'transfer'],
+          Icon: Users,
+          opensPage: true,
+          run: () => openPage('move-team'),
+        },
+      ]
+    : [];
+
   const appearances: Cmd[] = APPEARANCES.map(({ value, label, Icon }) => ({
     id: `appearance-${value}`,
     label: `Appearance: ${label}`,
@@ -285,6 +322,7 @@ export function CommandPalette({
       // The item's built-in check mark is shown for `data-checked`.
       data-checked={cmd.current}
       onSelect={() => {
+        if (cmd.opensPage) return cmd.run();
         if (cmd.opensDialog) afterClose.current = cmd.run;
         close();
         if (!cmd.opensDialog) cmd.run();
@@ -311,6 +349,11 @@ export function CommandPalette({
         onOpenAutoFocus={() => {
           returnFocusTo.current = document.activeElement as HTMLElement | null;
         }}
+        onEscapeKeyDown={(e) => {
+          if (!page) return;
+          e.preventDefault();
+          openPage(null);
+        }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           const next = afterClose.current;
@@ -322,63 +365,108 @@ export function CommandPalette({
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">Search issues or run a command.</DialogDescription>
-        <Command label="Command palette" filter={rank} loop>
+        <Command
+          label="Command palette"
+          filter={rank}
+          loop
+          onKeyDown={(e) => {
+            if (page && e.key === 'Backspace' && !search) {
+              e.preventDefault();
+              openPage(null);
+            }
+          }}
+        >
           <CommandInput
             value={search}
             onValueChange={setSearch}
-            placeholder="Search issues or type a command…"
+            placeholder={
+              page === 'move-team' && issue
+                ? `Move ${issue.identifier} to team…`
+                : 'Search issues or type a command…'
+            }
           />
           <CommandList className="max-h-[50vh]">
             <CommandEmpty className="text-muted-foreground">No results.</CommandEmpty>
 
-            {directId && (
-              <CommandGroup heading="Jump to">
-                <CommandItem
-                  value={`Go to ${directId}`}
-                  onSelect={() => {
-                    close();
-                    navigate(`/issue/${directId}`);
-                  }}
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    Go to <span className="font-mono">{directId}</span>
-                  </span>
-                </CommandItem>
-              </CommandGroup>
-            )}
-
-            {matches.length > 0 && (
-              <CommandGroup heading="Issues">
-                {matches.map((issue) => (
+            {page === 'move-team' && issue ? (
+              <CommandGroup heading="Teams">
+                {(teams ?? []).map((team) => (
                   <CommandItem
-                    key={issue.id}
-                    value={`${issue.identifier} ${issue.title}`}
+                    key={team.id}
+                    value={`${team.name} ${team.key}`}
+                    data-checked={team.id === issue.teamId}
+                    style={team.depth ? { paddingLeft: 8 + team.depth * 12 } : undefined}
                     onSelect={() => {
                       close();
-                      navigate(`/issue/${issue.identifier}`);
+                      if (team.id !== issue.teamId) moveToTeam(issue, team.id);
                     }}
                   >
-                    <StatusIcon type={issue.state.type} />
-                    <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
-                      {issue.identifier}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-                    <span className="text-xs text-muted-foreground">{issue.state.name}</span>
+                    <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
+                    <span className="min-w-0 flex-1 truncate">{team.name}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
-            )}
+            ) : (
+              <>
+                {/* First: acting on the issue on screen is the likeliest intent, and typing "move"
+                    must not open an issue whose title happens to contain the word. */}
+                {issue && (
+                  <CommandGroup heading={`Issue ${issue.identifier}`}>
+                    {issueCommands.map(renderCmd)}
+                  </CommandGroup>
+                )}
 
-            {query && issues.isPending && <Hint>Loading issues…</Hint>}
-            {query && issues.error && (
-              <Hint danger>Couldn't load issues: {issues.error.message}</Hint>
-            )}
+                {directId && (
+                  <CommandGroup heading="Jump to">
+                    <CommandItem
+                      value={`Go to ${directId}`}
+                      onSelect={() => {
+                        close();
+                        navigate(`/issue/${directId}`);
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        Go to <span className="font-mono">{directId}</span>
+                      </span>
+                    </CommandItem>
+                  </CommandGroup>
+                )}
 
-            <CommandGroup heading="Navigation">{navigation.map(renderCmd)}</CommandGroup>
-            <CommandGroup heading="Actions">{actions.map(renderCmd)}</CommandGroup>
-            <CommandGroup heading="Theme">
-              {[...appearances, ...themes, ...phosphors].map(renderCmd)}
-            </CommandGroup>
+                {matches.length > 0 && (
+                  <CommandGroup heading="Issues">
+                    {matches.map((issue) => (
+                      <CommandItem
+                        key={issue.id}
+                        value={`${issue.identifier} ${issue.title}`}
+                        onSelect={() => {
+                          close();
+                          navigate(`/issue/${issue.identifier}`);
+                        }}
+                      >
+                        <StatusIcon type={issue.state.type} />
+                        <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
+                          {issue.identifier}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+                        <span className="text-xs text-muted-foreground">{issue.state.name}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                )}
+
+                {query && issues.isPending && <Hint>Loading issues…</Hint>}
+                {query && issues.error && (
+                  <Hint danger>Couldn't load issues: {issues.error.message}</Hint>
+                )}
+
+                <CommandGroup heading="Navigation">{navigation.map(renderCmd)}</CommandGroup>
+                <CommandGroup heading="Actions">{actions.map(renderCmd)}</CommandGroup>
+                <CommandGroup heading="Theme">
+                  {[...appearances, ...themes, ...phosphors].map(renderCmd)}
+                </CommandGroup>
+              </>
+            )}
           </CommandList>
         </Command>
       </DialogContent>

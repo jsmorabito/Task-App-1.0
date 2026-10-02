@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { cn } from 'cn';
 import { useCallback, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -46,8 +46,8 @@ import {
 import { TimeInput } from '../components/TimeInput';
 import { TrashedBanner } from '../components/TrashedBanner';
 import { useTabTitle } from '../lib/tabs';
-import { toast } from '../lib/toast';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
+import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useIsPhone } from '../lib/useViewport';
 import { IssuePhoneView } from './IssuePhoneView';
 
@@ -117,25 +117,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const patch = (p: IssuePatch) => update.mutate({ ref: issue.id, patch: p });
   const onDelete = () => remove.mutate({ ref: issue.id });
 
-  // A move gives the issue a new identifier. The old one still resolves, but the address bar (and
-  // a copied link) should show the new one, so a URL naming the old one is replaced.
-  const { ref = '' } = useParams();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const moveToTeam = (teamId: string) =>
-    update.mutate(
-      { ref: issue.id, patch: { teamId } },
-      {
-        onSuccess: (moved) => {
-          toast.success(`Moved to ${moved.team.name}`, { description: `Now ${moved.identifier}` });
-          // The inbox rows show identifiers, and its split view finds the previewed row by one.
-          void queryClient.invalidateQueries(trpc.inbox.pathFilter());
-          if (ref.toUpperCase() !== issue.identifier) return;
-          queryClient.setQueryData(trpc.issue.get.queryKey({ ref: moved.identifier }), moved);
-          navigate(location.pathname.replace(ref, moved.identifier), { replace: true });
-        },
-      },
-    );
+  const move = useMoveToTeam();
+  const moveToTeam = (teamId: string) => move(issue, teamId);
 
   if (isPhone) {
     return (

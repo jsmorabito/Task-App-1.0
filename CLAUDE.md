@@ -560,7 +560,9 @@ transparent native `<input type="date">` so the tap opens the phone's own picker
 Cmd/Ctrl+K (or the sidebar "Search" button) opens it; `Layout` owns `paletteOpen`, mounts it, and disables the hotkey
 while `CreateIssueDialog` is open. `lib/useModHotkey.ts` is the Cmd/Ctrl hotkey — unlike `useHotkey` (bare keys, skips
 focused fields) it works from inside a textarea. Commands are plain data (Navigation from `team.list`, Actions, Theme);
-add a command by adding an entry. Issue search is client-side over `issue.list({ limit: 500 })`, fetched on first open,
+add a command by adding an entry. On an issue page (or the inbox's preview) an "Issue TSK-12" group comes first, above
+search results; its "Move to team…" (`opensPage`) swaps the list for a nested page of teams (Backspace in the empty field or
+Esc goes back), using `lib/useMoveToTeam.ts` like the issue's "…" menu. Issue search is client-side over `issue.list({ limit: 500 })`, fetched on first open,
 listed only once the user types, with a "Go to TSK-812" fallback for identifiers older than that window. Behavior
 spec: the OpenSpec capability `command-palette`.
 

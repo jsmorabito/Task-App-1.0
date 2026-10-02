@@ -199,6 +199,20 @@ export function describe({
         </>
       );
     }
+    case 'team': {
+      const was = (from as { identifier?: string } | null)?.identifier;
+      return (
+        <>
+          moved from team <B>{nameOf(from)}</B> to <B>{nameOf(to)}</B>
+          {was && (
+            <>
+              {' '}
+              (was <span className="font-mono">{was}</span>)
+            </>
+          )}
+        </>
+      );
+    }
     case 'labels': {
       const { added = [], removed = [] } = (to ?? {}) as { added?: string[]; removed?: string[] };
       const list = (names: string[]) =>

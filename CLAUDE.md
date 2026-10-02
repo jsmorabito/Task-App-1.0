@@ -74,10 +74,14 @@ project's full id list, like `placeIssues()` does for a day column. Issue identi
 incremented inside the create transaction. `priority` follows Linear: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
 `issues.description` is Markdown (it is what will sync with Obsidian).
 Anywhere an issue is referenced (`ref`) it may be a uuid **or** an identifier — `resolveIssueId()` handles both.
+**Moving an issue to another team** (`updateIssue({ teamId | teamKey })`, `moveToTeam()`; "Move to team…" in the issue's "…"
+menu) gives it that team's next number, like Linear, plus the status of the same name (else type) there and the same label
+names as that team's labels; the cycle is dropped. The old identifier keeps resolving: `resolveIssueId()` falls back to the
+`team` history rows, whose `from`/`to` carry the identifiers — so those rows are never coalesced, and must not be deleted.
 
 ### Activity history (`services/history.ts`, `history-diff.ts`, web `components/IssueActivity.tsx`)
 
-`issue_history` records each change to an issue (created, status, title, description, priority, due date, project,
+`issue_history` records each change to an issue (created, team, status, title, description, priority, due date, project,
 milestone, labels, deleted/restored, links added/removed) with a `source` like `comments.source` (`user`, `mcp`, or a connector id — `createIssue`/`updateIssue`
 take it as a last argument). Writers snapshot the issue before the write and `recordChanges()` diffs it after, inside
 the same transaction, so every path (tRPC, MCP, connectors, the week board's `placeIssues`, `upsertFromExternal`) is

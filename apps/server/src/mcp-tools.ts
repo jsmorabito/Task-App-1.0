@@ -136,7 +136,7 @@ export function createMcpServer() {
     'update_issue',
     {
       description:
-        'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/dueTime/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone. Clearing dueDate also clears dueTime; setting dueTime requires a dueDate (existing or in the same call).',
+        'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/dueTime/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone. Clearing dueDate also clears dueTime; setting dueTime requires a dueDate (existing or in the same call). `teamKey`/`teamId` moves the issue to another team: it gets a new identifier there (the old one still resolves), the status of the same name or type, and that team\'s labels.',
       inputSchema: { ref: issueRef, ...updateIssueInput.shape },
     },
     async ({ ref, ...patch }) => json(await updateIssue(ref, patch, 'mcp')),

@@ -38,6 +38,10 @@ export type CreateIssueInput = z.infer<typeof createIssueInput>;
 
 // `null` clears a nullable field; leaving a field out leaves it unchanged.
 export const updateIssueInput = z.object({
+  // Moves the issue to another team (by id or key): it gets that team's next identifier (the old
+  // one keeps resolving), the status of the same name or type there, and that team's labels.
+  teamId: z.uuid().optional(),
+  teamKey: z.string().optional(),
   title: z.string().trim().min(1).optional(),
   description: z.string().nullable().optional(),
   stateId: z.uuid().optional(),

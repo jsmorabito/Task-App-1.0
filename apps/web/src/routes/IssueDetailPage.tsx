@@ -6,10 +6,11 @@ import {
   Link2,
   MoreHorizontal,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { useCallback, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,6 +38,7 @@ import { Loading } from '../components/Loading';
 import { ReminderControl, RemindMeShortcut } from '../components/Reminders';
 import {
   MilestonePicker,
+  MoveToTeamPicker,
   PriorityPicker,
   ProjectPicker,
   StatusPicker,
@@ -44,6 +46,7 @@ import {
 import { TimeInput } from '../components/TimeInput';
 import { TrashedBanner } from '../components/TrashedBanner';
 import { useTabTitle } from '../lib/tabs';
+import { toast } from '../lib/toast';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 import { IssuePhoneView } from './IssuePhoneView';
@@ -80,6 +83,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const remindNext = useRef(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const linkNext = useRef(false);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const teamNext = useRef(false);
   const openLink = useCallback(() => setLinkOpen(true), []);
   useAddLinkHotkey(openLink, !issue.deletedAt);
   useTabTitle(`${issue.identifier} ${issue.title}`);
@@ -112,12 +117,31 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const patch = (p: IssuePatch) => update.mutate({ ref: issue.id, patch: p });
   const onDelete = () => remove.mutate({ ref: issue.id });
 
+  // A move gives the issue a new identifier. The old one still resolves, but the address bar (and
+  // a copied link) should show the new one, so a URL naming the old one is replaced.
+  const { ref = '' } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const moveToTeam = (teamId: string) =>
+    update.mutate(
+      { ref: issue.id, patch: { teamId } },
+      {
+        onSuccess: (moved) => {
+          toast.success(`Moved to ${moved.team.name}`, { description: `Now ${moved.identifier}` });
+          if (ref.toUpperCase() !== issue.identifier) return;
+          queryClient.setQueryData(trpc.issue.get.queryKey({ ref: moved.identifier }), moved);
+          navigate(location.pathname.replace(ref, moved.identifier), { replace: true });
+        },
+      },
+    );
+
   if (isPhone) {
     return (
       <IssuePhoneView
         issue={issue}
         patch={patch}
         onDelete={onDelete}
+        onMoveToTeam={moveToTeam}
         onComment={(body) => addComment.mutateAsync({ ref: issue.id, body })}
         commenting={addComment.isPending}
       />
@@ -142,7 +166,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             <span>/</span>
             <span className="font-mono">{issue.identifier}</span>
             {!trashed && (
-              <div className="ml-auto flex items-center gap-1">
+              <div className="relative ml-auto flex items-center gap-1">
                 <ReminderControl issue={issue} open={remindOpen} onOpenChange={setRemindOpen} />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -159,6 +183,11 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                         linkNext.current = false;
                         setLinkOpen(true);
                       }
+                      if (teamNext.current) {
+                        e.preventDefault();
+                        teamNext.current = false;
+                        setTeamOpen(true);
+                      }
                       if (!remindNext.current) return;
                       e.preventDefault();
                       remindNext.current = false;
@@ -173,12 +202,21 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                       <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
                       <RemindMeShortcut />
                     </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => (teamNext.current = true)}>
+                      <Users /> Move to team…
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                       <Trash2 /> Delete issue
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+                <MoveToTeamPicker
+                  teamId={issue.teamId}
+                  open={teamOpen}
+                  onOpenChange={setTeamOpen}
+                  onChange={moveToTeam}
+                />
               </div>
             )}
           </div>

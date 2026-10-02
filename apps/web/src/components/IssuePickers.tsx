@@ -432,6 +432,48 @@ export function TeamPicker({
 }
 
 /**
+ * "Move to team…", opened from an issue's "…" menu (so it is controlled, and its trigger is an
+ * invisible anchor: put it in a `relative` box where the popover should hang from). Lists every
+ * team in tree order, the issue's own checked.
+ */
+export function MoveToTeamPicker({
+  teamId,
+  open,
+  onOpenChange,
+  onChange,
+}: {
+  teamId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChange: (teamId: string) => void;
+}) {
+  const trpc = useTRPC();
+  const { data: teams } = useQuery(trpc.team.list.queryOptions());
+  const options: PickerOption<string>[] = (teams ?? []).map((t) => ({
+    value: t.id,
+    label: t.name,
+    keywords: [t.key],
+    icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
+    indent: t.depth,
+  }));
+  return (
+    <Picker
+      value={teamId}
+      options={options}
+      onChange={onChange}
+      title="Move to team"
+      placeholder="Move to team…"
+      searchable
+      align="end"
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      <span aria-hidden className="pointer-events-none absolute right-0 bottom-0 size-0" />
+    </Picker>
+  );
+}
+
+/**
  * "Add …" pickers: a trigger of the caller's choosing (`children`) that lists items not in
  * `exclude` and calls `onPick`. The list is fetched when first opened.
  */

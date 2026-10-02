@@ -2,16 +2,19 @@ import { cn } from 'cn';
 import {
   AlarmClock,
   ArrowUp,
+  Box,
   Copy,
   ExternalLink,
   Link2,
   MoreHorizontal,
   Plus,
+  Share,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -29,6 +32,7 @@ import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import { IssueResources, LinkDialog } from '../components/IssueResources';
 import {
   MilestonePicker,
+  MoveToTeamPicker,
   PriorityPicker,
   ProjectPicker,
   StatusPicker,
@@ -53,18 +57,21 @@ export function IssuePhoneView({
   issue,
   patch,
   onDelete,
+  onMoveToTeam,
   onComment,
   commenting,
 }: {
   issue: IssueDetail;
   patch: (p: IssuePatch) => void;
   onDelete: () => void;
+  onMoveToTeam: (teamId: string) => void;
   onComment: (body: string) => Promise<unknown>;
   commenting: boolean;
 }) {
   const trashed = !!issue.deletedAt;
   const [remindOpen, setRemindOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
   return (
     <div className="pb-8">
       <PhoneHeader fallback="/">
@@ -72,9 +79,16 @@ export function IssuePhoneView({
           issue={issue}
           onRemind={trashed ? undefined : () => setRemindOpen(true)}
           onAddLink={trashed ? undefined : () => setLinkOpen(true)}
+          onMoveToTeam={trashed ? undefined : () => setTeamOpen(true)}
           onDelete={trashed ? undefined : onDelete}
         />
       </PhoneHeader>
+      <MoveToTeamPicker
+        teamId={issue.teamId}
+        open={teamOpen}
+        onOpenChange={setTeamOpen}
+        onChange={onMoveToTeam}
+      />
       <DialogPrimitive.Root open={remindOpen} onOpenChange={setRemindOpen}>
         {remindOpen && <ReminderPhoneModal issue={issue} onDone={() => setRemindOpen(false)} />}
       </DialogPrimitive.Root>
@@ -216,22 +230,34 @@ export function IssuePhoneView({
   );
 }
 
+/**
+ * The "…" menu, after Linear iOS's: share and copy, then the actions, then delete. Items that open
+ * a modal (add link, remind me, move to team) open it once the menu has closed: opened earlier,
+ * the menu's focus return would dismiss it at once.
+ */
 function IssueMenu({
   issue,
   onRemind,
   onAddLink,
+  onMoveToTeam,
   onDelete,
 }: {
   issue: IssueDetail;
   onRemind?: () => void;
   onAddLink?: () => void;
+  onMoveToTeam?: () => void;
   onDelete?: () => void;
 }) {
+  const navigate = useNavigate();
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
-  // The reminder modal opens once the menu has closed: opened earlier, the menu's focus return
-  // would dismiss it at once.
-  const remindNext = useRef(false);
-  const linkNext = useRef(false);
+  const share = () =>
+    navigator
+      .share({ title: `${issue.identifier} ${issue.title}`, url: window.location.href })
+      // Dismissing the share sheet rejects too; there is nothing to report.
+      .catch(() => {});
+  const next = useRef<(() => void) | undefined>(undefined);
+  const later = (open?: () => void) => () => (next.current = open);
+  const canShare = typeof navigator.share === 'function';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -243,29 +269,17 @@ function IssueMenu({
         align="end"
         className="min-w-48"
         onCloseAutoFocus={(e) => {
-          if (linkNext.current) {
-            e.preventDefault();
-            linkNext.current = false;
-            onAddLink?.();
-          }
-          if (!remindNext.current) return;
+          const open = next.current;
+          if (!open) return;
           e.preventDefault();
-          remindNext.current = false;
-          onRemind?.();
+          next.current = undefined;
+          open();
         }}
       >
-        {onAddLink && (
-          <DropdownMenuItem onSelect={() => (linkNext.current = true)}>
-            <Link2 /> Add link…
+        {canShare && (
+          <DropdownMenuItem onSelect={share}>
+            <Share /> Share…
           </DropdownMenuItem>
-        )}
-        {onRemind && (
-          <>
-            <DropdownMenuItem onSelect={() => (remindNext.current = true)}>
-              <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
         )}
         <DropdownMenuItem onSelect={() => copy(issue.identifier)}>
           <Copy /> Copy ID
@@ -273,6 +287,29 @@ function IssueMenu({
         <DropdownMenuItem onSelect={() => copy(window.location.href)}>
           <Link2 /> Copy link
         </DropdownMenuItem>
+        {onAddLink && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={later(onAddLink)}>
+              <Link2 /> Add link…
+            </DropdownMenuItem>
+          </>
+        )}
+        {onRemind && (
+          <DropdownMenuItem onSelect={later(onRemind)}>
+            <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
+          </DropdownMenuItem>
+        )}
+        {onMoveToTeam && (
+          <DropdownMenuItem onSelect={later(onMoveToTeam)}>
+            <Users /> Move to team…
+          </DropdownMenuItem>
+        )}
+        {issue.projectId && (
+          <DropdownMenuItem onSelect={() => navigate(`/project/${issue.projectId}`)}>
+            <Box /> Open project
+          </DropdownMenuItem>
+        )}
         {onDelete && (
           <>
             <DropdownMenuSeparator />

@@ -21,10 +21,21 @@ const COALESCE_MS = 5 * 60_000;
 export async function snapshotIssue(ex: Executor, issueId: string): Promise<IssueSnapshot> {
   const row = await ex.query.issues.findFirst({
     where: eq(issues.id, issueId),
-    with: { state: true, project: true, milestone: true, labels: { with: { label: true } } },
+    with: {
+      team: true,
+      state: true,
+      project: true,
+      milestone: true,
+      labels: { with: { label: true } },
+    },
   });
   if (!row) throw new Error(`Issue ${issueId} vanished mid-transaction`);
   return {
+    team: {
+      key: row.team.key,
+      name: row.team.name,
+      identifier: `${row.team.key}-${row.number}`,
+    },
     title: row.title,
     description: row.description,
     status: { name: row.state.name, type: row.state.type },
@@ -110,8 +121,9 @@ export async function recordLink(
 
 async function record(ex: Executor, issueId: string, entry: HistoryEntry, source: string) {
   const now = new Date();
-  // Labels carry a delta, not a value, so they aren't merged.
-  if (entry.field !== 'labels') {
+  // Labels carry a delta, not a value, so they aren't merged. Team moves aren't either: each one
+  // records an identifier the issue had, which must keep resolving.
+  if (entry.field !== 'labels' && entry.field !== 'team') {
     const [last] = await ex
       .select()
       .from(issueHistory)

@@ -1,5 +1,17 @@
 import type { ExternalIssueInput } from '@task-app/connectors';
-import { and, desc, eq, ilike, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
@@ -31,6 +43,7 @@ const {
   comments,
   externalLinks,
   projectMilestones,
+  issueHistory,
 } = schema;
 
 const listWith = {
@@ -98,9 +111,25 @@ async function resolveIssueId(ex: Executor, ref: string, { includeDeleted = fals
       .where(eq(issues.id, ref))
       .limit(1);
   }
+  // An identifier the issue had before it moved to another team (see `moveToTeam`).
+  if (!row && match) row = await formerlyIdentified(ex, `${match[1]!.toUpperCase()}-${match[2]}`);
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
   if (row.deletedAt && !includeDeleted) throw new NotFoundError(`Issue ${ref} is in the trash`);
   return row.id;
+}
+
+/** The issue that was `identifier` until a team move; the newest move wins if two ever did. */
+async function formerlyIdentified(ex: Executor, identifier: string) {
+  const [row] = await ex
+    .select({ id: issues.id, deletedAt: issues.deletedAt })
+    .from(issueHistory)
+    .innerJoin(issues, eq(issues.id, issueHistory.issueId))
+    .where(
+      and(eq(issueHistory.field, 'team'), sql`${issueHistory.from}->>'identifier' = ${identifier}`),
+    )
+    .orderBy(desc(issueHistory.createdAt))
+    .limit(1);
+  return row;
 }
 
 /** `resolveIssueId` for other services: a uuid or identifier to the issue's uuid. */
@@ -305,23 +334,76 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput, source =
     }
     if (patch.estimate !== undefined) set.estimate = patch.estimate;
 
-    if (patch.stateId || patch.state) {
-      const state = await resolveState(tx, current!.teamId, patch);
-      if (state.id !== current!.stateId) {
-        const now = new Date();
-        set.stateId = state.id;
-        set.completedAt = state.type === 'completed' ? now : null;
-        set.canceledAt = state.type === 'canceled' ? now : null;
+    let teamId = current!.teamId;
+    let state: typeof workflowStates.$inferSelect | undefined;
+    if (patch.teamId || patch.teamKey) {
+      const move = await moveToTeam(tx, current!, patch);
+      if (move) {
+        Object.assign(set, move.set);
+        teamId = move.set.teamId;
+        state = move.state;
       }
+    }
+    if (patch.stateId || patch.state) state = await resolveState(tx, teamId, patch);
+    // A team move into a state of the same type (Done → Done) keeps when it was completed.
+    if (state && state.id !== current!.stateId && state.type !== before.status.type) {
+      const now = new Date();
+      set.stateId = state.id;
+      set.completedAt = state.type === 'completed' ? now : null;
+      set.canceledAt = state.type === 'canceled' ? now : null;
+    } else if (state && state.id !== current!.stateId) {
+      set.stateId = state.id;
     }
 
     await tx.update(issues).set(set).where(eq(issues.id, issueId));
-    if (patch.labels) await setIssueLabels(tx, issueId, current!.teamId, patch.labels);
+    if (patch.labels) await setIssueLabels(tx, issueId, teamId, patch.labels);
+    // Moved: the same names, as the new team's labels (`labelIdsFor` reuses or copies them).
+    else if (teamId !== current!.teamId) await setIssueLabels(tx, issueId, teamId, before.labels);
     await recordChanges(tx, issueId, before, source);
     await notifyIssue(tx, { type: 'upsert', id: issueId });
     return issueId;
   });
   return getIssue(id);
+}
+
+/**
+ * The columns a move to `patch`'s team changes, and the status the issue lands in there (same name,
+ * else the first of the same type, else the team's default), or null if it's already in that team.
+ * Like Linear, the issue takes the team's next number: issue numbers are per team. The cycle is
+ * dropped (cycles are per team); project, milestone, parent and sub-issues stay.
+ */
+async function moveToTeam(
+  tx: Executor,
+  current: typeof issues.$inferSelect,
+  patch: { teamId?: string; teamKey?: string },
+) {
+  const team = await resolveTeam(tx, patch);
+  if (team.id === current.teamId) return null;
+
+  const [from] = await tx
+    .select()
+    .from(workflowStates)
+    .where(eq(workflowStates.id, current.stateId));
+  const states = await tx
+    .select()
+    .from(workflowStates)
+    .where(eq(workflowStates.teamId, team.id))
+    .orderBy(asc(workflowStates.position));
+  const state =
+    states.find((s) => s.name.toLowerCase() === from!.name.toLowerCase()) ??
+    states.find((s) => s.type === from!.type) ??
+    (await resolveState(tx, team.id, {}));
+
+  const [counter] = await tx
+    .update(teams)
+    .set({ issueCounter: sql`${teams.issueCounter} + 1` })
+    .where(eq(teams.id, team.id))
+    .returning({ n: teams.issueCounter });
+
+  return {
+    set: { teamId: team.id, number: counter!.n, cycleId: null },
+    state,
+  };
 }
 
 /**

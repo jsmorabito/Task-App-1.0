@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { diffSnapshots, sameValue, type IssueSnapshot } from './history-diff';
 
 const base: IssueSnapshot = {
+  team: { key: 'TSK', name: 'Tasks', identifier: 'TSK-12' },
   title: 'Gift',
   description: null,
   status: { name: 'Todo', type: 'unstarted' },
@@ -58,6 +59,15 @@ describe('diffSnapshots', () => {
     const after: IssueSnapshot = { ...base, dueDate: null, dueTime: null };
     assert.deepEqual(diffSnapshots(before, after), [
       { field: 'dueDate', from: '2026-09-24', to: null },
+    ]);
+  });
+
+  it('records a team move first, with both identifiers', () => {
+    const team = { key: 'ENG', name: 'Engineering', identifier: 'ENG-3' };
+    const after: IssueSnapshot = { ...base, team, status: { name: 'Backlog', type: 'backlog' } };
+    assert.deepEqual(diffSnapshots(base, after), [
+      { field: 'team', from: base.team, to: team },
+      { field: 'status', from: base.status, to: after.status },
     ]);
   });
 });

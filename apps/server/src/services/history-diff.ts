@@ -11,6 +11,8 @@
  * - `dueTime`: 'HH:mm' | null
  * - `project`, `milestone`: { name } | null
  * - `labels`: null → { added: string[], removed: string[] }
+ * - `team`: { key, name, identifier } → { key, name, identifier } — the identifiers are what let an
+ *   old one (`TSK-12`) still find the issue after a move (`resolveIssueId`)
  * - `created`: null → null
  * - `link` (written by `recordLink`, not diffed): null → { url, title, iconUrl } (linked) or back (removed)
  */
@@ -18,7 +20,10 @@
 export type StateSnapshot = { name: string; type: string };
 export type NamedSnapshot = { name: string } | null;
 
+export type TeamSnapshot = { key: string; name: string; identifier: string };
+
 export type IssueSnapshot = {
+  team: TeamSnapshot;
   title: string;
   description: string | null;
   status: StateSnapshot;
@@ -41,6 +46,7 @@ export type HistoryField =
   | 'project'
   | 'milestone'
   | 'labels'
+  | 'team'
   | 'deleted'
   | 'restored'
   | 'link';
@@ -50,9 +56,13 @@ export type LinkSnapshot = { url: string; title: string | null; iconUrl: string 
 
 export type HistoryEntry = { field: HistoryField; from: unknown; to: unknown };
 
-/** In timeline order: the status first, like Linear, then the rest of the properties. */
+/** In timeline order: a team move first (it changes the identifier), then the status, like
+ * Linear, then the rest of the properties. */
 export function diffSnapshots(before: IssueSnapshot, after: IssueSnapshot): HistoryEntry[] {
   const out: HistoryEntry[] = [];
+  if (before.team.identifier !== after.team.identifier) {
+    out.push({ field: 'team', from: before.team, to: after.team });
+  }
   if (before.status.name !== after.status.name || before.status.type !== after.status.type) {
     out.push({ field: 'status', from: before.status, to: after.status });
   }

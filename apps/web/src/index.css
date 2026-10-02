@@ -198,7 +198,7 @@
    cape red. Status colors: Freddi Fish's yellow, Luther's green, Spy Fox's orange. Icons become
    pixel art (lib/pixelArt.ts), the cursors too (lib/pixelCursors.ts), and the sidebar gets a
    sky (components/SidebarSky.tsx). `--ink` outlines sprites (always dark); `--ink-line` and
-   `--ink-shadow` are the UI's outlines, light on dark so they still read there. */
+   `--ink-shadow` are the UI's outlines (a muted violet on dark, so they read without glaring). */
 :root[data-skin='humongous'] {
   color-scheme: light;
   --background: #fffcf5;
@@ -262,7 +262,8 @@
   --urgent: #ff8a45;
 
   --ink: #05030c;
-  --ink-line: #f3ecdc;
+  /* Dusk violet: still reads on the night background without glaring like white would. */
+  --ink-line: #625596;
   --ink-shadow: #00000099;
 }
 

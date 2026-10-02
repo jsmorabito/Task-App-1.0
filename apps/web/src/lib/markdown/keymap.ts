@@ -1,6 +1,7 @@
 import { Prec } from '@codemirror/state';
 import { type EditorView, keymap } from '@codemirror/view';
 import { commands, run } from './formatting';
+import { INDENT_UNIT, isListLine, outdentAmount } from './listIndent';
 import { continueList } from './listContinuation';
 
 /**
@@ -35,6 +36,46 @@ export const markdownListKeymap = Prec.high(
             selection: { anchor: sel.from + result.insert.length },
           });
         }
+        return true;
+      },
+    },
+    {
+      key: 'Tab',
+      run(view: EditorView) {
+        const { state } = view;
+        const changes: { from: number; to: number; insert: string }[] = [];
+        for (const range of state.selection.ranges) {
+          const fromLine = state.doc.lineAt(range.from).number;
+          const toLine = state.doc.lineAt(range.to).number;
+          for (let n = fromLine; n <= toLine; n++) {
+            const line = state.doc.line(n);
+            if (isListLine(line.text))
+              changes.push({ from: line.from, to: line.from, insert: INDENT_UNIT });
+          }
+        }
+        // Not on a list line: fall through, so Tab still moves focus like a plain field would
+        // (nothing else on this keymap binds it — there's no `indentWithTab` in the extension set).
+        if (changes.length === 0) return false;
+        view.dispatch({ changes });
+        return true;
+      },
+    },
+    {
+      key: 'Shift-Tab',
+      run(view: EditorView) {
+        const { state } = view;
+        const changes: { from: number; to: number; insert: string }[] = [];
+        for (const range of state.selection.ranges) {
+          const fromLine = state.doc.lineAt(range.from).number;
+          const toLine = state.doc.lineAt(range.to).number;
+          for (let n = fromLine; n <= toLine; n++) {
+            const line = state.doc.line(n);
+            const amount = outdentAmount(line.text);
+            if (amount > 0) changes.push({ from: line.from, to: line.from + amount, insert: '' });
+          }
+        }
+        if (changes.length === 0) return false;
+        view.dispatch({ changes });
         return true;
       },
     },

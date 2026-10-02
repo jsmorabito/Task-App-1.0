@@ -313,26 +313,33 @@ export function Layout() {
           className="relative hidden shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
         >
           {renderSidebarContent(false)}
-          {/* Drag to resize; past `SIDEBAR_COLLAPSE_AT` on release it collapses instead, like
-              Linear's. Flush with the sidebar's own right edge, not straddling it — the aside is
-              `overflow-hidden`, so a handle centered on the boundary would have half its hit area
-              clipped (and unclickable) in the gap beyond it. */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-            aria-valuenow={Math.round(dragWidth ?? width)}
-            aria-valuemin={SIDEBAR_MIN_WIDTH}
-            aria-valuemax={SIDEBAR_MAX_WIDTH}
-            tabIndex={0}
-            onPointerDown={onResizeDown}
-            onMouseDown={onResizeDown}
-            onKeyDown={onResizeKeyDown}
-            className="group absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none"
-          >
-            <div className="absolute inset-y-0 right-0 w-px bg-transparent group-hover:bg-border group-focus-visible:bg-primary" />
-          </div>
         </aside>
+      )}
+      {!collapsed && (
+        // A sibling of the aside, not a child of it: the aside is `overflow-hidden`, which would
+        // clip a wide handle straddling its right edge. Spans the whole gap before the main panel
+        // (not just the sidebar's own edge) because under Humongous that gap sits right next to the
+        // main panel's bold ink border/shadow, which visually reads as "the draggable edge" even
+        // though it isn't — a handle only as wide as the gutter is easy to miss by a few px.
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuenow={Math.round(dragWidth ?? width)}
+          aria-valuemin={SIDEBAR_MIN_WIDTH}
+          aria-valuemax={SIDEBAR_MAX_WIDTH}
+          tabIndex={0}
+          onPointerDown={onResizeDown}
+          onMouseDown={onResizeDown}
+          onKeyDown={onResizeKeyDown}
+          // +2 (not centered) because absolute positioning here ignores the frame's own 8px
+          // padding, which the sidebar (an ordinary flex child) sits inside of — so this needs to
+          // add that padding back to land on the sidebar's actual right edge.
+          style={{ left: (dragWidth ?? width) + 2 }}
+          className="group absolute inset-y-2 z-20 hidden w-4 cursor-col-resize touch-none md:block"
+        >
+          <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent group-hover:bg-border group-focus-visible:bg-primary" />
+        </div>
       )}
 
       {collapsed && (

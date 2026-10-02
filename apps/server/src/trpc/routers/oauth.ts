@@ -1,0 +1,28 @@
+import { z } from 'zod';
+import { env } from '../../env';
+import { approve, checkAuthorizeRequest, disconnect, listConnections } from '../../services/oauth';
+import { procedure, router } from '../trpc';
+
+const authorizeRequest = z.object({
+  clientId: z.string(),
+  redirectUri: z.string(),
+  codeChallenge: z.string(),
+  codeChallengeMethod: z.string(),
+  responseType: z.string(),
+  state: z.string().optional(),
+});
+
+/** The consent page (`/connect`) and Settings → Claude connector. */
+export const oauthRouter = router({
+  /** What the consent page shows: the app's name, or why the request can't go ahead. */
+  request: procedure.input(authorizeRequest).query(({ input }) => checkAuthorizeRequest(input)),
+  approve: procedure.input(authorizeRequest).mutation(({ input }) => approve(input)),
+  /** `enabled`: /mcp (and so the connector) exists only with API_TOKEN set. */
+  connections: procedure.query(async () => ({
+    enabled: Boolean(env.API_TOKEN),
+    connections: env.API_TOKEN ? await listConnections() : [],
+  })),
+  disconnect: procedure
+    .input(z.object({ clientId: z.string() }))
+    .mutation(({ input }) => disconnect(input.clientId)),
+});

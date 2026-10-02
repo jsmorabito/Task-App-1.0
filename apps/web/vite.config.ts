@@ -10,11 +10,13 @@ export default defineConfig({
     port: 3100,
     strictPort: true,
     // The API runs on :4100 (override with API_URL). Proxying keeps the browser same-origin (no CORS) and means
-    // reaching the app over Tailscale only needs this one port.
+    // reaching the app over Tailscale only needs this one port. The Host header is kept (not
+    // rewritten to the API's) so URLs the API builds from it — the OAuth metadata's endpoints, the
+    // consent redirect — point back here.
     proxy: Object.fromEntries(
-      ['/trpc', '/auth', '/calendar.ics'].map((path) => [
+      ['/trpc', '/auth', '/calendar.ics', '/mcp', '/oauth', '/.well-known'].map((path) => [
         path,
-        process.env.API_URL ?? 'http://localhost:4100',
+        { target: process.env.API_URL ?? 'http://localhost:4100', changeOrigin: false },
       ]),
     ),
   },

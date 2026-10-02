@@ -486,6 +486,53 @@ export const connectorState = pgTable('connector_state', {
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
 });
 
+/**
+ * OAuth 2.1 for remote MCP clients (the claude.ai / Claude app "custom connector"), see
+ * `services/oauth.ts`. Clients register themselves (RFC 7591) and are public: PKCE secures the
+ * code exchange, not a client secret. Codes and tokens are stored only as SHA-256 hashes, so a
+ * leaked database row can't be replayed. Deleting a client (Settings → Disconnect) cascades.
+ */
+export const oauthClients = pgTable('oauth_clients', {
+  clientId: text('client_id').primaryKey(),
+  clientName: text('client_name').notNull(),
+  redirectUris: text('redirect_uris').array().notNull(),
+  createdAt: createdAt(),
+});
+
+export const oauthCodes = pgTable('oauth_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  clientId: text('client_id')
+    .notNull()
+    .references(() => oauthClients.clientId, { onDelete: 'cascade' }),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  scope: text('scope').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  // Set on exchange rather than deleting the row, so a replayed code is told apart from an unknown one.
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** One row per access/refresh pair; a refresh revokes its row and issues a new one. */
+export const oauthTokens = pgTable(
+  'oauth_tokens',
+  {
+    id: id(),
+    accessHash: text('access_hash').notNull().unique(),
+    refreshHash: text('refresh_hash').notNull().unique(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: 'cascade' }),
+    scope: text('scope').notNull(),
+    accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }).notNull(),
+    refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('oauth_tokens_client_idx').on(t.clientId)],
+);
+
 export const teamsRelations = relations(teams, ({ many }) => ({
   states: many(workflowStates),
   issues: many(issues),

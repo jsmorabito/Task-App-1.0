@@ -79,6 +79,7 @@ export function SettingsPage() {
       <AppearanceSection />
       <ThemeSection />
       <IntegrationsSection />
+      <ClaudeSection />
       <RecurringSection />
       <CalendarSection />
       <TrashSection />
@@ -366,6 +367,94 @@ function IntegrationsSection() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+/** The MCP endpoint as a claude.ai / Claude app custom connector (OAuth, `routes/oauth.ts`). */
+function ClaudeSection() {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const { data } = useQuery(trpc.oauth.connections.queryOptions());
+  const disconnect = useMutation(
+    trpc.oauth.disconnect.mutationOptions({
+      meta: { errorToast: "Couldn't disconnect" },
+      onSettled: () => queryClient.invalidateQueries(trpc.oauth.connections.pathFilter()),
+    }),
+  );
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/mcp`;
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  if (!data) return null;
+
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Claude</h2>
+      {!data.enabled ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Set <code className="font-mono text-xs">API_TOKEN</code> to turn on the remote MCP
+          endpoint, so Claude can be connected to your tasks.
+        </p>
+      ) : (
+        <>
+          <p className="mb-3 mt-1 text-sm text-muted-foreground">
+            In Claude, go to Settings → Connectors → Add custom connector and paste this URL. You'll
+            be sent here to approve it. Then Claude can read and change your tasks in the web,
+            desktop and mobile apps.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              readOnly
+              value={url}
+              aria-label="Connector URL"
+              className="font-mono md:text-xs"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <Button variant="outline" onClick={copy}>
+              {copied ? <Check /> : <Copy />}
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
+          {local && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              This is a localhost address, which claude.ai can't reach. Use your deployed URL.
+            </p>
+          )}
+
+          {data.connections.length > 0 && (
+            <ul className="mt-4 divide-y divide-border rounded-lg border border-border bg-panel">
+              {data.connections.map((c) => (
+                <li key={c.clientId} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{c.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      Connected {shortDate.format(c.connectedAt)}
+                      {c.lastUsedAt && ` · last used ${shortDate.format(c.lastUsedAt)}`}
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => disconnect.mutate({ clientId: c.clientId })}
+                    disabled={disconnect.isPending && disconnect.variables?.clientId === c.clientId}
+                  >
+                    Disconnect
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </section>
   );
 }

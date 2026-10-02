@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router';
 import { AuthGate } from './components/AuthGate';
+import { ConnectPage } from './routes/ConnectPage';
 import { InboxPage } from './routes/InboxPage';
 import { InitiativeDetailPage } from './routes/InitiativeDetailPage';
 import { InitiativeListPage } from './routes/InitiativeListPage';
@@ -24,6 +25,8 @@ export function App() {
     <AuthGate>
       <TabsProvider>
         <Routes>
+          {/* OAuth consent for MCP connectors (server's /oauth/authorize redirects here). */}
+          <Route path="connect" element={<ConnectPage />} />
           <Route element={<Layout />}>
             <Route index element={<IssueListPage />} />
             <Route path="inbox" element={<InboxPage />} />

@@ -148,10 +148,20 @@ there's a single origin and no CORS. Migrations run on boot. `render.yaml` is a 
 (Docker runtime, free plan by default) and no database block — the database is a Supabase project created by hand**
 (Render's free Postgres expires after 30 days; Trainer made the same move). The image was chosen over Render's Node
 buildpack because it can be built and run locally exactly as deployed. Hosted, Obsidian sync and Ollama don't apply
-(they need the machine with the vault/model); `/mcp` is the HTTP MCP endpoint for Claude Code (bearer `API_TOKEN`,
+(they need the machine with the vault/model); `/mcp` is the HTTP MCP endpoint (bearer `API_TOKEN` or an OAuth token,
 stateless, only mounted when `API_TOKEN` is set). `scripts/push-db-to-cloud.sh` copies the local DB (schema + data +
 migration history) to the hosted one.
 
+- **Claude connector (OAuth)** (`services/oauth.ts`, `oauth-core.ts`, `routes/oauth.ts`, web `routes/ConnectPage.tsx`):
+  claude.ai custom connectors can't send a fixed header, so `/mcp` also accepts OAuth access tokens. Discovery at
+  `/.well-known/oauth-protected-resource[/mcp]` and `/.well-known/oauth-authorization-server` (URLs built from the
+  request's origin, `lib/public-origin.ts`), open dynamic client registration, PKCE S256 only, public clients, one
+  scope (`tasks`). `/oauth/authorize` validates and redirects to the SPA's `/connect` (inside `AuthGate`, so sign-in
+  comes first); Allow is the tRPC `oauth.approve` (session-guarded) — consent never happens without the session.
+  Codes/tokens are stored as SHA-256 hashes; access 1h, refresh 90d and rotated on use (consumed by a conditional
+  `UPDATE`, so a replay fails). Settings → Claude lists and disconnects clients (deleting the client cascades).
+  Mounted only with `API_TOKEN`, like `/mcp`. Vite proxies `/mcp`, `/oauth`, `/.well-known` with `changeOrigin:
+false` so the metadata points back at the dev web port. Behavior spec: the OpenSpec capability `mcp-connector`.
 - **Use Supabase's Session pooler string** (port 5432, IPv4). Direct is IPv6-only (Render is IPv4); the transaction
   pooler can't hold `LISTEN`.
 - **TLS / pool** (`db/connection.ts`): `DATABASE_SSL` (`no-verify` | `disable`), `DATABASE_SSL_CA` (PEM or base64 —

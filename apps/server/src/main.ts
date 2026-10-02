@@ -14,6 +14,7 @@ import { authRoutes } from './routes/auth';
 import { calendarRoutes } from './routes/calendar';
 import { connectorRoutes } from './routes/connectors';
 import { mcpRoutes } from './routes/mcp';
+import { oauthRoutes } from './routes/oauth';
 import { startConnectors, stopConnectors } from './services/connector-runtime';
 import { startRecurringRuntime, stopRecurringRuntime } from './services/recurring-runtime';
 import { startTrashRuntime, stopTrashRuntime } from './services/trash-runtime';
@@ -40,7 +41,8 @@ app.use(
   }),
 );
 app.route('/', connectorRoutes); // /webhooks/:id, /connectors — bearer API_TOKEN
-app.route('/', mcpRoutes); // /mcp — bearer API_TOKEN
+app.route('/', mcpRoutes); // /mcp — bearer API_TOKEN or an OAuth access token
+app.route('/', oauthRoutes); // /oauth/*, /.well-known/oauth-* — the connector sign-in
 app.route('/', calendarRoutes); // /calendar.ics — ?token=CALENDAR_TOKEN
 
 // ── Web app ─────────────────────────────────────────────────────────────────────

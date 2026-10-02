@@ -113,8 +113,11 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 **Point things at it:**
 
 - _Webhooks_ (Mail, News, Trainer, scripts): `POST https://<host>/webhooks/generic` with `Authorization: Bearer <API_TOKEN>`.
+- _Claude (web, desktop, phone):_ Claude → Settings → Connectors → **Add custom connector**, URL
+  `https://<host>/mcp`. Claude sends you to Task App to sign in and **Allow** it (OAuth); Settings → Claude lists
+  connected apps and disconnects them. Every Claude app on your account then has the tools.
 - _Claude Code:_ `claude mcp add --transport http task-app https://<host>/mcp --header "Authorization: Bearer <API_TOKEN>"`
-  (stateless HTTP; same six tools as the local server).
+  (stateless HTTP; the same tools as the local server). Leave out `--header` to sign in with OAuth instead.
 
 **Not available when hosted:** Obsidian sync (it needs the machine that has your vault) and a local LLM. To keep
 **Fill with AI**, set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` to any hosted OpenAI-compatible API.

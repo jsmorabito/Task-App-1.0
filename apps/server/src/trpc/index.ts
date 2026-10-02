@@ -6,6 +6,7 @@ import { inboxRouter } from './routers/inbox';
 import { initiativeRouter } from './routers/initiative';
 import { issueRouter } from './routers/issue';
 import { milestoneRouter } from './routers/milestone';
+import { oauthRouter } from './routers/oauth';
 import { projectRouter } from './routers/project';
 import { projectActivityRouter } from './routers/project-activity';
 import { recurringIssueRouter } from './routers/recurring-issue';
@@ -26,6 +27,7 @@ export const appRouter = router({
   reminder: reminderRouter,
   inbox: inboxRouter,
   connector: connectorRouter,
+  oauth: oauthRouter,
   /** Settings shows the subscribe URL; the session guards it like everything else. */
   calendar: router({ feed: procedure.query(() => calendarFeed()) }),
   ai: router({

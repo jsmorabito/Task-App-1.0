@@ -1,0 +1,126 @@
+import { Hono, type Context } from 'hono';
+import { env } from '../env';
+import { publicOrigin } from '../lib/public-origin';
+import { NotFoundError } from '../services/errors';
+import {
+  checkAuthorizeRequest,
+  exchangeToken,
+  OAuthError,
+  registerClient,
+  revokeToken,
+} from '../services/oauth';
+import { OAUTH_SCOPE } from '../services/oauth-core';
+
+/**
+ * The public OAuth surface for remote MCP clients (see services/oauth.ts). Mounted only with
+ * API_TOKEN set, like /mcp itself — without it there is no remote MCP to authorize.
+ */
+export const oauthRoutes = new Hono();
+
+/** The web app's consent page. Same origin as the API (production, and Vite's proxy in dev). */
+export const CONSENT_PATH = '/connect';
+
+const noStore = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
+
+/** OAuth clients POST form-encoded bodies (RFC 6749 §4.1.3); accept JSON too. */
+async function readBody(c: Context): Promise<Record<string, unknown>> {
+  if (c.req.header('content-type')?.includes('application/json')) {
+    const body = await c.req.json().catch(() => null);
+    return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  }
+  return (await c.req.parseBody().catch(() => ({}))) as Record<string, unknown>;
+}
+
+function oauthError(c: Context, error: unknown) {
+  if (error instanceof OAuthError) {
+    return c.json({ error: error.code, error_description: error.message }, error.status, noStore);
+  }
+  throw error;
+}
+
+if (env.API_TOKEN) {
+  // ── discovery (RFC 9728, RFC 8414) ─────────────────────────────────────────────
+  // MCP clients first try the path-suffixed form (…/oauth-protected-resource/mcp).
+  const resourceMetadata = (c: Context) => {
+    const origin = publicOrigin(c);
+    return c.json({
+      resource: `${origin}/mcp`,
+      authorization_servers: [origin],
+      scopes_supported: [OAUTH_SCOPE],
+      bearer_methods_supported: ['header'],
+    });
+  };
+  oauthRoutes.get('/.well-known/oauth-protected-resource', resourceMetadata);
+  oauthRoutes.get('/.well-known/oauth-protected-resource/mcp', resourceMetadata);
+
+  oauthRoutes.get('/.well-known/oauth-authorization-server', (c) => {
+    const origin = publicOrigin(c);
+    return c.json({
+      issuer: origin,
+      authorization_endpoint: `${origin}/oauth/authorize`,
+      token_endpoint: `${origin}/oauth/token`,
+      registration_endpoint: `${origin}/oauth/register`,
+      revocation_endpoint: `${origin}/oauth/revoke`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      revocation_endpoint_auth_methods_supported: ['none'],
+      scopes_supported: [OAUTH_SCOPE],
+    });
+  });
+
+  // ── registration (RFC 7591) ────────────────────────────────────────────────────
+  oauthRoutes.post('/oauth/register', async (c) => {
+    try {
+      return c.json(await registerClient(await readBody(c)), 201, noStore);
+    } catch (error) {
+      return oauthError(c, error);
+    }
+  });
+
+  // ── authorization ──────────────────────────────────────────────────────────────
+  // Checked here, then handed to the web app's consent page, which needs the owner's session.
+  oauthRoutes.get('/oauth/authorize', async (c) => {
+    const q = c.req.query();
+    const request = {
+      clientId: q.client_id ?? '',
+      redirectUri: q.redirect_uri ?? '',
+      codeChallenge: q.code_challenge ?? '',
+      codeChallengeMethod: q.code_challenge_method ?? '',
+      responseType: q.response_type ?? '',
+      state: q.state,
+    };
+    let error: string | null;
+    try {
+      ({ error } = await checkAuthorizeRequest(request));
+    } catch (e) {
+      // A bad client or redirect URI: say so here, never redirect to an untrusted address.
+      const message = e instanceof Error ? e.message : 'Invalid request';
+      return c.text(`Can't connect: ${message}`, e instanceof NotFoundError ? 404 : 400);
+    }
+    if (error) {
+      const back = new URL(request.redirectUri);
+      back.searchParams.set('error', error);
+      if (request.state) back.searchParams.set('state', request.state);
+      return c.redirect(back.href);
+    }
+    const consent = new URLSearchParams();
+    for (const [key, value] of Object.entries(q)) if (value) consent.set(key, value);
+    return c.redirect(`${CONSENT_PATH}?${consent}`);
+  });
+
+  // ── tokens ─────────────────────────────────────────────────────────────────────
+  oauthRoutes.post('/oauth/token', async (c) => {
+    try {
+      return c.json(await exchangeToken(await readBody(c)), 200, noStore);
+    } catch (error) {
+      return oauthError(c, error);
+    }
+  });
+
+  oauthRoutes.post('/oauth/revoke', async (c) => {
+    await revokeToken((await readBody(c)).token);
+    return c.body(null, 200);
+  });
+}

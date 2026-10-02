@@ -40,6 +40,7 @@ export function TabBar({
     <div
       role="tablist"
       aria-label="Open tabs"
+      data-folder-tabs
       className="flex h-9 shrink-0 items-end gap-1 overflow-x-auto border-b border-border bg-panel px-2 pt-1.5"
     >
       {sidebarCollapsed && (

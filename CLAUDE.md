@@ -208,7 +208,10 @@ The theme also swaps the font to mono, squares the radius, and adds glow and sca
 **Humongous** (`data-skin='humongous'`): a cartoon theme after Humongous Entertainment's games, in light ("Daytime", Putt-Putt's
 purples) and dark ("Bedtime", Pajama Sam's night). Tokens are two blocks in `index.css`, plus `--ink` (sprite outlines, always
 dark) and `--ink-line`/`--ink-shadow` (the UI's outlines: primary/outline buttons, popovers, dialogs, the checked settings
-card — hard offset shadows). Headings (`h1`–`h3`) switch to Fredoka; body text stays Inter at 13px. The rest is pixel art:
+card — hard offset shadows). Text is hand-lettered (Patrick Hand, `--font-sans`, with `text-sm`/body bumped to 14px because
+it runs small); headings (`h1`–`h3`) are Fredoka. On desktop the main panel is a **manila folder**: the open-tabs strip
+(`TabBar`, `[data-folder-tabs]`) stands on the sky as folder tabs and the `<main>` is the folder; the surface tokens are
+re-tinted to manila inside `[data-main-panel]` only, so portaled popovers/dialogs stay paper. The rest is pixel art:
 
 - **Sprites** live in `lib/pixelArt.ts` as character grids with a palette of tokens (`'var(--started)'`, `currentColor`), so
   they follow light/dark; `components/PixelSprite.tsx` draws them as crisp SVG runs. Components switch with `usePixelArt()`:

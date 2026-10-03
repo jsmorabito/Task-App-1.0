@@ -54,7 +54,10 @@ test(
     const project = await createProject({ name: 'Recurring test' });
     const otherProject = await createProject({ name: 'Other project' });
     const milestone = await createMilestone({ projectId: project.id, name: 'M1' });
-    const today = new Date().toISOString().slice(0, 10);
+    // The service's own "today" (local calendar), not toISOString(): that is UTC, a day ahead in the
+    // evening west of Greenwich, which made "due today" a future date and nothing spawned.
+    const { todayISO } = await import('../lib/dates');
+    const today = todayISO();
     // Every title carries a per-run suffix, so issues spawned by an earlier run of this test (or
     // one that failed before cleanup) can't match this run's searches, and `finally` can find
     // everything this run created.

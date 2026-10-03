@@ -146,4 +146,23 @@ describe('fetchPreview', () => {
     assert.equal(preview.title, 'Internal');
     assert.equal(preview.iconUrl, `http://localhost:${port}/favicon.ico`);
   });
+  it('stores the icon as a data URI when it is an image', async (t) => {
+    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    const { server, port } = await serve((req, res) => {
+      if (req.url === '/icon.png') {
+        res.setHeader('content-type', 'image/png');
+        res.end(png);
+        return;
+      }
+      res.setHeader('content-type', 'text/html');
+      res.end('<html><head><title>T</title><link rel="icon" href="/icon.png"></head></html>');
+    });
+    process.env.LINK_PREVIEW_ALLOW_PRIVATE = '1';
+    t.after(() => {
+      delete process.env.LINK_PREVIEW_ALLOW_PRIVATE;
+      server.close();
+    });
+    const preview = await fetchPreview(`http://localhost:${port}/`);
+    assert.equal(preview.iconUrl, `data:image/png;base64,${png.toString('base64')}`);
+  });
 });

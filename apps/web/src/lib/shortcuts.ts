@@ -1,14 +1,19 @@
 /**
  * Bare-key shortcuts must not fire while the user is typing, and must not reach through a dialog
  * or popover: Radix traps focus inside those, so the key press can land on a button in the dialog
- * while whatever is behind it is still listening. Popover content has `role="dialog"` too.
+ * while whatever is behind it is still listening. Popover content has `role="dialog"` too; an open
+ * menu ("…", right-click) takes its own keys (arrows, typeahead).
  *
  * Every bare-key shortcut (`useHotkey`, `useListNavigation`) goes through this.
  */
 export function shortcutsSuspended(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (el?.closest('input, textarea, select, [contenteditable="true"]')) return true;
-  return document.querySelector('[role="dialog"][data-state="open"]') !== null;
+  return (
+    document.querySelector(
+      '[role="dialog"][data-state="open"], [role="menu"][data-state="open"]',
+    ) !== null
+  );
 }
 
 /**

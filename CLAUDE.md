@@ -364,6 +364,13 @@ page renders `MarkdownToolbar` itself — required inside a dialog (the create s
 Its buttons cancel `mousedown` so a tap never blurs the editor (the keyboard stays up and the uncontrolled `onBlur` save
 doesn't fire mid-edit).
 
+**Right-click menu** (`components/IssueContextMenu.tsx`, on `ui/context-menu.tsx`): Linear's issue context menu on list
+rows (`IssueRow`, the project page's rows), week-board cards and month chips — status, priority, due date, labels, project,
+move to team, remind me, copy, open in new tab, delete (Undo toast). Wrap a row in `<IssueContextMenu issue>`; the row must
+forward props/ref (`ContextMenuTrigger asChild`). Its items and queries mount only while it is open, so its mutations keep
+their follow-ups in the mutation options (`mutate()` callbacks don't run once the menu has unmounted). Off on phones.
+Open menus (`[role="menu"]`) suspend bare-key shortcuts like dialogs do.
+
 React synthetic events bubble through portals: a popover inside a `<form>` sends its key presses to the form's
 `onKeyDown`. Handlers there must check `e.currentTarget.contains(e.target)` (see `CreateIssueDialog`'s Cmd+Enter).
 

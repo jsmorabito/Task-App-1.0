@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
+import { IssueContextMenu } from '../components/IssueContextMenu';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { UpcomingSwitch, ViewSwitch } from '../components/ViewSwitch';
@@ -415,40 +416,42 @@ function DraggableCard({
   // Finished work stays put: it would vanish if dropped on Unscheduled, which lists open work.
   const { setNodeRef, listeners } = useDraggable({ id: issue.id, disabled: !open });
   return (
-    <div
-      ref={setNodeRef}
-      data-card-id={open ? issue.id : undefined}
-      {...nav.rowProps(issue.id)}
-      {...listeners}
-      className={`select-none [-webkit-touch-callout:none] ${open ? 'cursor-grab' : ''} ${
-        dragging ? 'opacity-40' : ''
-      }`}
-    >
-      <CardBody
-        issue={issue}
-        selected={nav.selected === issue.id}
-        status={
-          <StatusPicker
-            variant="icon"
-            teamId={issue.teamId}
-            stateId={issue.stateId}
-            state={issue.state}
-            onChange={(stateId) => onChange(issue.id, { stateId })}
-            shortcut="S"
-            {...nav.pickerProps(issue.id, 'status')}
-          />
-        }
-        priority={
-          <PriorityPicker
-            variant="icon"
-            value={issue.priority}
-            onChange={(priority) => onChange(issue.id, { priority })}
-            shortcut="P"
-            {...nav.pickerProps(issue.id, 'priority')}
-          />
-        }
-      />
-    </div>
+    <IssueContextMenu issue={issue}>
+      <div
+        ref={setNodeRef}
+        data-card-id={open ? issue.id : undefined}
+        {...nav.rowProps(issue.id)}
+        {...listeners}
+        className={`select-none [-webkit-touch-callout:none] ${open ? 'cursor-grab' : ''} ${
+          dragging ? 'opacity-40' : ''
+        }`}
+      >
+        <CardBody
+          issue={issue}
+          selected={nav.selected === issue.id}
+          status={
+            <StatusPicker
+              variant="icon"
+              teamId={issue.teamId}
+              stateId={issue.stateId}
+              state={issue.state}
+              onChange={(stateId) => onChange(issue.id, { stateId })}
+              shortcut="S"
+              {...nav.pickerProps(issue.id, 'status')}
+            />
+          }
+          priority={
+            <PriorityPicker
+              variant="icon"
+              value={issue.priority}
+              onChange={(priority) => onChange(issue.id, { priority })}
+              shortcut="P"
+              {...nav.pickerProps(issue.id, 'priority')}
+            />
+          }
+        />
+      </div>
+    </IssueContextMenu>
   );
 }
 

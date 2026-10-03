@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { IssueContextMenu } from '../components/IssueContextMenu';
 import { IssueRow } from '../components/IssueRow';
 import { Loading } from '../components/Loading';
 import { UpcomingSwitch } from '../components/ViewSwitch';
@@ -507,41 +508,43 @@ function DraggableChip({
   // Finished work stays put, as on the week board.
   const { setNodeRef, listeners } = useDraggable({ id: issue.id, disabled: !open });
   return (
-    <div
-      ref={setNodeRef}
-      {...nav.rowProps(issue.id)}
-      {...listeners}
-      className={cn(
-        'select-none [-webkit-touch-callout:none]',
-        open && 'cursor-grab',
-        dragging && 'opacity-40',
-      )}
-    >
-      <ChipBody
-        issue={issue}
-        selected={nav.selected === issue.id}
-        status={
-          <StatusPicker
-            variant="icon"
-            teamId={issue.teamId}
-            stateId={issue.stateId}
-            state={issue.state}
-            onChange={(stateId) => onPatch(issue.id, { stateId })}
-            shortcut="S"
-            {...nav.pickerProps(issue.id, 'status')}
-          />
-        }
-        priority={
-          <PriorityPicker
-            variant="icon"
-            value={issue.priority}
-            onChange={(priority) => onPatch(issue.id, { priority })}
-            shortcut="P"
-            {...nav.pickerProps(issue.id, 'priority')}
-          />
-        }
-      />
-    </div>
+    <IssueContextMenu issue={issue}>
+      <div
+        ref={setNodeRef}
+        {...nav.rowProps(issue.id)}
+        {...listeners}
+        className={cn(
+          'select-none [-webkit-touch-callout:none]',
+          open && 'cursor-grab',
+          dragging && 'opacity-40',
+        )}
+      >
+        <ChipBody
+          issue={issue}
+          selected={nav.selected === issue.id}
+          status={
+            <StatusPicker
+              variant="icon"
+              teamId={issue.teamId}
+              stateId={issue.stateId}
+              state={issue.state}
+              onChange={(stateId) => onPatch(issue.id, { stateId })}
+              shortcut="S"
+              {...nav.pickerProps(issue.id, 'status')}
+            />
+          }
+          priority={
+            <PriorityPicker
+              variant="icon"
+              value={issue.priority}
+              onChange={(priority) => onPatch(issue.id, { priority })}
+              shortcut="P"
+              {...nav.pickerProps(issue.id, 'priority')}
+            />
+          }
+        />
+      </div>
+    </IssueContextMenu>
   );
 }
 

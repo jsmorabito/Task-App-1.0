@@ -42,6 +42,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { DateChip } from '../components/Chip';
+import { IssueContextMenu } from '../components/IssueContextMenu';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from '../components/Icons';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
@@ -511,36 +512,38 @@ function ProjectMenu({ onDelete }: { onDelete: () => void }) {
 
 function IssueRow({ issue, phone }: { issue: IssueListItem; phone?: boolean }) {
   return (
-    <Link
-      to={`/issue/${issue.identifier}`}
-      className={cn(
-        'flex items-center gap-2 border-b border-border/60',
-        phone ? 'h-11 gap-2.5 text-base active:bg-accent' : 'h-9 hover:bg-accent',
-      )}
-    >
-      {!phone && <PriorityIcon priority={issue.priority} />}
-      <StatusIcon type={issue.state.type} />
-      <span
+    <IssueContextMenu issue={issue}>
+      <Link
+        to={`/issue/${issue.identifier}`}
         className={cn(
-          'shrink-0 font-mono text-muted-foreground',
-          phone ? 'text-sm' : 'w-14 text-xs',
+          'flex items-center gap-2 border-b border-border/60',
+          phone ? 'h-11 gap-2.5 text-base active:bg-accent' : 'h-9 hover:bg-accent',
         )}
       >
-        {issue.identifier}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-      {issue.dueDate && (
+        {!phone && <PriorityIcon priority={issue.priority} />}
+        <StatusIcon type={issue.state.type} />
         <span
           className={cn(
-            'shrink-0 tabular-nums text-muted-foreground',
-            phone ? 'text-sm' : 'text-xs',
+            'shrink-0 font-mono text-muted-foreground',
+            phone ? 'text-sm' : 'w-14 text-xs',
           )}
-          title={issue.dueDate}
         >
-          {formatMonthDay(issue.dueDate)}
+          {issue.identifier}
         </span>
-      )}
-    </Link>
+        <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+        {issue.dueDate && (
+          <span
+            className={cn(
+              'shrink-0 tabular-nums text-muted-foreground',
+              phone ? 'text-sm' : 'text-xs',
+            )}
+            title={issue.dueDate}
+          >
+            {formatMonthDay(issue.dueDate)}
+          </span>
+        )}
+      </Link>
+    </IssueContextMenu>
   );
 }
 

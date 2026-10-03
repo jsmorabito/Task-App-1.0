@@ -1,15 +1,16 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, schema } from '../db';
+import { db, schema, type Executor } from '../db';
 import { NotFoundError } from './errors';
 import { resolveIssueRef } from './issues';
 
-const { favorites, issues, projects, initiatives, teams, workflowStates } = schema;
+const { favorites, favoriteFolders, issues, projects, initiatives, teams, workflowStates } = schema;
 
 /**
  * The sidebar's Favorites (Linear's): issues, projects, initiatives and teams, pinned by the owner.
  * Deleting the thing removes its favorite (FK cascade); a trashed issue's favorite is hidden until
- * it is restored.
+ * it is restored. Favorites can sit in folders (one level deep); top-level folders and top-level
+ * favorites share one order.
  */
 
 export const favoriteKind = z.enum(['issue', 'project', 'initiative', 'team']);
@@ -19,7 +20,13 @@ export type FavoriteKind = z.infer<typeof favoriteKind>;
 export const favoriteTarget = z.object({ kind: favoriteKind, id: z.string().min(1) });
 export type FavoriteTarget = z.infer<typeof favoriteTarget>;
 
-type Common = { id: string; targetId: string; name: string };
+type Common = {
+  id: string;
+  targetId: string;
+  name: string;
+  folderId: string | null;
+  sortOrder: number;
+};
 export type Favorite =
   | (Common & {
       kind: 'issue';
@@ -50,11 +57,30 @@ async function targetId({ kind, id }: FavoriteTarget) {
   return id;
 }
 
-/** Every favorite, in sidebar order, with what the sidebar needs to draw it. */
-export async function listFavorites(): Promise<Favorite[]> {
+export type FavoriteFolder = { id: string; name: string; sortOrder: number };
+
+/**
+ * The folders and every favorite (with what the sidebar needs to draw it), each in order. A
+ * favorite's `folderId` puts it in a folder; the top level interleaves folders and favorites by
+ * `sortOrder`.
+ */
+export async function listFavorites(): Promise<{
+  folders: FavoriteFolder[];
+  favorites: Favorite[];
+}> {
+  const folders = await db
+    .select({
+      id: favoriteFolders.id,
+      name: favoriteFolders.name,
+      sortOrder: favoriteFolders.sortOrder,
+    })
+    .from(favoriteFolders)
+    .orderBy(asc(favoriteFolders.sortOrder), asc(favoriteFolders.createdAt));
   const rows = await db
     .select({
       id: favorites.id,
+      folderId: favorites.folderId,
+      sortOrder: favorites.sortOrder,
       issueId: favorites.issueId,
       projectId: favorites.projectId,
       initiativeId: favorites.initiativeId,
@@ -81,8 +107,8 @@ export async function listFavorites(): Promise<Favorite[]> {
     .leftJoin(teams, eq(teams.id, favorites.teamId))
     .orderBy(asc(favorites.sortOrder), asc(favorites.createdAt));
 
-  return rows.flatMap((r): Favorite[] => {
-    const base = { id: r.id };
+  const list = rows.flatMap((r): Favorite[] => {
+    const base = { id: r.id, folderId: r.folderId, sortOrder: r.sortOrder };
     if (r.issueId) {
       if (r.issueDeletedAt) return [];
       return [
@@ -129,7 +155,17 @@ export async function listFavorites(): Promise<Favorite[]> {
       },
     ];
   });
+  return { folders, favorites: list };
 }
+
+/** The next `sort_order` at the top level, where folders and unfiled favorites share one order. */
+const nextTopLevel = sql`(select greatest(
+  (select coalesce(max(${favorites.sortOrder}), 0) from ${favorites} where ${favorites.folderId} is null),
+  (select coalesce(max(${favoriteFolders.sortOrder}), 0) from ${favoriteFolders})
+) + 1)`;
+
+const nextInFolder = (folderId: string) =>
+  sql`(select coalesce(max(${favorites.sortOrder}), 0) + 1 from ${favorites} where ${favorites.folderId} = ${folderId})`;
 
 /** Favorite it (last in the list). Favoriting it again is a no-op. */
 export async function addFavorite(target: FavoriteTarget) {
@@ -139,7 +175,7 @@ export async function addFavorite(target: FavoriteTarget) {
       .insert(favorites)
       .values({
         [key[target.kind]]: id,
-        sortOrder: sql`(select coalesce(max(${favorites.sortOrder}), 0) + 1 from ${favorites})`,
+        sortOrder: nextTopLevel,
       })
       .onConflictDoNothing();
   } catch (err) {
@@ -159,15 +195,132 @@ export async function removeFavorite(target: FavoriteTarget) {
   await db.delete(favorites).where(eq(column[target.kind], id));
 }
 
-/** The favorites' new order, as the full list of favorite ids (unknown ids are ignored). */
-export async function reorderFavorites(ids: string[]) {
+export const folderName = z.string().trim().min(1).max(100);
+
+async function folderExists(ex: Executor, id: string) {
+  const [row] = await ex
+    .select({ id: favoriteFolders.id })
+    .from(favoriteFolders)
+    .where(eq(favoriteFolders.id, id));
+  if (!row) throw new NotFoundError('No such folder');
+}
+
+/** A new folder, last at the top level. */
+export async function createFolder(name: string) {
+  const [row] = await db
+    .insert(favoriteFolders)
+    .values({ name, sortOrder: nextTopLevel })
+    .returning({ id: favoriteFolders.id, name: favoriteFolders.name });
+  return row!;
+}
+
+export async function renameFolder(id: string, name: string) {
+  const [row] = await db
+    .update(favoriteFolders)
+    .set({ name })
+    .where(eq(favoriteFolders.id, id))
+    .returning({ id: favoriteFolders.id });
+  if (!row) throw new NotFoundError('No such folder');
+}
+
+/** Delete a folder; its favorites stay, moved to the top level where the folder was. */
+export async function deleteFolder(id: string) {
   await db.transaction(async (tx) => {
-    for (const [i, id] of ids.entries()) {
-      await tx
-        .update(favorites)
-        .set({ sortOrder: i + 1 })
-        .where(eq(favorites.id, id));
-    }
+    await folderExists(tx, id);
+    const children = await tx
+      .select({ id: favorites.id })
+      .from(favorites)
+      .where(eq(favorites.folderId, id))
+      .orderBy(asc(favorites.sortOrder), asc(favorites.createdAt));
+    const top = await topLevel(tx);
+    const at = top.findIndex((e) => e.type === 'folder' && e.id === id);
+    top.splice(at, 1, ...children.map((c) => ({ type: 'favorite' as const, id: c.id })));
+    await tx.update(favorites).set({ folderId: null }).where(eq(favorites.folderId, id));
+    await tx.delete(favoriteFolders).where(eq(favoriteFolders.id, id));
+    await numberTopLevel(tx, top);
   });
 }
 
+/** Move a favorite into a folder (`null` = the top level), last there. */
+export async function moveFavorite(favoriteId: string, folderId: string | null) {
+  await db.transaction(async (tx) => {
+    if (folderId) await folderExists(tx, folderId);
+    const [row] = await tx
+      .update(favorites)
+      .set({ folderId, sortOrder: folderId ? nextInFolder(folderId) : nextTopLevel })
+      .where(eq(favorites.id, favoriteId))
+      .returning({ id: favorites.id });
+    if (!row) throw new NotFoundError('No such favorite');
+  });
+}
+
+type TopEntry = { type: 'folder' | 'favorite'; id: string };
+
+/** The top level in order: folders and unfiled favorites interleaved. */
+async function topLevel(ex: Executor): Promise<TopEntry[]> {
+  const folders = await ex
+    .select({
+      id: favoriteFolders.id,
+      sortOrder: favoriteFolders.sortOrder,
+      createdAt: favoriteFolders.createdAt,
+    })
+    .from(favoriteFolders);
+  const unfiled = await ex
+    .select({ id: favorites.id, sortOrder: favorites.sortOrder, createdAt: favorites.createdAt })
+    .from(favorites)
+    .where(isNull(favorites.folderId));
+  return [
+    ...folders.map((f) => ({ ...f, type: 'folder' as const })),
+    ...unfiled.map((f) => ({ ...f, type: 'favorite' as const })),
+  ]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime())
+    .map(({ type, id }) => ({ type, id }));
+}
+
+async function numberTopLevel(ex: Executor, entries: TopEntry[]) {
+  for (const [i, e] of entries.entries()) {
+    if (e.type === 'folder') {
+      await ex
+        .update(favoriteFolders)
+        .set({ sortOrder: i + 1 })
+        .where(eq(favoriteFolders.id, e.id));
+    } else {
+      await ex
+        .update(favorites)
+        .set({ folderId: null, sortOrder: i + 1 })
+        .where(eq(favorites.id, e.id));
+    }
+  }
+}
+
+/**
+ * The whole arrangement after a drag: the top level in order, each folder with its favorites in
+ * order. Unknown ids are ignored; favorites not listed (a trashed issue's) keep their place.
+ */
+export const favoriteArrangement = z.array(
+  z.discriminatedUnion('type', [
+    z.object({ type: z.literal('favorite'), id: z.uuid() }),
+    z.object({ type: z.literal('folder'), id: z.uuid(), children: z.array(z.uuid()) }),
+  ]),
+);
+
+export async function arrangeFavorites(entries: z.infer<typeof favoriteArrangement>) {
+  await db.transaction(async (tx) => {
+    await numberTopLevel(tx, entries);
+    for (const e of entries) {
+      if (e.type !== 'folder') continue;
+      for (const [i, id] of e.children.entries()) {
+        // Only into a folder that exists (the FK would refuse anyway, as a 500).
+        await tx
+          .update(favorites)
+          .set({ folderId: e.id, sortOrder: i + 1 })
+          .where(
+            and(
+              eq(favorites.id, id),
+              sql`exists (select 1 from ${favoriteFolders} where ${favoriteFolders.id} = ${e.id})`,
+            ),
+          );
+      }
+    }
+  });
+}

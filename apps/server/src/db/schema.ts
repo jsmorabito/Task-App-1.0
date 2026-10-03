@@ -464,6 +464,17 @@ export const issueResources = pgTable(
 );
 
 /**
+ * Folders in the sidebar's Favorites (Linear's). One level: a folder holds favorites, not folders.
+ * Top-level folders and top-level favorites share one `sort_order` sequence.
+ */
+export const favoriteFolders = pgTable('favorite_folders', {
+  id: id(),
+  name: text('name').notNull(),
+  sortOrder: real('sort_order').notNull().default(0),
+  createdAt: createdAt(),
+});
+
+/**
  * The sidebar's Favorites (Linear's): exactly one of the four targets is set. Each FK cascades, so
  * deleting the thing drops its favorite; a trashed issue's row is kept but not listed.
  */
@@ -471,6 +482,9 @@ export const favorites = pgTable(
   'favorites',
   {
     id: id(),
+    // null = top level. `deleteFolder()` moves a folder's favorites out before deleting it; SET NULL
+    // is only the backstop.
+    folderId: uuid('folder_id').references(() => favoriteFolders.id, { onDelete: 'set null' }),
     issueId: uuid('issue_id')
       .unique()
       .references(() => issues.id, { onDelete: 'cascade' }),
@@ -483,7 +497,7 @@ export const favorites = pgTable(
     teamId: uuid('team_id')
       .unique()
       .references(() => teams.id, { onDelete: 'cascade' }),
-    // Display order; a new favorite goes last.
+    // Display order within its folder (or the top level); a new favorite goes last.
     sortOrder: real('sort_order').notNull().default(0),
     createdAt: createdAt(),
   },

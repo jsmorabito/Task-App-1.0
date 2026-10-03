@@ -3,7 +3,7 @@ import { useTRPC, type RouterInputs } from './trpc';
 
 type FavoriteKind = RouterInputs['favorite']['add']['kind'];
 
-/** The sidebar's favorites, in order. */
+/** The sidebar's favorites and their folders (`lib/favoriteTree.ts` arranges them). */
 export function useFavorites() {
   const trpc = useTRPC();
   return useQuery(trpc.favorite.list.queryOptions());
@@ -17,7 +17,7 @@ export function useFavorites() {
 export function useFavoriteToggle(kind: FavoriteKind, id: string | undefined) {
   const trpc = useTRPC();
   const { data } = useFavorites();
-  const favorited = !!id && !!data?.some((f) => f.kind === kind && f.targetId === id);
+  const favorited = !!id && !!data?.favorites.some((f) => f.kind === kind && f.targetId === id);
   const add = useMutation(
     trpc.favorite.add.mutationOptions({ meta: { errorToast: "Couldn't add to favorites" } }),
   );

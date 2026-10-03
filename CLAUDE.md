@@ -550,7 +550,12 @@ The sidebar's Favorites and Teams are `SidebarSection`s: the header folds the gr
 nullable cascading FK per kind (issue / project / initiative / team, a CHECK makes exactly one set, each unique); a trashed
 issue's row is kept but not listed. Starred from the star beside a page's breadcrumb (`FavoriteButton`) or the issue
 right-click menu; the sidebar group is hidden while empty, rows drag to reorder (`favorite.reorder`, the full id list) and
-right-click to remove. The list shows names/statuses that almost any write can change, so `main.tsx`'s `MutationCache`
+right-click to remove. **Folders** (`favorite_folders`, one level, `favorites.folder_id`): the header's "Create folder"
+names a new one in place; right-click renames/deletes (deleting moves its favorites out to where it was, never deletes
+them); folding is per browser (`favorite-folders-collapsed`). Top-level folders and unfiled favorites share one
+`sort_order`. A drop sends the whole arrangement (`favorite.arrange`); where a dragged row lands — and whether it is in a
+folder, by dragging sideways — is the pure, unit-tested `lib/favoriteTree.ts` (a folder is dragged folded, with its
+favorites); drops are queued like milestone reorders. Favorites also have "Move to folder". The list shows names/statuses that almost any write can change, so `main.tsx`'s `MutationCache`
 invalidates it after every mutation instead of each mutation doing so. Web-only (no MCP tools). **Gotcha:** a Radix
 `asChild` trigger (`ContextMenuTrigger`) merges `className` as strings, so a `NavLink` with a function `className`
 inside one gets the function's source as its class — compute the class yourself (`useMatch`).

@@ -127,6 +127,13 @@
       "when": 1790987100670,
       "tag": "0017_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1790987827086,
+      "tag": "0018_favorite_folders",
+      "breakpoints": true
     }
   ]
 }

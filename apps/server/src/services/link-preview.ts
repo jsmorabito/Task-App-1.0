@@ -147,7 +147,8 @@ export async function fetchPreview(url: string): Promise<LinkPreview> {
         res.destroy();
         return { ...EMPTY, iconUrl: defaultIcon(current) };
       }
-      return parsePreview(await readHead(res), current);
+      const preview = parsePreview(await readHead(res), current);
+      return { ...preview, iconUrl: await inlineIcon(preview.iconUrl, signal) };
     }
     return EMPTY;
   } catch {
@@ -156,7 +157,7 @@ export async function fetchPreview(url: string): Promise<LinkPreview> {
 }
 
 /** One GET, no redirects followed, only to a public address (unless allowed otherwise). */
-function get(url: URL, signal: AbortSignal) {
+function get(url: URL, signal: AbortSignal, accept = 'text/html,application/xhtml+xml') {
   const open = !allowPrivate();
   // Node doesn't resolve an IP literal, so the lookup below would never see it.
   if (open && isIP(url.hostname.replace(/^\[|\]$/g, '')) && !isPublicAddress(url.hostname)) {
@@ -169,7 +170,7 @@ function get(url: URL, signal: AbortSignal) {
         signal,
         lookup: open ? publicLookup : undefined,
         headers: {
-          accept: 'text/html,application/xhtml+xml',
+          accept,
           'user-agent': 'TaskApp link preview',
         },
       },
@@ -189,6 +190,55 @@ async function readHead(body: AsyncIterable<Buffer>) {
     if (bytes >= MAX_BYTES || /<\/head>|<body[\s>]/i.test(html)) break;
   }
   return html;
+}
+
+const MAX_ICON_BYTES = 64 * 1024;
+
+/**
+ * The icon's bytes as a `data:` URI, read here through the same public-address guard. Hotlinking it
+ * from the browser fails for sites that block foreign referrers or serve `.ico` oddly; a stored
+ * copy always renders. Falls back to the plain URL when it can't be read.
+ */
+async function inlineIcon(iconUrl: string | null, signal: AbortSignal): Promise<string | null> {
+  if (!iconUrl || !/^https?:/.test(iconUrl)) return iconUrl;
+  let current = iconUrl;
+  try {
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const res = await get(new URL(current), signal, 'image/*');
+      const status = res.statusCode ?? 0;
+      const location = res.headers.location;
+      if (status >= 300 && status < 400 && location) {
+        res.resume();
+        current = new URL(location, current).href;
+        if (!/^https?:/.test(current)) return iconUrl;
+        continue;
+      }
+      const type = (res.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+      const guessed = type.startsWith('image/')
+        ? type
+        : !type && /\.ico(\?|$)/i.test(current)
+          ? 'image/x-icon'
+          : '';
+      if (status < 200 || status >= 300 || !guessed) {
+        res.destroy();
+        return iconUrl;
+      }
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      for await (const chunk of res as AsyncIterable<Buffer>) {
+        bytes += chunk.byteLength;
+        if (bytes > MAX_ICON_BYTES) {
+          res.destroy();
+          return iconUrl;
+        }
+        chunks.push(chunk);
+      }
+      return `data:${guessed};base64,${Buffer.concat(chunks).toString('base64')}`;
+    }
+  } catch {
+    // keep the URL
+  }
+  return iconUrl;
 }
 
 const defaultIcon = (pageUrl: string) => {

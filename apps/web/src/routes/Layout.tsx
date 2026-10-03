@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Copy,
   Inbox,
+  List,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -26,6 +27,8 @@ import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
+import { SidebarFavorites } from '../components/SidebarFavorites';
+import { SidebarSection, sidebarRowCls } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
 import { TeamIcon, TeamIndent } from '../components/TeamIcon';
@@ -45,13 +48,6 @@ import {
 /** Below this, releasing the resize handle collapses the sidebar instead of snapping it back open. */
 const SIDEBAR_COLLAPSE_AT = 140;
 const SIDEBAR_RESIZE_STEP = 16;
-
-const navCls = ({ isActive }: { isActive: boolean }) =>
-  `flex h-7 items-center justify-between gap-2 rounded-md px-2 text-sm ${
-    isActive
-      ? 'bg-raised text-foreground'
-      : 'text-muted-foreground hover:bg-raised hover:text-foreground'
-  }`;
 
 /** A sidebar icon: lucide normally, pixel art under the Humongous theme. */
 function NavIcon({ icon: Icon, pixel }: { icon: LucideIcon; pixel: NavIconName }) {
@@ -216,29 +212,29 @@ export function Layout() {
       </Button>
 
       <nav className="flex flex-col gap-0.5">
-        <NavLink to="/inbox" className={navCls}>
+        <NavLink to="/inbox" className={sidebarRowCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={Inbox} pixel="inbox" /> Inbox
           </span>
           {!!unread && <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>}
         </NavLink>
-        <NavLink to="/" end className={navCls}>
+        <NavLink to="/" end className={sidebarRowCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={Copy} pixel="issues" /> All issues
           </span>
         </NavLink>
         {/* Not `end`: its Week and Month views light it up too. */}
-        <NavLink to="/upcoming" className={navCls}>
+        <NavLink to="/upcoming" className={sidebarRowCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={CalendarDays} pixel="calendar" /> Upcoming
           </span>
         </NavLink>
-        <NavLink to="/projects" className={navCls}>
+        <NavLink to="/projects" className={sidebarRowCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={Box} pixel="projects" /> Projects
           </span>
         </NavLink>
-        <NavLink to="/initiatives" className={navCls}>
+        <NavLink to="/initiatives" className={sidebarRowCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={Target} pixel="initiatives" /> Initiatives
           </span>
@@ -246,32 +242,54 @@ export function Layout() {
       </nav>
 
       {/* The sky keeps its sun, moon and clouds below here. */}
-      <div data-sky-clear>
-        <div className="flex h-7 items-center justify-between pr-0.5 pl-2">
-          <Link
-            to="/teams"
-            className="text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            Teams
-          </Link>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => setCreatingTeam(true)}
-                aria-label="New team"
-                className="text-muted-foreground"
-              >
-                <Plus />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>New team</TooltipContent>
-          </Tooltip>
-        </div>
-        <nav className="flex flex-col gap-0.5">
+      {/* Scrolls when Favorites and Teams outgrow the sidebar. The negative margin + padding keep
+          the box's clip edge where the aside's was, so Humongous's current-row cloud (which sticks
+          out of its row) isn't cropped; overflow-x is hidden or a scrolling y would make x scroll. */}
+      <div
+        data-sky-clear
+        className="-mx-2 -my-1.5 flex min-h-0 flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 py-1.5"
+      >
+        <SidebarFavorites />
+        <SidebarSection
+          id="teams"
+          title="Teams"
+          actions={
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="All teams"
+                    className="text-muted-foreground"
+                  >
+                    <Link to="/teams">
+                      <List />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>All teams</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setCreatingTeam(true)}
+                    aria-label="New team"
+                    className="text-muted-foreground"
+                  >
+                    <Plus />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>New team</TooltipContent>
+              </Tooltip>
+            </>
+          }
+        >
           {teams?.map((team) => (
-            <NavLink key={team.id} to={`/team/${team.key}`} className={navCls}>
+            <NavLink key={team.id} to={`/team/${team.key}`} className={sidebarRowCls}>
               <span className="flex min-w-0 items-center gap-2">
                 <TeamIndent depth={team.depth} />
                 <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
@@ -280,11 +298,11 @@ export function Layout() {
               <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
             </NavLink>
           ))}
-        </nav>
+        </SidebarSection>
       </div>
 
       <div data-sidebar-footer className="mt-auto flex flex-col gap-3">
-        <NavLink to="/settings" className={navCls}>
+        <NavLink to="/settings" className={sidebarRowCls}>
           <span className="flex items-center gap-2">
             <NavIcon icon={Settings} pixel="settings" /> Settings
           </span>

@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -460,6 +461,38 @@ export const issueResources = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique().on(t.issueId, t.url)],
+);
+
+/**
+ * The sidebar's Favorites (Linear's): exactly one of the four targets is set. Each FK cascades, so
+ * deleting the thing drops its favorite; a trashed issue's row is kept but not listed.
+ */
+export const favorites = pgTable(
+  'favorites',
+  {
+    id: id(),
+    issueId: uuid('issue_id')
+      .unique()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .unique()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    initiativeId: uuid('initiative_id')
+      .unique()
+      .references(() => initiatives.id, { onDelete: 'cascade' }),
+    teamId: uuid('team_id')
+      .unique()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    // Display order; a new favorite goes last.
+    sortOrder: real('sort_order').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      'favorites_one_target',
+      sql`num_nonnulls(${t.issueId}, ${t.projectId}, ${t.initiativeId}, ${t.teamId}) = 1`,
+    ),
+  ],
 );
 
 // Ties an issue to the thing it came from (an email thread, a news item, a workout).

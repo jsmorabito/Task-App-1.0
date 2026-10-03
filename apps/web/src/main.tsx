@@ -40,6 +40,12 @@ function Root() {
           // form) or it's the expired session (the login screen says that).
           if (!unauthorized(error)) toastMutationError(error, mutation.meta);
         },
+        // The sidebar's favorites show names and statuses that almost any change can touch
+        // (rename, status, trash, delete). One small query, so refresh it after every write.
+        onSettled: (_data, _error, _variables, _context, mutation) =>
+          mutation.meta?.refreshFavorites === false
+            ? undefined
+            : client.invalidateQueries({ queryKey: [['favorite', 'list']] }),
       }),
       defaultOptions: {
         queries: {

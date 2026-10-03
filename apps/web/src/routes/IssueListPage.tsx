@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Kbd } from '@/components/ui/kbd';
+import { FavoriteButton } from '../components/FavoriteButton';
 import { StatusIcon } from '../components/Icons';
 import { IssueRow } from '../components/IssueRow';
 import { Loading } from '../components/Loading';
@@ -38,6 +39,7 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
   const { teamKey } = useParams();
   const queryClient = useQueryClient();
   const { data: issues, isPending, error } = useQuery(trpc.issue.list.queryOptions({ teamKey }));
+  const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const update = useMutation(
     trpc.issue.update.mutationOptions({
       meta: { errorToast: "Couldn't update issue" },
@@ -78,6 +80,7 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
     <div>
       <header className="sticky top-0 z-10 flex h-10 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
         <h1 className="text-sm font-medium">{teamKey ? `${teamKey} issues` : 'All issues'}</h1>
+        {teamKey && <FavoriteButton kind="team" id={teams?.find((t) => t.key === teamKey)?.id} />}
         <ViewSwitch teamKey={teamKey} />
       </header>
 

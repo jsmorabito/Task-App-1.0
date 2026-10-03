@@ -5,6 +5,8 @@ import {
   CalendarDays,
   Copy,
   ExternalLink,
+  Star,
+  StarOff,
   Tag,
   Trash2,
   Users,
@@ -26,6 +28,7 @@ import {
 } from '@/components/ui/context-menu';
 import { addDays, formatMonthDay, fromISODate, todayISO } from '../lib/dates';
 import { PRIORITIES } from '../lib/meta';
+import { useFavoriteToggle } from '../lib/favorites';
 import { formatReminder, reminderPresets } from '../lib/reminders';
 import { useTabs } from '../lib/tabs';
 import { toast } from '../lib/toast';
@@ -107,6 +110,7 @@ function IssueMenuItems({ issue }: { issue: IssueListItem }) {
   const client = useTRPCClient();
   const queryClient = useQueryClient();
   const { openTab } = useTabs();
+  const favorite = useFavoriteToggle('issue', issue.id);
 
   const states = useQuery(
     trpc.state.list.queryOptions({ teamId: issue.teamId }, { staleTime: 60_000 }),
@@ -374,6 +378,10 @@ function IssueMenuItems({ issue }: { issue: IssueListItem }) {
           </ContextMenuItem>
         </ContextMenuSubContent>
       </ContextMenuSub>
+
+      <ContextMenuItem onSelect={favorite.toggle}>
+        {favorite.favorited ? <StarOff /> : <Star />} {favorite.label}
+      </ContextMenuItem>
 
       <ContextMenuItem onSelect={() => openTab(`/issue/${issue.identifier}`)}>
         <ExternalLink /> Open in new tab

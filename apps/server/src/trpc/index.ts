@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { parseQuickAdd } from '../llm';
 import { calendarFeed } from '../services/calendar';
 import { connectorRouter } from './routers/connector';
+import { favoriteRouter } from './routers/favorite';
 import { inboxRouter } from './routers/inbox';
 import { initiativeRouter } from './routers/initiative';
 import { issueRouter } from './routers/issue';
@@ -26,6 +27,7 @@ export const appRouter = router({
   recurringIssue: recurringIssueRouter,
   reminder: reminderRouter,
   inbox: inboxRouter,
+  favorite: favoriteRouter,
   connector: connectorRouter,
   oauth: oauthRouter,
   /** Settings shows the subscribe URL; the session guards it like everything else. */

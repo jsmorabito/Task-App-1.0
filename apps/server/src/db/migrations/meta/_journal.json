@@ -120,6 +120,13 @@
       "when": 1790975359889,
       "tag": "0016_project_goal",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1790987100670,
+      "tag": "0017_favorites",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,8 @@ export { toast };
 export type MutationMeta = {
   /** The failure toast's title, or `false` for none (the mutation shows its own error). */
   errorToast?: string | false;
+  /** `false`: don't refresh the sidebar's favorites when it settles (`main.tsx`); it does so itself. */
+  refreshFavorites?: false;
 };
 
 declare module '@tanstack/react-query' {

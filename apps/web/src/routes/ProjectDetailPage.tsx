@@ -41,6 +41,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { FavoriteButton } from '../components/FavoriteButton';
 import { DateChip } from '../components/Chip';
 import { IssueContextMenu } from '../components/IssueContextMenu';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from '../components/Icons';
@@ -235,6 +236,9 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           <Link to="/projects" className="hover:text-foreground">
             Projects
           </Link>
+          <span>/</span>
+          <span className="truncate">{project.name}</span>
+          <FavoriteButton kind="project" id={project.id} />
         </div>
 
         {title}

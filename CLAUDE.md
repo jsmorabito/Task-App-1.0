@@ -543,6 +543,18 @@ up with `teamIconFor` / `useTeamIcon`, never `TEAM_ICONS[name]` or `icons[name]`
 `TeamIcon` renders one anywhere a team appears; `TeamIconPicker` is the create dialog's and each `/teams` row's picker
 (`team.update`). The server only checks the name's shape; an unknown name falls back to the letter tile.
 
+### Sidebar sections & Favorites (`components/SidebarSection.tsx`, `SidebarFavorites.tsx`, `services/favorites.ts`)
+
+The sidebar's Favorites and Teams are `SidebarSection`s: the header folds the group shut, persisted per browser in
+`sidebar-<id>-collapsed`; `actions` (icon buttons) show on hover. Favorites (Linear's) are a `favorites` table with one
+nullable cascading FK per kind (issue / project / initiative / team, a CHECK makes exactly one set, each unique); a trashed
+issue's row is kept but not listed. Starred from the star beside a page's breadcrumb (`FavoriteButton`) or the issue
+right-click menu; the sidebar group is hidden while empty, rows drag to reorder (`favorite.reorder`, the full id list) and
+right-click to remove. The list shows names/statuses that almost any write can change, so `main.tsx`'s `MutationCache`
+invalidates it after every mutation instead of each mutation doing so. Web-only (no MCP tools). **Gotcha:** a Radix
+`asChild` trigger (`ContextMenuTrigger`) merges `className` as strings, so a `NavLink` with a function `className`
+inside one gets the function's source as its class — compute the class yourself (`useMatch`).
+
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 
 Below `md` the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,

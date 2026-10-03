@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
+import { FavoriteButton } from '../components/FavoriteButton';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import { IssueActivity } from '../components/IssueActivity';
@@ -150,6 +151,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             </Link>
             <span>/</span>
             <span className="font-mono">{issue.identifier}</span>
+            {!trashed && <FavoriteButton kind="issue" id={issue.id} />}
             {!trashed && (
               <div className="relative ml-auto flex items-center gap-1">
                 <ReminderControl issue={issue} open={remindOpen} onOpenChange={setRemindOpen} />

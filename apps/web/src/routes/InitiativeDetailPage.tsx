@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { FavoriteButton } from '../components/FavoriteButton';
 import { DateChip } from '../components/Chip';
 import { Field } from '../components/Field';
 import { MilestoneIcon, ProjectStatusIcon } from '../components/Icons';
@@ -257,6 +258,9 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
           <Link to="/initiatives" className="hover:text-foreground">
             Initiatives
           </Link>
+          <span>/</span>
+          <span className="truncate">{initiative.name}</span>
+          <FavoriteButton kind="initiative" id={initiative.id} />
         </div>
         {title}
         {description}

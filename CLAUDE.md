@@ -514,7 +514,7 @@ use by name), never the team-scoped issue `labels`. Progress is never stored: tw
 the list, per project for the detail) with the project/milestone definition (completed ÷ non-canceled, non-trashed
 issues, `progressPercent()`). The project page lists a project's initiatives via `initiative.list({ projectId })`
 (`components/ProjectInitiatives.tsx`); project mutations invalidate `initiative.*` since those embed project names.
-Status icons reuse issue state shapes (`InitiativeStatusIcon`). MCP has no delete tool (web-only, with `confirm()`).
+Status icons reuse issue state shapes (`InitiativeStatusIcon`). MCP has no delete tool (web-only, behind a `ConfirmDialog`; permanent — initiatives have no trash).
 Behavior spec: the OpenSpec capability `initiatives`.
 
 ### Next actions (`services/projects.ts`, `services/next-actions-order.ts`, `routes/NextActionsPage.tsx`)

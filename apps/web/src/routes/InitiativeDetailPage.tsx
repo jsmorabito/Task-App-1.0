@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { Link2, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { FavoriteButton } from '../components/FavoriteButton';
 import { DateChip } from '../components/Chip';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field } from '../components/Field';
 import { MilestoneIcon, ProjectStatusIcon } from '../components/Icons';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
@@ -28,6 +30,7 @@ import { Loading } from '../components/Loading';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { formatMonthDay } from '../lib/dates';
 import { useTabTitle } from '../lib/tabs';
+import { toast } from '../lib/toast';
 import { useTRPC, type RouterInputs, type RouterOutputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 
@@ -75,9 +78,13 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   const removeProject = useMutation(
     trpc.initiative.removeProject.mutationOptions({ onSuccess: refresh }),
   );
+  const [deleting, setDeleting] = useState(false);
   const remove = useMutation(
     trpc.initiative.delete.mutationOptions({
+      meta: { errorToast: "Couldn't delete the initiative" },
       onSuccess: () => {
+        setDeleting(false);
+        toast.success(`Deleted ${initiative.name}`);
         // Drop this page's query rather than invalidate it: a refetch would 404 on the way out.
         navigate('/initiatives');
         queryClient.removeQueries(trpc.initiative.get.queryFilter({ id: initiative.id }));
@@ -87,9 +94,25 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   );
 
   const patch = (p: InitiativePatch) => update.mutate({ id: initiative.id, patch: p });
-  const confirmDelete = () =>
-    confirm(`Delete ${initiative.name}? Its projects are kept.`) &&
-    remove.mutate({ id: initiative.id });
+  const confirmDelete = () => setDeleting(true);
+  const projectCount = initiative.projects.length;
+  // Permanent, unlike a project's delete: initiatives have no trash.
+  const deleteDialog = (
+    <ConfirmDialog
+      open={deleting}
+      onOpenChange={setDeleting}
+      title={`Delete "${initiative.name}"?`}
+      description={
+        <>
+          {projectCount === 1 && 'Its project is kept, no longer part of it. '}
+          {projectCount > 1 && `Its ${projectCount} projects are kept, no longer part of it. `}
+          This can't be undone.
+        </>
+      }
+      pending={remove.isPending}
+      onConfirm={() => remove.mutate({ id: initiative.id })}
+    />
+  );
   const linked = initiative.projects.map((p) => p.id);
   const add = (projectId: string) => addProject.mutate({ initiativeId: initiative.id, projectId });
   const unlink = (projectId: string) =>
@@ -193,6 +216,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
         <PhoneHeader fallback="/initiatives">
           <InitiativeMenu onDelete={confirmDelete} />
         </PhoneHeader>
+        {deleteDialog}
 
         <div className="px-4">
           <div className="mt-1 text-sm text-muted-foreground">Initiative</div>
@@ -327,6 +351,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
         <Button variant="destructive" onClick={confirmDelete} className="mt-4">
           <Trash2 /> Delete initiative
         </Button>
+        {deleteDialog}
       </aside>
     </div>
   );
@@ -334,6 +359,8 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
 
 function InitiativeMenu({ onDelete }: { onDelete: () => void }) {
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
+  // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
+  const deleting = useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -341,12 +368,21 @@ function InitiativeMenu({ onDelete }: { onDelete: () => void }) {
           <MoreHorizontal />
         </RoundButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-48"
+        onCloseAutoFocus={(e) => {
+          if (!deleting.current) return;
+          e.preventDefault();
+          deleting.current = false;
+          onDelete();
+        }}
+      >
         <DropdownMenuItem onSelect={copyLink}>
           <Link2 /> Copy link
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+        <DropdownMenuItem variant="destructive" onSelect={() => (deleting.current = true)}>
           <Trash2 /> Delete initiative
         </DropdownMenuItem>
       </DropdownMenuContent>

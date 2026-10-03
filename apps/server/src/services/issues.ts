@@ -24,6 +24,7 @@ import {
   snapshotIssue,
 } from './history';
 import { labelIdsFor } from './labels';
+import { assertLiveProject } from './live-projects';
 import { pendingReminder } from './reminders';
 import {
   createIssueInput,
@@ -84,10 +85,10 @@ const IDENTIFIER = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/;
 
 /** How long an issue stays in the trash before `purgeDeletedIssues()` deletes it for good. */
 export const TRASH_RETENTION_DAYS = 30;
-const RETENTION_MS = TRASH_RETENTION_DAYS * 86_400_000;
+export const RETENTION_MS = TRASH_RETENTION_DAYS * 86_400_000;
 
 /** When an issue in the trash will be deleted for good; null for one that isn't in it. */
-const purgeDate = (deletedAt: Date | null) =>
+export const purgeDate = (deletedAt: Date | null) =>
   deletedAt && new Date(deletedAt.getTime() + RETENTION_MS);
 
 /**
@@ -238,7 +239,18 @@ export async function projectForMilestone(
       `Milestone ${milestoneId} is not in project ${projectId ?? '(none)'}`,
     );
   }
+  await assertLiveProject(ex, milestone.projectId);
   return milestone.projectId;
+}
+
+/** The project an issue (or recurring template) gets from its `milestoneId`/`projectId` input. */
+export async function projectFor(
+  ex: Executor,
+  input: { milestoneId?: string | null; projectId?: string | null },
+) {
+  if (input.milestoneId) return projectForMilestone(ex, input.milestoneId, input.projectId);
+  if (input.projectId) await assertLiveProject(ex, input.projectId);
+  return input.projectId;
 }
 
 async function setIssueLabels(ex: Executor, issueId: string, teamId: string, names: string[]) {
@@ -253,9 +265,7 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
   const team = await resolveTeam(ex, input);
   const state = await resolveState(ex, team.id, input);
   const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;
-  const projectId = input.milestoneId
-    ? await projectForMilestone(ex, input.milestoneId, input.projectId)
-    : input.projectId;
+  const projectId = await projectFor(ex, input);
 
   const [counter] = await ex
     .update(teams)
@@ -307,7 +317,8 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput, source =
     if (patch.title !== undefined) set.title = patch.title;
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.priority !== undefined) set.priority = patch.priority;
-    if (patch.projectId !== undefined) set.projectId = patch.projectId;
+    if (patch.projectId !== undefined)
+      set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
     if (patch.milestoneId) {
       set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
       set.milestoneId = patch.milestoneId;

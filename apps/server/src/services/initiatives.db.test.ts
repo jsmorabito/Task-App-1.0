@@ -15,7 +15,7 @@ test(
     const { inArray } = await import('drizzle-orm');
     const init = await import('./initiatives');
     const { createIssue, updateIssue, deleteIssue } = await import('./issues');
-    const { createProject, deleteProject } = await import('./projects');
+    const { createProject, deleteProject, purgeProject } = await import('./projects');
     const { createTeam, ensureDefaultTeam } = await import('./teams');
 
     await runMigrations();
@@ -177,7 +177,7 @@ test(
         percent: 33,
       });
 
-      // Deleting a project unlinks it; deleting an initiative keeps its projects.
+      // A trashed project drops out of its initiatives; deleting an initiative keeps its projects.
       await deleteProject(p2.id);
       assert.deepEqual(
         (await init.getInitiative(full.id)).projects.map((p) => p.id),
@@ -196,7 +196,10 @@ test(
       await assert.rejects(() => init.deleteInitiative(full.id), /not found/);
     } finally {
       await db.delete(schema.initiatives).where(inArray(schema.initiatives.id, ids));
-      for (const p of [p1]) await deleteProject(p.id).catch(() => {});
+      for (const p of [p1, p2]) {
+        await deleteProject(p.id).catch(() => {});
+        await purgeProject(p.id).catch(() => {});
+      }
       await db.delete(schema.teams).where(inArray(schema.teams.id, teamIds));
       await pool.end();
     }

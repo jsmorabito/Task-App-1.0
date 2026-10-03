@@ -2,9 +2,10 @@ import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
+import { assertLiveProject } from './live-projects';
 import type { CreateMilestoneInput, ReorderMilestonesInput, UpdateMilestoneInput } from './schemas';
 
-const { projectMilestones, projects, issues, workflowStates } = schema;
+const { projectMilestones, issues, workflowStates } = schema;
 
 /**
  * A project's milestones in their manual order, each with its progress:
@@ -51,11 +52,7 @@ export async function getMilestone(id: string) {
 }
 
 export async function createMilestone(input: CreateMilestoneInput) {
-  const [project] = await db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(eq(projects.id, input.projectId));
-  if (!project) throw new NotFoundError(`Project ${input.projectId} not found`);
+  await assertLiveProject(db, input.projectId);
   // A delete of the project between the check and the insert fails the FK, which is fine.
   const [milestone] = await db
     .insert(projectMilestones)

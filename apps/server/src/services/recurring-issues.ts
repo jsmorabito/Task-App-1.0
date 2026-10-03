@@ -2,7 +2,7 @@ import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { addDays, addMonths, addWeeks, addYears, todayISO } from '../lib/dates';
 import { NotFoundError } from './errors';
-import { createIssueTx, projectForMilestone } from './issues';
+import { createIssueTx, projectFor, projectForMilestone } from './issues';
 import { labelIdsFor } from './labels';
 import {
   createIssueInput,
@@ -60,9 +60,7 @@ export async function listRecurringIssues() {
 
 async function createRecurringIssueTx(ex: Executor, input: CreateRecurringIssueInput) {
   const team = await resolveTeam(ex, input);
-  const projectId = input.milestoneId
-    ? await projectForMilestone(ex, input.milestoneId, input.projectId)
-    : input.projectId;
+  const projectId = await projectFor(ex, input);
 
   const [row] = await ex
     .insert(recurringIssues)
@@ -102,7 +100,9 @@ export async function updateRecurringIssue(id: string, patch: UpdateRecurringIss
     if (patch.title !== undefined) set.title = patch.title;
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.priority !== undefined) set.priority = patch.priority;
-    if (patch.projectId !== undefined) set.projectId = patch.projectId;
+    if (patch.projectId !== undefined) {
+      set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
+    }
     if (patch.milestoneId) {
       set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
       set.milestoneId = patch.milestoneId;

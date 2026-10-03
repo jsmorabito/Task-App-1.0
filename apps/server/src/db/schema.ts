@@ -89,9 +89,20 @@ export const projects = pgTable('projects', {
   goal: text('goal'),
   status: projectStatus('status').notNull().default('planned'),
   targetDate: date('target_date'),
+  // In the trash: hidden everywhere but the Trash page and its own URL, restorable until
+  // `purgeDeletedProjects()` removes it for good (services/projects.ts). Trashing detaches its
+  // issues and recurring templates; `trashedLinks` remembers them so a restore puts them back.
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  trashedLinks: jsonb('trashed_links').$type<ProjectTrashedLinks>(),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** What a trashed project had attached (each with its milestone), for `restoreProject()`. */
+export type ProjectTrashedLinks = {
+  issues: { id: string; milestoneId: string | null }[];
+  recurring: { id: string; milestoneId: string | null }[];
+};
 
 // A checkpoint inside a project (Linear's project milestones). An issue's milestone must belong to
 // the issue's project — enforced in services/issues.ts, not by a composite FK (see the

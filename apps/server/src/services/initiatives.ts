@@ -1,6 +1,7 @@
 import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { NotFoundError } from './errors';
+import { liveProject } from './live-projects';
 import { progressPercent } from './project-activity-feed';
 import type {
   CreateInitiativeInput,
@@ -91,7 +92,7 @@ async function assertProjectsExist(ex: Executor, ids: string[]) {
   const found = await ex
     .select({ id: projects.id })
     .from(projects)
-    .where(inArray(projects.id, ids));
+    .where(and(inArray(projects.id, ids), liveProject));
   const known = new Set(found.map((p) => p.id));
   const missing = ids.find((id) => !known.has(id));
   if (missing) throw new NotFoundError(`Project ${missing} not found`);
@@ -166,7 +167,11 @@ export async function listInitiatives(filter: ListInitiativesInput = {}) {
   }
   const rows = await db.query.initiatives.findMany({
     where: and(...conditions),
-    with: { team: true, labels: { with: { label: true } }, projects: true },
+    with: {
+      team: true,
+      labels: { with: { label: true } },
+      projects: { with: { project: { columns: { deletedAt: true } } } },
+    },
     orderBy: [asc(initiatives.name)],
   });
   const progress = await progressBy(
@@ -177,7 +182,8 @@ export async function listInitiatives(filter: ListInitiativesInput = {}) {
   return rows.map(({ labels, projects: links, ...rest }) => ({
     ...rest,
     labels: labels.map((l) => l.label).toSorted(byName),
-    projectCount: links.length,
+    // A trashed project keeps its link (for a restore) but doesn't count.
+    projectCount: links.filter((l) => !l.project.deletedAt).length,
     progress: progress.get(rest.id) ?? NO_PROGRESS,
   }));
 }
@@ -192,7 +198,8 @@ export async function getInitiative(id: string) {
     },
   });
   if (!row) throw new NotFoundError(`Initiative ${id} not found`);
-  const projectIds = row.projects.map((l) => l.projectId);
+  const live = row.projects.filter((l) => !l.project.deletedAt);
+  const projectIds = live.map((l) => l.projectId);
   const [overall, perProject] = await Promise.all([
     progressBy(db, 'initiative', [row.id]),
     progressBy(db, 'project', projectIds),
@@ -202,6 +209,7 @@ export async function getInitiative(id: string) {
     ...rest,
     labels: labels.map((l) => l.label).toSorted(byName),
     projects: links
+      .filter((l) => !l.project.deletedAt)
       .map((l) => ({ ...l.project, progress: perProject.get(l.projectId) ?? NO_PROGRESS }))
       .toSorted(byName),
     progress: overall.get(row.id) ?? NO_PROGRESS,

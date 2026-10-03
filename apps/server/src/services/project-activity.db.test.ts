@@ -16,7 +16,7 @@ test(
     const { runMigrations } = await import('../db/migrate');
     const { db, schema, pool } = await import('../db');
     const { createIssue, updateIssue } = await import('./issues');
-    const { createProject, deleteProject } = await import('./projects');
+    const { createProject, deleteProject, purgeProject } = await import('./projects');
     const { ensureDefaultTeam } = await import('./teams');
     const {
       addProjectComment,
@@ -83,8 +83,9 @@ test(
       await assert.rejects(() => listProjectActivity(missing), /not found/);
     } finally {
       await deleteProject(project.id);
+      await purgeProject(project.id);
     }
-    // Deleting the project deletes its entries.
+    // Deleting the project for good deletes its entries.
     assert.equal((await db.select().from(schema.projectUpdates)).length, 0);
     assert.equal((await db.select().from(schema.projectComments)).length, 0);
     await pool.end();

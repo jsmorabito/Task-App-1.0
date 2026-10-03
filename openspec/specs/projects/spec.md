@@ -78,13 +78,45 @@ the update are unchanged; explicitly clearing the description or target date rem
 
 ### Requirement: Delete a project
 
-The system SHALL allow deleting a project. Deleting a project SHALL NOT delete the issues that were
-assigned to it; each such issue SHALL become unassigned (no project) instead.
+The system SHALL allow deleting a project, which moves it to the trash rather than deleting it for good.
+Deleting SHALL NOT delete the issues assigned to it: each SHALL leave the project (no project, no milestone),
+and the system SHALL remember them so a restore can put them back. A project in the trash SHALL NOT be
+listed, readable (except on its own page), editable, or assignable (no issue, recurring issue, milestone,
+comment, update or initiative link can be added to it), and SHALL NOT appear in its initiatives or the
+favorites. It SHALL be restorable for 30 days, after which the system deletes it for good with its
+milestones, comments and updates; it MAY be deleted for good sooner, but only from the trash.
 
 #### Scenario: Delete a project with issues assigned
 
 - **WHEN** a project that has issues assigned to it is deleted
-- **THEN** the project no longer exists, and each formerly assigned issue still exists with no project
+- **THEN** it no longer appears in the project list, it appears in the trash, and each formerly assigned
+  issue still exists with no project
+
+#### Scenario: Restore a project
+
+- **WHEN** a project in the trash is restored
+- **THEN** it is listed again, and each issue it had is back in it (and in its milestone, if that still
+  exists) — except an issue given another project in the meantime, which stays there
+
+#### Scenario: Undo right after deleting
+
+- **WHEN** the owner deletes a project and clicks Undo on the confirmation toast within 5 minutes
+- **THEN** the project and its issues are as they were, and the issues' activity shows no project change
+
+#### Scenario: Assign to a trashed project
+
+- **WHEN** an issue is created or updated with a project that is in the trash
+- **THEN** the system reports the project as in the trash and changes nothing
+
+#### Scenario: Delete for good
+
+- **WHEN** a project in the trash is deleted for good, or has been in the trash for over 30 days
+- **THEN** it no longer exists, with its milestones, comments and updates
+
+#### Scenario: Delete asks first
+
+- **WHEN** the owner chooses to delete a project in the web UI
+- **THEN** a dialog asks for confirmation, saying it goes to the trash for 30 days and how many issues leave it
 
 ### Requirement: Assign an issue to a project
 

@@ -45,6 +45,7 @@ import { FavoriteButton } from '../components/FavoriteButton';
 import { DateChip } from '../components/Chip';
 import { IssueContextMenu } from '../components/IssueContextMenu';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from '../components/Icons';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
@@ -54,7 +55,9 @@ import { ProjectActivity } from '../components/ProjectActivity';
 import { ProjectInitiatives } from '../components/ProjectInitiatives';
 import { ProjectGoal } from '../components/ProjectGoal';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
+import { ProjectTrashedBanner, useRestoreProject } from '../components/ProjectTrash';
 import { useTabTitle } from '../lib/tabs';
+import { toast } from '../lib/toast';
 import {
   useTRPC,
   useTRPCClient,
@@ -124,8 +127,37 @@ export function ProjectDetailPage() {
       </div>
     );
   }
+  if (project.deletedAt) return <TrashedProjectView project={project} />;
   // Keyed by id so switching projects resets the uncontrolled title/description fields.
   return <ProjectView key={project.id} project={project} />;
+}
+
+/** A project in the trash: its name and Restore / Delete for good, nothing to edit. */
+function TrashedProjectView({ project }: { project: ProjectDetail }) {
+  const phone = useIsPhone();
+  useTabTitle(project.name);
+  return phone ? (
+    <div className="pb-8">
+      <PhoneHeader fallback="/trash" />
+      <div className="px-4">
+        <div className="mt-1 text-sm text-muted-foreground">Project</div>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{project.name}</h1>
+        <ProjectTrashedBanner project={project} className="mt-4" />
+      </div>
+    </div>
+  ) : (
+    <div className="mx-auto max-w-5xl px-6 py-5">
+      <div className="mb-2 flex h-6 items-center gap-2 text-xs text-muted-foreground">
+        <Link to="/trash" className="hover:text-foreground">
+          Trash
+        </Link>
+        <span>/</span>
+        <span className="truncate">{project.name}</span>
+      </div>
+      <h1 className="text-xl font-semibold tracking-tight">{project.name}</h1>
+      <ProjectTrashedBanner project={project} className="mt-4" />
+    </div>
+  );
 }
 
 function ProjectView({ project }: { project: ProjectDetail }) {
@@ -145,14 +177,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       queryClient.invalidateQueries(trpc.initiative.pathFilter()),
     ]);
   const update = useUpdateProject(refresh);
-  const remove = useMutation(
-    trpc.project.delete.mutationOptions({
-      onSuccess: async () => {
-        await refresh();
-        navigate('/projects');
-      },
-    }),
-  );
+  const [deleting, setDeleting] = useState(false);
 
   const patch: ProjectTabContext['patch'] = (p) => update.mutate({ id: project.id, patch: p });
   const context: ProjectTabContext = { project, phone, refresh, patch };
@@ -183,8 +208,20 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     />
   );
 
-  const confirmDelete = () =>
-    confirm(`Delete ${project.name}?`) && remove.mutate({ id: project.id });
+  const confirmDelete = () => setDeleting(true);
+  const deleteDialog = (
+    <DeleteProjectDialog
+      project={project}
+      open={deleting}
+      onOpenChange={setDeleting}
+      onDeleted={() => {
+        // Drop this page's query rather than invalidate it: a refetch would 404 on the way out.
+        navigate('/projects');
+        queryClient.removeQueries(trpc.project.get.queryFilter({ id: project.id }));
+        return refresh();
+      }}
+    />
+  );
 
   // The phone layout follows the phone issue page (`IssuePhoneView`): round back / "…" buttons, a
   // big title, the properties as chips in one rounded panel, then the tabs.
@@ -194,6 +231,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         <PhoneHeader fallback="/projects">
           <ProjectMenu onDelete={confirmDelete} />
         </PhoneHeader>
+        {deleteDialog}
 
         <div className="px-4">
           <div className="mt-1 text-sm text-muted-foreground">Project</div>
@@ -271,6 +309,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         <Button variant="destructive" onClick={confirmDelete} className="mt-4">
           <Trash2 /> Delete project
         </Button>
+        {deleteDialog}
       </aside>
     </div>
   );
@@ -492,8 +531,70 @@ function PhoneSection({
   );
 }
 
+/**
+ * "Delete <name>?": moves the project to the trash (its issues leave it until it is restored),
+ * then toasts with Undo and calls `onDeleted`.
+ */
+function DeleteProjectDialog({
+  project,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  project: ProjectDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted: () => unknown;
+}) {
+  const trpc = useTRPC();
+  const restore = useRestoreProject();
+  // Refetched on open, so the count is current (the page's copy may be minutes old).
+  const { data: fresh } = useQuery({
+    ...trpc.project.get.queryOptions({ id: project.id }),
+    enabled: open,
+    staleTime: 0,
+  });
+  const remove = useMutation(
+    trpc.project.delete.mutationOptions({
+      meta: { errorToast: "Couldn't delete the project" },
+      onSuccess: () => {
+        onOpenChange(false);
+        toast.success(`Deleted ${project.name}`, {
+          description: `You can restore it from the trash for ${TRASH_DAYS} days.`,
+          action: { label: 'Undo', onClick: () => void restore(project) },
+        });
+        return onDeleted();
+      },
+    }),
+  );
+  const count = (fresh ?? project).issueCount;
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Delete "${project.name}"?`}
+      description={
+        <>
+          Deleted projects stay in the trash for {TRASH_DAYS} days before they are deleted for good.{' '}
+          {count
+            ? `Its ${plural(count, 'issue')} ${count === 1 ? 'leaves' : 'leave'} the project, and ${count === 1 ? 'returns' : 'return'} if you restore it.`
+            : null}
+        </>
+      }
+      pending={remove.isPending}
+      onConfirm={() => remove.mutate({ id: project.id })}
+    />
+  );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** The server's `TRASH_RETENTION_DAYS`. */
+const TRASH_DAYS = 30;
+
 function ProjectMenu({ onDelete }: { onDelete: () => void }) {
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
+  // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
+  const deleting = useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -501,12 +602,21 @@ function ProjectMenu({ onDelete }: { onDelete: () => void }) {
           <MoreHorizontal />
         </RoundButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-48"
+        onCloseAutoFocus={(e) => {
+          if (!deleting.current) return;
+          e.preventDefault();
+          deleting.current = false;
+          onDelete();
+        }}
+      >
         <DropdownMenuItem onSelect={copyLink}>
           <Link2 /> Copy link
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+        <DropdownMenuItem variant="destructive" onSelect={() => (deleting.current = true)}>
           <Trash2 /> Delete project
         </DropdownMenuItem>
       </DropdownMenuContent>

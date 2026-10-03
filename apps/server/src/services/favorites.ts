@@ -92,6 +92,7 @@ export async function listFavorites(): Promise<{
       issueDeletedAt: issues.deletedAt,
       projectName: projects.name,
       projectStatus: projects.status,
+      projectDeletedAt: projects.deletedAt,
       initiativeName: initiatives.name,
       initiativeStatus: initiatives.status,
       teamName: teams.name,
@@ -123,6 +124,7 @@ export async function listFavorites(): Promise<{
       ];
     }
     if (r.projectId) {
+      if (r.projectDeletedAt) return [];
       return [
         {
           ...base,

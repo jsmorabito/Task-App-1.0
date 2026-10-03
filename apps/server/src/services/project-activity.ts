@@ -1,10 +1,11 @@
 import { and, count, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { NotFoundError } from './errors';
+import { assertLiveProject } from './live-projects';
 import { FEED_LIMIT, mergeFeed, progressPercent, updateSnapshot } from './project-activity-feed';
 import type { AddProjectCommentInput, PostProjectUpdateInput } from './schemas';
 
-const { projects, projectComments, projectUpdates, issues, workflowStates } = schema;
+const { projectComments, projectUpdates, issues, workflowStates } = schema;
 
 /** The insert of a row for a project that doesn't exist fails the FK: that is a 404, not a 500. */
 function notFoundOnMissingProject(projectId: string) {
@@ -14,14 +15,6 @@ function notFoundOnMissingProject(projectId: string) {
       (e as { code?: string }).code;
     throw code === '23503' ? new NotFoundError(`Project ${projectId} not found`) : e;
   };
-}
-
-async function assertProject(ex: Executor, projectId: string) {
-  const [project] = await ex
-    .select({ id: projects.id })
-    .from(projects)
-    .where(eq(projects.id, projectId));
-  if (!project) throw new NotFoundError(`Project ${projectId} not found`);
 }
 
 /**
@@ -61,7 +54,7 @@ async function latestUpdate(ex: Executor, projectId: string) {
 /** Comments and updates together, newest first (each entry: `kind`, `id`, `at`, `row`). */
 export async function listProjectActivity(projectId: string) {
   const [, comments, updates] = await Promise.all([
-    assertProject(db, projectId),
+    assertLiveProject(db, projectId),
     db
       .select()
       .from(projectComments)
@@ -81,7 +74,7 @@ export async function listProjectActivity(projectId: string) {
 /** What the update composer previews: current progress and the last update's, if any. */
 export async function getComposerContext(projectId: string) {
   const [, progress, last] = await Promise.all([
-    assertProject(db, projectId),
+    assertLiveProject(db, projectId),
     projectProgress(db, projectId),
     latestUpdate(db, projectId),
   ]);
@@ -92,6 +85,7 @@ export async function getComposerContext(projectId: string) {
 }
 
 export async function addProjectComment(input: AddProjectCommentInput, source = 'user') {
+  await assertLiveProject(db, input.projectId);
   const [comment] = await db
     .insert(projectComments)
     .values({ projectId: input.projectId, body: input.body, source })
@@ -104,6 +98,7 @@ export async function addProjectComment(input: AddProjectCommentInput, source = 
 export async function postProjectUpdate(input: PostProjectUpdateInput, source = 'user') {
   return db.transaction(async (tx) => {
     // One after another: a transaction is a single connection.
+    await assertLiveProject(tx, input.projectId);
     const progress = await projectProgress(tx, input.projectId);
     const previous = await latestUpdate(tx, input.projectId);
     const [update] = await tx

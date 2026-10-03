@@ -1,8 +1,11 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
+import type { ProjectTrashedLinks } from '../db/schema';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
-import { createIssue } from './issues';
+import { recordChanges, snapshotIssue } from './history';
+import { createIssue, purgeDate, RETENTION_MS } from './issues';
+import { liveProject, liveProjectById } from './live-projects';
 import { pickNextAction } from './next-actions-order';
 import type {
   AddProjectIssueInput,
@@ -12,19 +15,29 @@ import type {
 } from './schemas';
 import { listTeams } from './teams';
 
-const { projects, issues, workflowStates, teams, projectMilestones } = schema;
+const { projects, issues, workflowStates, teams, projectMilestones, recurringIssues } = schema;
 
 export async function listProjects(filter: ListProjectsInput = {}) {
   return db.query.projects.findMany({
-    where: filter.status ? eq(projects.status, filter.status) : undefined,
+    where: and(liveProject, filter.status ? eq(projects.status, filter.status) : undefined),
     orderBy: (p, { asc }) => [asc(p.name)],
   });
 }
 
-export async function getProject(id: string) {
-  const project = await db.query.projects.findFirst({ where: eq(projects.id, id) });
-  if (!project) throw new NotFoundError(`Project ${id} not found`);
-  return project;
+/**
+ * A project by id. One in the trash is "not found" unless `includeDeleted` (its own page, which
+ * offers Restore); it then carries `deletedAt` and `purgeAt`.
+ */
+export async function getProject(id: string, { includeDeleted = false } = {}) {
+  const row = await db.query.projects.findFirst({ where: eq(projects.id, id) });
+  if (!row) throw new NotFoundError(`Project ${id} not found`);
+  if (row.deletedAt && !includeDeleted) throw new NotFoundError(`Project ${id} is in the trash`);
+  const { trashedLinks: _, ...project } = row;
+  const [issueCount] = await db
+    .select({ n: count() })
+    .from(issues)
+    .where(and(eq(issues.projectId, id), isNull(issues.deletedAt)));
+  return { ...project, purgeAt: purgeDate(row.deletedAt), issueCount: issueCount!.n };
 }
 
 export async function createProject(input: CreateProjectInput) {
@@ -45,29 +58,158 @@ export async function updateProject(id: string, patch: UpdateProjectInput) {
 
   // Existence check and write are one statement, so a concurrent delete can't slip in between
   // a separate check and the update (which would otherwise return undefined instead of 404ing).
-  const [project] = await db.update(projects).set(set).where(eq(projects.id, id)).returning();
+  const [project] = await db.update(projects).set(set).where(liveProjectById(id)).returning();
   if (!project) throw new NotFoundError(`Project ${id} not found`);
   return project;
 }
 
-export async function deleteProject(id: string) {
-  await db.transaction(async (tx) => {
-    // `issues.project_id` is ON DELETE SET NULL, so the delete below unassigns these issues at
-    // the DB level — but that bypasses the service layer, so each one needs its own notifyIssue
-    // (see services/issues.ts) or connectors/live clients never learn the issue changed.
-    const affected = await tx
-      .select({ id: issues.id })
+/**
+ * Moves a project to the trash. Its issues (trashed ones too) and recurring templates leave it —
+ * through the history, so each issue's timeline says so, and with an event, so connectors hear —
+ * and `trashedLinks` remembers them, with their milestones, for `restoreProject()`. Milestones,
+ * comments, updates, favorites and initiative links stay on the project row, hidden with it.
+ * Returns how many live issues left the project.
+ */
+export async function deleteProject(id: string, source = 'user') {
+  return db.transaction(async (tx) => {
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(liveProjectById(id))
+      .for('update');
+    if (!project) throw new NotFoundError(`Project ${id} not found`);
+
+    const attached = await tx
+      .select({ id: issues.id, milestoneId: issues.milestoneId, deletedAt: issues.deletedAt })
       .from(issues)
       .where(eq(issues.projectId, id));
+    const recurring = await tx
+      .select({ id: recurringIssues.id, milestoneId: recurringIssues.milestoneId })
+      .from(recurringIssues)
+      .where(eq(recurringIssues.projectId, id));
 
-    const [deleted] = await tx
-      .delete(projects)
-      .where(eq(projects.id, id))
-      .returning({ id: projects.id });
-    if (!deleted) throw new NotFoundError(`Project ${id} not found`);
+    for (const issue of attached) {
+      const before = await snapshotIssue(tx, issue.id);
+      await tx
+        .update(issues)
+        .set({ projectId: null, milestoneId: null, updatedAt: new Date() })
+        .where(eq(issues.id, issue.id));
+      await recordChanges(tx, issue.id, before, source);
+      // A trashed issue's connectors already heard it's gone.
+      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
+    }
+    await tx
+      .update(recurringIssues)
+      .set({ projectId: null, milestoneId: null, updatedAt: new Date() })
+      .where(eq(recurringIssues.projectId, id));
 
-    for (const issue of affected) await notifyIssue(tx, { type: 'upsert', id: issue.id });
+    const trashedLinks: ProjectTrashedLinks = {
+      issues: attached.map(({ id, milestoneId }) => ({ id, milestoneId })),
+      recurring,
+    };
+    await tx
+      .update(projects)
+      .set({ deletedAt: new Date(), trashedLinks })
+      .where(eq(projects.id, id));
+    return { unassignedIssues: attached.filter((i) => !i.deletedAt).length };
   });
+}
+
+/**
+ * Takes a project out of the trash and puts back what it had: each remembered issue and recurring
+ * template that still exists and hasn't been given another project meanwhile (one moved elsewhere
+ * stays there), in its milestone if that still exists. Within the history's 5-minute window an
+ * undo leaves no trace on the issues: the project change and its reversal cancel out.
+ */
+export async function restoreProject(id: string, source = 'user') {
+  await db.transaction(async (tx) => {
+    const [project] = await tx
+      .select({ deletedAt: projects.deletedAt, trashedLinks: projects.trashedLinks })
+      .from(projects)
+      .where(eq(projects.id, id))
+      .for('update');
+    if (!project) throw new NotFoundError(`Project ${id} not found`);
+    if (!project.deletedAt) return;
+
+    const links = project.trashedLinks ?? { issues: [], recurring: [] };
+    const milestoneIds = new Set(
+      (
+        await tx
+          .select({ id: projectMilestones.id })
+          .from(projectMilestones)
+          .where(eq(projectMilestones.projectId, id))
+      ).map((m) => m.id),
+    );
+    const milestoneOf = (m: string | null) => (m && milestoneIds.has(m) ? m : null);
+
+    await tx
+      .update(projects)
+      .set({ deletedAt: null, trashedLinks: null, updatedAt: new Date() })
+      .where(eq(projects.id, id));
+
+    for (const link of links.issues) {
+      const [issue] = await tx
+        .select({ projectId: issues.projectId, deletedAt: issues.deletedAt })
+        .from(issues)
+        .where(eq(issues.id, link.id));
+      if (!issue || issue.projectId) continue;
+      const before = await snapshotIssue(tx, link.id);
+      await tx
+        .update(issues)
+        .set({ projectId: id, milestoneId: milestoneOf(link.milestoneId), updatedAt: new Date() })
+        .where(eq(issues.id, link.id));
+      await recordChanges(tx, link.id, before, source);
+      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: link.id });
+    }
+    for (const link of links.recurring) {
+      await tx
+        .update(recurringIssues)
+        .set({ projectId: id, milestoneId: milestoneOf(link.milestoneId), updatedAt: new Date() })
+        .where(and(eq(recurringIssues.id, link.id), isNull(recurringIssues.projectId)));
+    }
+  });
+}
+
+/** Projects in the trash, most recently deleted first, with when each will be deleted for good. */
+export async function listDeletedProjects() {
+  const rows = await db
+    .select({
+      id: projects.id,
+      name: projects.name,
+      status: projects.status,
+      deletedAt: projects.deletedAt,
+    })
+    .from(projects)
+    .where(isNotNull(projects.deletedAt))
+    .orderBy(desc(projects.deletedAt));
+  return rows.map((row) => ({
+    ...row,
+    deletedAt: row.deletedAt!,
+    purgeAt: purgeDate(row.deletedAt)!,
+  }));
+}
+
+/**
+ * Deletes a project for good, with its milestones, comments and updates (they cascade). Only from
+ * the trash; its issues already left it when it was trashed.
+ */
+export async function purgeProject(id: string) {
+  const [purged] = await db
+    .delete(projects)
+    .where(and(eq(projects.id, id), isNotNull(projects.deletedAt)))
+    .returning({ id: projects.id });
+  if (purged) return;
+  await getProject(id, { includeDeleted: true }); // unknown → not found
+  throw new BadRequestError('Move the project to the trash before deleting it for good');
+}
+
+/** Empties projects that have been in the trash longer than `TRASH_RETENTION_DAYS`. */
+export async function purgeDeletedProjects(now = new Date()) {
+  const purged = await db
+    .delete(projects)
+    .where(lt(projects.deletedAt, new Date(now.getTime() - RETENTION_MS)))
+    .returning({ id: projects.id });
+  return purged.length;
 }
 
 /**
@@ -84,7 +226,7 @@ export async function listNextActions() {
       targetDate: projects.targetDate,
     })
     .from(projects)
-    .where(eq(projects.status, 'started'))
+    .where(and(eq(projects.status, 'started'), liveProject))
     .orderBy(sql`${projects.targetDate} asc nulls last`, asc(projects.name));
   if (!started.length) return [];
 

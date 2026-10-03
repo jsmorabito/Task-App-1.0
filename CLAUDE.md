@@ -469,6 +469,18 @@ is web-only; MCP has no delete at all. `services/trash-runtime.ts` purges issues
 (30) at boot and hourly. A connector re-sync (`upsertFromExternal`) leaves a trashed issue alone. `/trash` is reached
 from the palette ("Trash") and Settings.
 
+**Projects have a trash too** (`projects.deletedAt`, `services/projects.ts`, web `components/ProjectTrash.tsx`). Unlike an
+issue, a trashed project **detaches** what points at it: `deleteProject()` takes its issues (trashed ones too) and recurring
+templates out of it through the history (so each issue's timeline and connectors hear it), and remembers them with their
+milestones in `projects.trashed_links`; `restoreProject()` puts back each one that hasn't been given another project
+meanwhile. Detaching is what keeps every issue query (lists, progress, next actions, Obsidian) correct without a filter;
+an undo within the 5-minute burst window leaves no history. Milestones, comments, updates, favorites and initiative links
+stay on the row, hidden with it. **Any new query on `projects` must add `liveProject`** (`services/live-projects.ts`), and
+anything that attaches to a project checks `assertLiveProject` (issue/recurring create and update via `projectFor()`,
+milestones, comments, updates, initiative links). Only tRPC `project.get` passes `includeDeleted`, so the page shows a
+banner (Restore / Delete for good) instead of its tabs. Deleting asks first (`ConfirmDialog`) and toasts with Undo; the
+trash runtime purges projects too. MCP has no project delete.
+
 ### Project activity (`services/project-activity.ts`, `components/ProjectActivity.tsx`)
 
 The project page is three URL-routed tabs — Overview (`/project/:id`: description + milestones), Activity

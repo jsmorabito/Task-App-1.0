@@ -3,7 +3,8 @@ import { RotateCcw } from 'lucide-react';
 import { cn } from 'cn';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { StatusIcon } from '../components/Icons';
+import { ProjectStatusIcon, StatusIcon } from '../components/Icons';
+import { useProjectTrashActions } from '../components/ProjectTrash';
 import { Loading } from '../components/Loading';
 import { formatPurgeDate, useTrashActions } from '../components/TrashedBanner';
 import { formatMonthDay, toISODate } from '../lib/dates';
@@ -12,14 +13,18 @@ import { useTRPC } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 
 /**
- * Deleted issues, newest first. Each one can be restored as it was, or deleted for good; the
+ * Deleted projects, then deleted issues, newest first. Each one can be restored as it was, or deleted for good; the
  * server deletes it for good by itself once its date comes (services/trash-runtime.ts).
  */
 export function TrashPage() {
   const trpc = useTRPC();
   const phone = useIsPhone();
   const { data: issues, isPending, error } = useQuery(trpc.issue.trash.queryOptions());
+  const { data: projects, error: projectsError } = useQuery(trpc.project.trash.queryOptions());
   const { restore, purge, pending } = useTrashActions();
+  const projectActions = useProjectTrashActions();
+  const empty = issues?.length === 0 && projects?.length === 0;
+  const groupCls = 'flex h-8 items-center gap-2 bg-panel px-4 text-sm font-medium';
   useTabTitle('Trash');
 
   return (
@@ -34,19 +39,86 @@ export function TrashPage() {
         </header>
       )}
 
-      {error && (
-        <p className="p-4 text-sm text-destructive">Couldn't load the trash: {error.message}</p>
+      {(error ?? projectsError) && (
+        <p className="p-4 text-sm text-destructive">
+          Couldn't load the trash: {(error ?? projectsError)!.message}
+        </p>
       )}
       {isPending && <Loading />}
-      {issues?.length === 0 && (
+      {empty && (
         <p className="p-4 text-sm text-muted-foreground">
-          The trash is empty. Deleted issues stay here for a while, so they can be restored.
+          The trash is empty. Deleted issues and projects stay here for a while, so they can be
+          restored.
         </p>
       )}
-      {!!issues?.length && (
+      {!empty && (issues?.length || projects?.length) ? (
         <p className="px-4 py-2 text-xs text-muted-foreground">
-          Each issue is deleted for good on the date shown.
+          Each one is deleted for good on the date shown.
         </p>
+      ) : null}
+
+      {!!projects?.length && (
+        <>
+          <div className={groupCls}>
+            Projects <span className="text-muted-foreground">{projects.length}</span>
+          </div>
+          {projects.map((project) => (
+            <div
+              key={project.id}
+              className={cn(
+                'flex items-center gap-2 border-b border-border/60 px-4',
+                phone ? 'h-14 text-base' : 'h-9 hover:bg-accent',
+              )}
+            >
+              <Link
+                to={`/project/${project.id}`}
+                className="flex h-full min-w-0 flex-1 items-center gap-3"
+              >
+                <ProjectStatusIcon status={project.status} />
+                <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                {!phone && (
+                  <span
+                    className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                    title={project.deletedAt.toISOString()}
+                  >
+                    Deleted {formatMonthDay(toISODate(project.deletedAt))}
+                  </span>
+                )}
+                <span
+                  className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                  title={project.purgeAt.toISOString()}
+                >
+                  Until {formatPurgeDate(project.purgeAt)}
+                </span>
+              </Link>
+              <Button
+                size={phone ? 'sm' : 'xs'}
+                variant="outline"
+                disabled={projectActions.pending}
+                onClick={() => projectActions.restore(project)}
+              >
+                <RotateCcw /> Restore
+              </Button>
+              {!phone && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={projectActions.pending}
+                  onClick={() => projectActions.purge(project)}
+                  className="text-destructive"
+                >
+                  Delete for good
+                </Button>
+              )}
+            </div>
+          ))}
+          {projectActions.dialog}
+        </>
+      )}
+      {!!projects?.length && !!issues?.length && (
+        <div className={groupCls}>
+          Issues <span className="text-muted-foreground">{issues.length}</span>
+        </div>
       )}
 
       {issues?.map((issue) => (

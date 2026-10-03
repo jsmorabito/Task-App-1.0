@@ -30,7 +30,7 @@ test(
     const { db, schema, pool } = await import('../db');
     const { eq, like } = await import('drizzle-orm');
     const { getIssue, listIssues } = await import('./issues');
-    const { createProject, deleteProject } = await import('./projects');
+    const { createProject, deleteProject, purgeProject } = await import('./projects');
     const { createMilestone } = await import('./milestones');
     const { ensureDefaultTeam, listTeams } = await import('./teams');
     const {
@@ -199,8 +199,10 @@ test(
       // Issues spawned from the templates (they outlive their template), then the templates.
       await db.delete(schema.issues).where(like(schema.issues.title, `% ${run}`));
       await db.delete(schema.recurringIssues).where(like(schema.recurringIssues.title, `% ${run}`));
-      await deleteProject(project.id);
-      await deleteProject(otherProject.id);
+      for (const p of [project, otherProject]) {
+        await deleteProject(p.id);
+        await purgeProject(p.id);
+      }
     }
     await pool.end();
   },

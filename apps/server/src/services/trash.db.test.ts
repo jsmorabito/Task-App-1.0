@@ -14,7 +14,7 @@ test(
     const { db, schema, pool } = await import('../db');
     const { eq } = await import('drizzle-orm');
     const issues = await import('./issues');
-    const { createProject, deleteProject } = await import('./projects');
+    const { createProject, deleteProject, purgeProject } = await import('./projects');
     const { projectProgress } = await import('./project-activity');
     const { listInbox } = await import('./inbox');
     const { listCalendarEntries } = await import('./calendar');
@@ -100,6 +100,7 @@ test(
       await issues.purgeIssue(child.id);
     } finally {
       await deleteProject(project.id);
+      await purgeProject(project.id);
       await pool.end();
     }
   },

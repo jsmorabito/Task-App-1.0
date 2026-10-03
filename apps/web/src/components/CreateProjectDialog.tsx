@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import type { ProjectStatus } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
+import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { ProjectStatusPicker } from './IssuePickers';
@@ -12,6 +14,7 @@ import { ProjectStatusPicker } from './IssuePickers';
 export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -21,9 +24,14 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   const create = useMutation(
     trpc.project.create.mutationOptions({
       meta: { errorToast: false }, // shown in the form
-      onSuccess: async () => {
+      onSuccess: async (project) => {
         await queryClient.invalidateQueries(trpc.project.pathFilter());
         onClose();
+        // Like Linear: stay where you were, with a way there.
+        toast.success('Project created', {
+          description: project.name,
+          action: { label: 'View project', onClick: () => navigate(`/project/${project.id}`) },
+        });
       },
     }),
   );

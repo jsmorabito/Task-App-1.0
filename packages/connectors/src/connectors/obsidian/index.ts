@@ -232,6 +232,7 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
       status: fields.status,
       priority: fields.priority,
       dueDate: fields.dueDate || undefined,
+      targetDate: fields.targetDate || undefined,
       labels: fields.labels,
     });
     ctx.log(`Imported ${rel(path)} as ${created.identifier}`);

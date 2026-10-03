@@ -198,6 +198,14 @@ function NextActionLine({
         {row.backlog > 0 && (
           <span className="text-xs text-muted-foreground">· {row.backlog} in backlog</span>
         )}
+        {row.parked > 0 && (
+          <span
+            className="text-xs text-muted-foreground"
+            title="Unstarted issues whose target date hasn't begun yet"
+          >
+            · {row.parked} scheduled for later
+          </span>
+        )}
       </div>
     );
   }

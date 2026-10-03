@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Candidate, nextActionOrder, pickNextAction } from './next-actions-order';
+import { type Candidate, isParked, nextActionOrder, pickNextAction } from './next-actions-order';
 
 let n = 0;
 const issue = (over: Partial<Candidate>): Candidate => ({
@@ -52,4 +52,19 @@ test('due date ascending, none last, then number', () => {
 
 test('nothing eligible', () => {
   assert.equal(pickNextAction([]), null);
+});
+
+test('a future target parks an unstarted issue', () => {
+  const today = '2026-10-03';
+  assert.equal(isParked({ stateType: 'unstarted', target: '2027-Q1' }, today), true);
+  assert.equal(isParked({ stateType: 'unstarted', target: '2026-Q4' }, today), false);
+  assert.equal(isParked({ stateType: 'unstarted', target: '2026-09' }, today), false);
+  assert.equal(isParked({ stateType: 'unstarted', target: null }, today), false);
+  assert.equal(isParked({ stateType: 'started', target: '2027' }, today), false);
+});
+
+test("a parked issue becomes eligible on its period's first day", () => {
+  const issue = { stateType: 'unstarted' as const, target: '2026-11' };
+  assert.equal(isParked(issue, '2026-10-31'), true);
+  assert.equal(isParked(issue, '2026-11-01'), false);
 });

@@ -26,6 +26,8 @@ import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { FavoriteButton } from '../components/FavoriteButton';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
+import { FuzzyDateField } from '../components/FuzzyDateFields';
+import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import {
@@ -306,6 +308,17 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                 />
               )}
             </div>
+          </Field>
+
+          <Field label="Target date">
+            <FuzzyDateField
+              label="Target date"
+              placeholder="Month, quarter, year…"
+              target
+              resolutions={ISSUE_TARGET_RESOLUTIONS}
+              value={issue.targetDate}
+              onChange={(targetDate) => patch({ targetDate })}
+            />
           </Field>
 
           <Field label="Project">

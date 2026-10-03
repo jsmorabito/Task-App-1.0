@@ -8,6 +8,8 @@ import { PRIORITIES, RECURRENCE_UNITS, type RecurrenceUnit } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
 import { useTRPC } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
+import { FuzzyDateField } from './FuzzyDateFields';
+import { ISSUE_TARGET_RESOLUTIONS } from './FuzzyDatePicker';
 import { CreateIssueSheet } from './CreateIssueSheet';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
@@ -52,6 +54,7 @@ export function CreateIssueDialog({
   const [priority, setPriority] = useState(0);
   const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
   const [dueTime, setDueTime] = useState('');
+  const [targetDate, setTargetDate] = useState<string | null>(null);
   const [projectId, setProjectId] = useState(defaultProjectId ?? '');
   const [milestoneId, setMilestoneId] = useState(defaultMilestoneId ?? '');
   const [labels, setLabels] = useState<string[]>([]);
@@ -156,6 +159,7 @@ export function CreateIssueDialog({
       priority,
       dueDate: dueDate || undefined,
       dueTime: (dueDate && dueTime) || undefined,
+      targetDate: targetDate ?? undefined,
       projectId: projectId || undefined,
       milestoneId: milestoneId || undefined,
       labels,
@@ -227,6 +231,7 @@ export function CreateIssueDialog({
           },
           dueDate: { value: dueDate, onChange: changeDueDate },
           dueTime: { value: dueTime, onChange: setDueTime },
+          targetDate: { value: targetDate, onChange: setTargetDate },
           labels: { value: labels, onChange: setLabels, teamId: team?.id },
           project: { value: projectId, options: projectOptions, onChange: changeProject },
           milestone: { value: milestoneId, options: milestoneOptions, onChange: setMilestoneId },
@@ -315,6 +320,15 @@ export function CreateIssueDialog({
                   <Repeat />
                 </Button>
               </div>
+            )}
+            {!recurring && (
+              <FuzzyDateField
+                label="Target date"
+                placeholder="Target date"
+                resolutions={ISSUE_TARGET_RESOLUTIONS}
+                value={targetDate}
+                onChange={setTargetDate}
+              />
             )}
             <LabelsField
               variant="field"

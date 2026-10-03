@@ -9,6 +9,7 @@
  * - `priority`: number → number (0 none … 4 low)
  * - `dueDate`: 'YYYY-MM-DD' | null
  * - `dueTime`: 'HH:mm' | null
+ * - `target`: a fuzzy-date token ('2026-Q4') | null
  * - `project`, `milestone`: { name } | null
  * - `labels`: null → { added: string[], removed: string[] }
  * - `team`: { key, name, identifier } → { key, name, identifier } — the identifiers are what let an
@@ -30,6 +31,8 @@ export type IssueSnapshot = {
   priority: number;
   dueDate: string | null;
   dueTime: string | null;
+  /** The target as a token (`2026-Q4`), so the timeline reads the same whatever is stored. */
+  target: string | null;
   project: NamedSnapshot;
   milestone: NamedSnapshot;
   labels: string[];
@@ -43,6 +46,7 @@ export type HistoryField =
   | 'priority'
   | 'dueDate'
   | 'dueTime'
+  | 'target'
   | 'project'
   | 'milestone'
   | 'labels'
@@ -81,6 +85,9 @@ export function diffSnapshots(before: IssueSnapshot, after: IssueSnapshot): Hist
   // Suppressed when the due date itself was cleared: "removed the due date" already says it.
   if (before.dueTime !== after.dueTime && after.dueDate !== null) {
     out.push({ field: 'dueTime', from: before.dueTime, to: after.dueTime });
+  }
+  if (before.target !== after.target) {
+    out.push({ field: 'target', from: before.target, to: after.target });
   }
   if (before.project?.name !== after.project?.name) {
     out.push({ field: 'project', from: before.project, to: after.project });

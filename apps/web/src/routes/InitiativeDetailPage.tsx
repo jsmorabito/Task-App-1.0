@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatFuzzy } from '@task-app/shared/fuzzy-date';
 import { cn } from 'cn';
 import { Link2, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -11,12 +12,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { FavoriteButton } from '../components/FavoriteButton';
-import { DateChip } from '../components/Chip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field } from '../components/Field';
+import { DateRangeChip, FuzzyDateField } from '../components/FuzzyDateFields';
 import { MilestoneIcon, ProjectStatusIcon } from '../components/Icons';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import {
@@ -28,7 +28,7 @@ import {
 import { LabelsChip, LabelsField } from '../components/Labels';
 import { Loading } from '../components/Loading';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
-import { formatMonthDay } from '../lib/dates';
+import { todayISO } from '../lib/dates';
 import { useTabTitle } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { useTRPC, type RouterInputs, type RouterOutputs } from '../lib/trpc';
@@ -183,10 +183,10 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
             </span>
             {project.targetDate && !phone && (
               <span
-                className="w-12 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+                className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
                 title={project.targetDate}
               >
-                {formatMonthDay(project.targetDate)}
+                {formatFuzzy(project.targetDate, todayISO())}
               </span>
             )}
           </Link>
@@ -234,11 +234,12 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
             value={initiative.priority}
             onChange={(priority) => patch({ priority })}
           />
-          <DateChip
+          <DateRangeChip
             variant="secondary"
-            label="Target date"
-            value={initiative.targetDate ?? ''}
-            onChange={(targetDate) => patch({ targetDate: targetDate || null })}
+            start={initiative.startDate}
+            target={initiative.targetDate}
+            onStartChange={(startDate) => patch({ startDate })}
+            onTargetChange={(targetDate) => patch({ targetDate })}
           />
           <TeamPicker
             variant="chip"
@@ -320,11 +321,19 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
             onChange={(priority) => patch({ priority })}
           />
         </Field>
+        <Field label="Start date">
+          <FuzzyDateField
+            label="Start date"
+            value={initiative.startDate}
+            onChange={(startDate) => patch({ startDate })}
+          />
+        </Field>
         <Field label="Target date">
-          <Input
-            type="date"
-            value={initiative.targetDate ?? ''}
-            onChange={(e) => patch({ targetDate: e.target.value || null })}
+          <FuzzyDateField
+            label="Target date"
+            target
+            value={initiative.targetDate}
+            onChange={(targetDate) => patch({ targetDate })}
           />
         </Field>
         <Field label="Team">

@@ -18,6 +18,7 @@ const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   status: 'In Progress',
   priority: 2,
   dueDate: '2026-10-01',
+  targetDate: '',
   labels: ['reading', 'research'],
   ...over,
 });
@@ -57,7 +58,7 @@ describe('parseNote', () => {
 
 describe('renderNote', () => {
   it('round-trips a snapshot through a new note', () => {
-    const s = snap();
+    const s = snap({ targetDate: '2026-Q4' });
     const raw = renderNote('', parse(''), 'TSK-7', s);
     const note = parse(raw);
     assert.equal(note.data.id, 'TSK-7');
@@ -160,6 +161,59 @@ describe('noteFields', () => {
     assert.equal(f.status, undefined);
     assert.equal(f.priority, undefined);
     assert.equal(f.labels, undefined);
+  });
+});
+
+describe('target', () => {
+  const fields = (fm: string) => noteFields(parse(`---\n${fm}\n---\n`), 'x', null);
+  const blank = renderNote('', parse(''), 'TSK-7', snap());
+
+  it('round-trips every issue resolution', () => {
+    for (const t of ['2026-11', '2026-Q4', '2026-H2', '2026']) {
+      const raw = renderNote(blank, parse(blank), 'TSK-7', snap({ targetDate: t }));
+      assert.match(raw, new RegExp(`^target: ${t}$`, 'm'));
+      assert.equal(fields(`target: ${t}`).targetDate, t);
+      assert.equal(
+        renderNote(raw, parse(raw), 'TSK-7', snap({ targetDate: t })),
+        raw,
+        'idempotent',
+      );
+    }
+  });
+
+  it('reads a bare year that YAML parsed as a number', () => {
+    assert.equal(typeof parse('---\ntarget: 2027\n---\n').data.target, 'number');
+    assert.equal(fields('target: 2027').targetDate, '2027');
+  });
+
+  it('ignores a target it cannot read, and leaves it in the note', () => {
+    assert.equal(fields('target: soon').targetDate, undefined);
+    assert.equal(fields('target: 2026-11-12').targetDate, undefined, 'a day is not a target');
+    const raw = blank.replace('---\n', '---\ntarget: soon\n');
+    assert.equal(renderNote(raw, parse(raw), 'TSK-7', snap({ targetDate: '2026-Q4' })), raw);
+    assert.equal(merge3(snap(), snap(), { targetDate: undefined }, 1, 2).targetDate, '');
+  });
+
+  it('removes the property when the app clears it', () => {
+    const raw = renderNote(blank, parse(blank), 'TSK-7', snap({ targetDate: '2026-Q4' }));
+    const cleared = renderNote(raw, parse(raw), 'TSK-7', snap());
+    assert.equal('target' in parse(cleared).data, false);
+  });
+
+  it('merges a note edit into a patch', () => {
+    const db = snap({ targetDate: '2026-Q4' });
+    const m = merge3(db, db, { targetDate: fields('target: 2027').targetDate }, 1000, 2000);
+    assert.deepEqual(patchFrom(db, m), { targetDate: '2027' });
+    assert.deepEqual(patchFrom(db, snap()), { targetDate: null });
+  });
+
+  it('treats a base saved before targets existed as having none', () => {
+    const { targetDate: _, ...old } = snap();
+    const db = snap({ targetDate: '2026-Q4' });
+    // The app set it since; a note without the property has no opinion.
+    assert.equal(merge3(old as Snapshot, db, {}, 1, 2).targetDate, '2026-Q4');
+    // The note set it: the note wins.
+    assert.equal(merge3(old as Snapshot, snap(), { targetDate: '2027' }, 2, 1).targetDate, '2027');
   });
 });
 

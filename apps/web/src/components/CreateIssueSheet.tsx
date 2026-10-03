@@ -9,6 +9,8 @@ import { useActiveEditor } from '../lib/markdown/activeEditor';
 import { useVisualViewport } from '../lib/useViewport';
 import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { Chip, DateChip, TimeChip } from './Chip';
+import { FuzzyDateChip } from './FuzzyDateFields';
+import { ISSUE_TARGET_RESOLUTIONS } from './FuzzyDatePicker';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { LabelsChip } from './Labels';
@@ -27,6 +29,7 @@ export type SheetFields = {
   priority: Field<number> & { options: PickerOption<number>[] };
   dueDate: Field<string>;
   dueTime: Field<string>;
+  targetDate: Field<string | null>;
   labels: Field<string[]> & { teamId?: string };
   project: Field<string> & { options: PickerOption<string>[] };
   milestone: Field<string> & { options: PickerOption<string>[] };
@@ -207,6 +210,12 @@ export function CreateIssueSheet({
                   {f.dueDate.value && (
                     <TimeChip value={f.dueTime.value} onChange={f.dueTime.onChange} />
                   )}
+                  <FuzzyDateChip
+                    label="Target date"
+                    resolutions={ISSUE_TARGET_RESOLUTIONS}
+                    value={f.targetDate.value}
+                    onChange={f.targetDate.onChange}
+                  />
                 </>
               )}
               <RecurringChip recurring={f.recurring} />

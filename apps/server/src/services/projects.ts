@@ -2,11 +2,19 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from '
 import { db, schema } from '../db';
 import type { ProjectTrashedLinks } from '../db/schema';
 import { BadRequestError, NotFoundError } from './errors';
+import { todayISO } from '../lib/dates';
 import { notifyIssue } from './events';
+import {
+  assertDateRange,
+  presentDates,
+  startColumns,
+  targetColumns,
+  tokenOf,
+} from './fuzzy-columns';
 import { recordChanges, snapshotIssue } from './history';
 import { createIssue, purgeDate, RETENTION_MS } from './issues';
 import { liveProject, liveProjectById } from './live-projects';
-import { pickNextAction } from './next-actions-order';
+import { isParked, pickNextAction } from './next-actions-order';
 import type {
   AddProjectIssueInput,
   CreateProjectInput,
@@ -18,10 +26,11 @@ import { listTeams } from './teams';
 const { projects, issues, workflowStates, teams, projectMilestones, recurringIssues } = schema;
 
 export async function listProjects(filter: ListProjectsInput = {}) {
-  return db.query.projects.findMany({
+  const rows = await db.query.projects.findMany({
     where: and(liveProject, filter.status ? eq(projects.status, filter.status) : undefined),
     orderBy: (p, { asc }) => [asc(p.name)],
   });
+  return rows.map(presentDates);
 }
 
 /**
@@ -37,15 +46,25 @@ export async function getProject(id: string, { includeDeleted = false } = {}) {
     .select({ n: count() })
     .from(issues)
     .where(and(eq(issues.projectId, id), isNull(issues.deletedAt)));
-  return { ...project, purgeAt: purgeDate(row.deletedAt), issueCount: issueCount!.n };
+  return {
+    ...presentDates(project),
+    purgeAt: purgeDate(row.deletedAt),
+    issueCount: issueCount!.n,
+  };
 }
 
-export async function createProject(input: CreateProjectInput) {
+export async function createProject({ startDate, targetDate, ...input }: CreateProjectInput) {
+  assertDateRange(startDate, targetDate);
   const [project] = await db
     .insert(projects)
-    .values({ ...input, goal: input.goal || null })
+    .values({
+      ...input,
+      goal: input.goal || null,
+      ...startColumns(startDate ?? null),
+      ...targetColumns(targetDate ?? null),
+    })
     .returning();
-  return project!;
+  return presentDates(project!);
 }
 
 export async function updateProject(id: string, patch: UpdateProjectInput) {
@@ -54,13 +73,20 @@ export async function updateProject(id: string, patch: UpdateProjectInput) {
   if (patch.description !== undefined) set.description = patch.description;
   if (patch.goal !== undefined) set.goal = patch.goal || null;
   if (patch.status !== undefined) set.status = patch.status;
-  if (patch.targetDate !== undefined) set.targetDate = patch.targetDate;
+  if (patch.startDate !== undefined) Object.assign(set, startColumns(patch.startDate));
+  if (patch.targetDate !== undefined) Object.assign(set, targetColumns(patch.targetDate));
 
-  // Existence check and write are one statement, so a concurrent delete can't slip in between
-  // a separate check and the update (which would otherwise return undefined instead of 404ing).
-  const [project] = await db.update(projects).set(set).where(liveProjectById(id)).returning();
-  if (!project) throw new NotFoundError(`Project ${id} not found`);
-  return project;
+  return db.transaction(async (tx) => {
+    // Existence check and write are one statement, so a concurrent delete can't slip in between
+    // a separate check and the update (which would otherwise return undefined instead of 404ing).
+    const [row] = await tx.update(projects).set(set).where(liveProjectById(id)).returning();
+    if (!row) throw new NotFoundError(`Project ${id} not found`);
+    // Checked on the merged row, so a patch changing only one side can't invert the range; the
+    // throw rolls the update back.
+    const project = presentDates(row);
+    assertDateRange(project.startDate, project.targetDate);
+    return project;
+  });
 }
 
 /**
@@ -224,6 +250,7 @@ export async function listNextActions() {
       name: projects.name,
       goal: projects.goal,
       targetDate: projects.targetDate,
+      targetResolution: projects.targetResolution,
     })
     .from(projects)
     .where(and(eq(projects.status, 'started'), liveProject))
@@ -240,6 +267,8 @@ export async function listNextActions() {
       title: issues.title,
       priority: issues.priority,
       dueDate: issues.dueDate,
+      targetDate: issues.targetDate,
+      targetResolution: issues.targetResolution,
       stateId: workflowStates.id,
       stateName: workflowStates.name,
       stateType: workflowStates.type,
@@ -268,20 +297,24 @@ export async function listNextActions() {
     list.push(row);
     byProject.set(row.projectId!, list);
   }
+  const today = todayISO();
   const picks = new Map(
     started.map((p) => {
       const open = byProject.get(p.id) ?? [];
-      const eligible = open.flatMap((r) =>
+      const active = open.flatMap((r) =>
         r.stateType === 'unstarted' || r.stateType === 'started'
-          ? [{ ...r, stateType: r.stateType }]
+          ? [{ ...r, stateType: r.stateType, target: tokenOf(r.targetDate, r.targetResolution) }]
           : [],
       );
+      // An unstarted issue whose target period hasn't begun is parked until it does.
+      const eligible = active.filter((r) => !isParked(r, today));
       return [
         p.id,
         {
           next: pickNextAction(eligible),
           eligible: eligible.length,
-          backlog: open.length - eligible.length,
+          backlog: open.length - active.length,
+          parked: active.length - eligible.length,
         },
       ];
     }),
@@ -299,11 +332,12 @@ export async function listNextActions() {
   for (const s of doneStates) if (!doneFor.has(s.teamId)) doneFor.set(s.teamId, s.id);
 
   return started.map((project) => {
-    const { next, eligible, backlog } = picks.get(project.id)!;
+    const { next, eligible, backlog, parked } = picks.get(project.id)!;
     return {
-      ...project,
+      ...presentDates(project),
       eligible,
       backlog,
+      parked,
       nextAction: next && {
         id: next.id,
         identifier: `${next.teamKey}-${next.number}`,

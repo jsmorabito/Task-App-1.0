@@ -3,10 +3,10 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import type { InitiativeStatus } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
 import { useTRPC } from '../lib/trpc';
+import { FuzzyDateField } from './FuzzyDateFields';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { InitiativeStatusPicker, PriorityPicker, TeamPicker } from './IssuePickers';
 
@@ -20,7 +20,8 @@ export function CreateInitiativeDialog({ onClose }: { onClose: () => void }) {
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<InitiativeStatus>('planned');
   const [priority, setPriority] = useState(0);
-  const [targetDate, setTargetDate] = useState('');
+  const [startDate, setStartDate] = useState<string | null>(null);
+  const [targetDate, setTargetDate] = useState<string | null>(null);
   const [teamId, setTeamId] = useState('');
 
   const create = useMutation(
@@ -42,7 +43,8 @@ export function CreateInitiativeDialog({ onClose }: { onClose: () => void }) {
       description: description || undefined,
       status,
       priority,
-      targetDate: targetDate || undefined,
+      startDate: startDate ?? undefined,
+      targetDate: targetDate ?? undefined,
       teamId: teamId || undefined,
     });
   };
@@ -80,11 +82,17 @@ export function CreateInitiativeDialog({ onClose }: { onClose: () => void }) {
           <div className="mt-3 grid grid-cols-2 gap-2">
             <InitiativeStatusPicker value={status} onChange={setStatus} />
             <PriorityPicker value={priority} onChange={setPriority} />
-            <Input
-              type="date"
+            <FuzzyDateField
+              label="Start date"
+              placeholder="Start date"
+              value={startDate}
+              onChange={setStartDate}
+            />
+            <FuzzyDateField
+              label="Target date"
+              placeholder="Target date"
               value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              aria-label="Target date"
+              onChange={setTargetDate}
             />
             <TeamPicker teamId={teamId} team={null} onChange={setTeamId} />
           </div>

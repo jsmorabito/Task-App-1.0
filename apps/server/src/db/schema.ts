@@ -41,6 +41,17 @@ export const projectHealth = pgEnum('project_health', ['on_track', 'at_risk', 'o
 export const relationType = pgEnum('relation_type', ['blocks', 'duplicate', 'related']);
 export const recurrenceUnit = pgEnum('recurrence_unit', ['day', 'week', 'month', 'year']);
 // Linear's initiative statuses (not project_status: no "paused", and "active" rather than "started").
+// Fuzzy dates (Linear's start/target dates): the period a date column names. The column holds an
+// anchor — a start on its period's first day, a target on its last — so SQL sorts and compares plain
+// dates; `@task-app/shared/fuzzy-date` converts to and from the `2026-Q4`-style token at the service
+// boundary.
+export const dateResolution = pgEnum('date_resolution', [
+  'day',
+  'month',
+  'quarter',
+  'half',
+  'year',
+]);
 export const initiativeStatus = pgEnum('initiative_status', [
   'proposed',
   'planned',
@@ -88,7 +99,10 @@ export const projects = pgTable('projects', {
   // description.
   goal: text('goal'),
   status: projectStatus('status').notNull().default('planned'),
+  startDate: date('start_date'),
+  startResolution: dateResolution('start_resolution').notNull().default('day'),
   targetDate: date('target_date'),
+  targetResolution: dateResolution('target_resolution').notNull().default('day'),
   // In the trash: hidden everywhere but the Trash page and its own URL, restorable until
   // `purgeDeletedProjects()` removes it for good (services/projects.ts). Trashing detaches its
   // issues and recurring templates; `trashedLinks` remembers them so a restore puts them back.
@@ -136,7 +150,10 @@ export const initiatives = pgTable('initiatives', {
   status: initiativeStatus('status').notNull().default('planned'),
   // Linear's convention, like issues: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
   priority: integer('priority').notNull().default(0),
+  startDate: date('start_date'),
+  startResolution: dateResolution('start_resolution').notNull().default('day'),
   targetDate: date('target_date'),
+  targetResolution: dateResolution('target_resolution').notNull().default('day'),
   // The owning team (Linear's team initiatives). Informational and a list filter only; deleting the
   // team leaves the initiative unowned.
   teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
@@ -241,6 +258,11 @@ export const issues = pgTable(
     // Local wall-clock 'HH:mm', no timezone — like `dueDate`, meaningless without it (cleared
     // whenever dueDate is). Only changes the calendar feed's event from all-day to timed.
     dueTime: text('due_time'),
+    // Roughly when the owner means to do it (month/quarter/half/year — never a day; that's
+    // `dueDate`). Independent of the due date; an unstarted issue whose target period hasn't begun
+    // is parked in Next actions.
+    targetDate: date('target_date'),
+    targetResolution: dateResolution('target_resolution').notNull().default('day'),
     // Manual order within a day on the week board. 0 = never placed (sorts after placed issues);
     // `placeIssues()` numbers a whole column 1..n, and a due-date change resets it to 0.
     sortOrder: real('sort_order').notNull().default(0),

@@ -8,19 +8,21 @@
 - `issues.due_date` (+ `due_time`) drives the week board, Upcoming, `placeIssues`/`sortOrder`, the calendar
   feed, reminders-adjacent UI, history and Obsidian `due:`. This change does not touch it.
 - Several readers sort or compare target dates as strings or dates: `listNextActions()` (`target_date asc nulls
-  last`), `InitiativeListPage`'s comparator, `ProjectActivity`'s `dueState(project.targetDate)`.
+last`), `InitiativeListPage`'s comparator, `ProjectActivity`'s `dueState(project.targetDate)`.
 - Pure helpers are needed by three packages: the server (validation, Next actions, history), the web
   (labels, picker, Upcoming groups) and the Obsidian connector (frontmatter). Today the web only imports
-  *types* from `@task-app/server`, and the connectors package cannot import the server (the server depends on it).
+  _types_ from `@task-app/server`, and the connectors package cannot import the server (the server depends on it).
 
 ## Goals / Non-Goals
 
 **Goals:**
+
 - One definition of a fuzzy date (token grammar, bounds, label, overdue), unit-tested, used everywhere.
 - Existing date columns and every existing reader keep working unchanged for day-resolution values.
 - No change to anything that reads `issues.due_date`.
 
 **Non-Goals:**
+
 - Changing milestones' target date (it stays day-only and keeps its current UI).
 - Time zones: everything stays a local-calendar date, like `dueDate`.
 

@@ -1,5 +1,7 @@
 // Pure pieces of Next actions (no database), so the ordering can be unit-tested.
 
+import { startsAfter } from '@task-app/shared/fuzzy-date';
+
 /** What the ordering looks at for one eligible (unstarted or started) issue of a project. */
 export type Candidate = {
   stateType: 'unstarted' | 'started';
@@ -29,6 +31,17 @@ export function nextActionOrder(a: Candidate, b: Candidate): number {
     rank(a.number, b.number) ||
     rank(a.id, b.id)
   );
+}
+
+/**
+ * Parked: an unstarted issue whose target period hasn't begun (`today` is a local `YYYY-MM-DD`). It
+ * isn't a next action until the period starts; a started issue is never parked.
+ */
+export function isParked(
+  issue: { stateType: 'unstarted' | 'started'; target: string | null },
+  today: string,
+): boolean {
+  return issue.stateType === 'unstarted' && !!issue.target && startsAfter(issue.target, today);
 }
 
 /** The first candidate by `nextActionOrder`, or null for none. */

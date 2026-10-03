@@ -42,12 +42,12 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { FavoriteButton } from '../components/FavoriteButton';
-import { DateChip } from '../components/Chip';
 import { IssueContextMenu } from '../components/IssueContextMenu';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from '../components/Icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
+import { DateRangeChip, FuzzyDateField } from '../components/FuzzyDateFields';
 import { InlineInput, InlineTextarea } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
@@ -245,11 +245,12 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             value={project.status}
             onChange={(status) => patch({ status })}
           />
-          <DateChip
+          <DateRangeChip
             variant="secondary"
-            label="Target date"
-            value={project.targetDate ?? ''}
-            onChange={(targetDate) => patch({ targetDate: targetDate || null })}
+            start={project.startDate}
+            target={project.targetDate}
+            onStartChange={(startDate) => patch({ startDate })}
+            onTargetChange={(targetDate) => patch({ targetDate })}
           />
         </div>
 
@@ -294,11 +295,19 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           <ProjectStatusPicker value={project.status} onChange={(status) => patch({ status })} />
         </Field>
 
+        <Field label="Start date">
+          <FuzzyDateField
+            label="Start date"
+            value={project.startDate}
+            onChange={(startDate) => patch({ startDate })}
+          />
+        </Field>
         <Field label="Target date">
-          <Input
-            type="date"
-            value={project.targetDate ?? ''}
-            onChange={(e) => patch({ targetDate: e.target.value || null })}
+          <FuzzyDateField
+            label="Target date"
+            target
+            value={project.targetDate}
+            onChange={(targetDate) => patch({ targetDate })}
           />
         </Field>
 

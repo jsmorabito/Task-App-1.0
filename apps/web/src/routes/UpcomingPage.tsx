@@ -10,6 +10,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatFuzzy, relativeFuzzy } from '@task-app/shared/fuzzy-date';
 import { cn } from 'cn';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
@@ -35,7 +36,7 @@ import {
   monthGrid,
   todayISO,
 } from '../lib/dates';
-import { byDueDate, byManualOrder, isOpen } from '../lib/issueOrder';
+import { byManualOrder, isOpen, upcomingGroups } from '../lib/issueOrder';
 import { useTabs } from '../lib/tabs';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 import { useListNavigation } from '../lib/useListNavigation';
@@ -117,7 +118,17 @@ function AddButton({ date, onAdd }: { date: string; onAdd: (date: string) => voi
   );
 }
 
-type DayGroup = { key: string; date: string | null; issues: IssueListItem[] };
+/** "Next month", with the period itself beside a relative name ("This quarter  Q4 2026"). */
+function TargetHeading({ target, today }: { target: string; today: string }) {
+  const relative = relativeFuzzy(target, today);
+  const label = formatFuzzy(target, today);
+  return (
+    <>
+      <span>{relative}</span>
+      {relative !== label && <span className="font-normal text-muted-foreground">{label}</span>}
+    </>
+  );
+}
 
 /** "Today" / "Tomorrow" / "Mon, Oct 5". */
 function dayTitle(date: string, today: string) {
@@ -126,27 +137,16 @@ function dayTitle(date: string, today: string) {
   return formatDayHeading(date, today);
 }
 
-/** Open issues with a due date, one group per day, overdue ones first. */
+/**
+ * Open issues by when: overdue first, one group per due day, then issues with only a target date,
+ * one group per target period (`upcomingGroups`).
+ */
 function UpcomingList({ memoryKey }: { memoryKey: string }) {
   const { data: issues, isPending, error, openIssue, patch } = useIssueData();
   const [adding, setAdding] = useState<string | null>(null);
   const today = todayISO();
 
-  const groups = useMemo(() => {
-    const scheduled = (issues ?? []).filter((i) => i.dueDate && isOpen(i));
-    const result: DayGroup[] = [];
-    const overdue = scheduled.filter((i) => i.dueDate! < today).sort(byDueDate);
-    if (overdue.length) result.push({ key: 'overdue', date: null, issues: overdue });
-    const byDay = new Map<string, IssueListItem[]>();
-    for (const issue of scheduled) {
-      if (issue.dueDate! < today) continue;
-      byDay.set(issue.dueDate!, [...(byDay.get(issue.dueDate!) ?? []), issue]);
-    }
-    for (const date of [...byDay.keys()].sort()) {
-      result.push({ key: date, date, issues: byDay.get(date)!.sort(byManualOrder) });
-    }
-    return result;
-  }, [issues, today]);
+  const groups = useMemo(() => upcomingGroups(issues ?? [], today), [issues, today]);
 
   const ids = useMemo(() => groups.flatMap((g) => g.issues.map((i) => i.id)), [groups]);
   const nav = useListNavigation({ ids, onOpen: openIssue, memoryKey });
@@ -160,14 +160,14 @@ function UpcomingList({ memoryKey }: { memoryKey: string }) {
       {isPending && <Loading />}
       {issues && groups.length === 0 && (
         <p className="p-4 text-sm text-muted-foreground">
-          Nothing scheduled. Issues with a due date show up here.
+          Nothing scheduled. Issues with a due date or a target date show up here.
         </p>
       )}
 
       {groups.map((group) => (
         <section key={group.key}>
           <div className="flex h-8 items-center gap-2 bg-panel pr-2 pl-4 text-sm font-medium">
-            {group.date ? (
+            {group.kind === 'day' ? (
               <>
                 <span className={group.date === today ? 'text-primary' : ''}>
                   {dayTitle(group.date, today)}
@@ -178,11 +178,13 @@ function UpcomingList({ memoryKey }: { memoryKey: string }) {
                   </span>
                 )}
               </>
+            ) : group.kind === 'target' ? (
+              <TargetHeading target={group.target} today={today} />
             ) : (
               <span className="text-destructive">Overdue</span>
             )}
             <span className="text-muted-foreground">{group.issues.length}</span>
-            {group.date && (
+            {group.kind === 'day' && (
               <span className="ml-auto flex">
                 <AddButton date={group.date} onAdd={setAdding} />
               </span>
@@ -195,8 +197,10 @@ function UpcomingList({ memoryKey }: { memoryKey: string }) {
               nav={nav}
               onPatch={patch}
               first={i === 0}
-              // Overdue mixes days, so it keeps the date; a day's group shows only the time.
-              showTime={group.date !== null}
+              // Overdue mixes days, so it keeps the date (or the missed target); a day's group shows
+              // only the time.
+              showTime={group.kind !== 'overdue'}
+              showTarget={group.kind === 'overdue'}
             />
           ))}
         </section>

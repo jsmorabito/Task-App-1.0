@@ -3,11 +3,11 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import type { ProjectStatus } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
+import { FuzzyDateField } from './FuzzyDateFields';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { ProjectStatusPicker } from './IssuePickers';
 
@@ -19,7 +19,8 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<ProjectStatus>('planned');
-  const [targetDate, setTargetDate] = useState('');
+  const [startDate, setStartDate] = useState<string | null>(null);
+  const [targetDate, setTargetDate] = useState<string | null>(null);
 
   const create = useMutation(
     trpc.project.create.mutationOptions({
@@ -43,7 +44,8 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
       name,
       description: description || undefined,
       status,
-      targetDate: targetDate || undefined,
+      startDate: startDate ?? undefined,
+      targetDate: targetDate ?? undefined,
     });
   };
 
@@ -79,7 +81,18 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
 
           <div className="mt-3 grid grid-cols-2 gap-2">
             <ProjectStatusPicker value={status} onChange={setStatus} />
-            <Input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+            <FuzzyDateField
+              label="Start date"
+              placeholder="Start date"
+              value={startDate}
+              onChange={setStartDate}
+            />
+            <FuzzyDateField
+              label="Target date"
+              placeholder="Target date"
+              value={targetDate}
+              onChange={setTargetDate}
+            />
           </div>
 
           {create.error && <p className="mt-3 text-sm text-destructive">{create.error.message}</p>}

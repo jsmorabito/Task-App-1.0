@@ -10,6 +10,7 @@ const base: IssueSnapshot = {
   priority: 0,
   dueDate: null,
   dueTime: null,
+  target: null,
   project: null,
   milestone: null,
   labels: ['a', 'b'],
@@ -18,6 +19,22 @@ const base: IssueSnapshot = {
 describe('diffSnapshots', () => {
   it('records nothing when nothing changed', () => {
     assert.deepEqual(diffSnapshots(base, { ...base }), []);
+  });
+
+  it('records the target as tokens: set, change, clear', () => {
+    const nov: IssueSnapshot = { ...base, target: '2026-11' };
+    const q4: IssueSnapshot = { ...base, target: '2026-Q4' };
+    assert.deepEqual(diffSnapshots(base, nov), [{ field: 'target', from: null, to: '2026-11' }]);
+    assert.deepEqual(diffSnapshots(nov, q4), [{ field: 'target', from: '2026-11', to: '2026-Q4' }]);
+    assert.deepEqual(diffSnapshots(q4, base), [{ field: 'target', from: '2026-Q4', to: null }]);
+  });
+
+  it('keeps the target and due date apart', () => {
+    const after: IssueSnapshot = { ...base, dueDate: '2026-12-15', target: '2026-Q4' };
+    assert.deepEqual(diffSnapshots(base, after), [
+      { field: 'dueDate', from: null, to: '2026-12-15' },
+      { field: 'target', from: null, to: '2026-Q4' },
+    ]);
   });
 
   it('treats an empty description like none', () => {

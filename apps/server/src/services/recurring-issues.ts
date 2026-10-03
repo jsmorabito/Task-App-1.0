@@ -2,6 +2,7 @@ import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { addDays, addMonths, addWeeks, addYears, todayISO } from '../lib/dates';
 import { NotFoundError } from './errors';
+import { presentDates } from './fuzzy-columns';
 import { createIssueTx, projectFor, projectForMilestone } from './issues';
 import { labelIdsFor } from './labels';
 import {
@@ -22,9 +23,18 @@ const listWith = {
 } as const;
 
 /** Flattens the label join rows, like `issues.ts`'s `present`. */
-function present<T extends { labels: { label: typeof labels.$inferSelect }[] }>(row: T) {
+function present<
+  T extends {
+    labels: { label: typeof labels.$inferSelect }[];
+    project: typeof schema.projects.$inferSelect | null;
+  },
+>(row: T) {
   const { labels: joined, ...rest } = row;
-  return { ...rest, labels: joined.map((l) => l.label) };
+  return {
+    ...rest,
+    project: rest.project && presentDates(rest.project),
+    labels: joined.map((l) => l.label),
+  };
 }
 
 async function setRecurringIssueLabels(

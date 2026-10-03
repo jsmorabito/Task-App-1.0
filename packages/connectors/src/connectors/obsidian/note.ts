@@ -1,3 +1,4 @@
+import { fuzzyResolution, isFuzzyToken } from '@task-app/shared/fuzzy-date';
 import { Document, parseDocument } from 'yaml';
 import type { ConnectorIssue } from '../../types';
 
@@ -9,6 +10,8 @@ export type Snapshot = {
   priority: number;
   /** YYYY-MM-DD, or '' for none. */
   dueDate: string;
+  /** A month/quarter/half/year token (`2026-Q4`), or '' for none. */
+  targetDate: string;
   /** Sorted, de-duplicated. */
   labels: string[];
 };
@@ -41,6 +44,7 @@ export function snapshotOf(issue: ConnectorIssue): Snapshot {
     status: issue.status,
     priority: issue.priority,
     dueDate: issue.dueDate ?? '',
+    targetDate: issue.targetDate ?? '',
     labels: [...new Set(issue.labels)].sort(),
   };
 }
@@ -129,6 +133,17 @@ function parseDue(v: unknown): string | undefined {
   return typeof v === 'string' && DATE.test(v.trim()) ? v.trim() : undefined;
 }
 
+/**
+ * A `target` property: '' for none, the token for a valid issue target, undefined for anything else
+ * (a day, a typo). YAML reads `target: 2026` as a number, hence the String().
+ */
+function parseTarget(v: unknown): string | undefined {
+  if (v === null || v === '') return '';
+  if (typeof v !== 'string' && typeof v !== 'number') return undefined;
+  const token = String(v).trim();
+  return isFuzzyToken(token) && fuzzyResolution(token) !== 'day' ? token : undefined;
+}
+
 function parseLabels(v: unknown): string[] | undefined {
   if (v === null) return [];
   const items = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : undefined;
@@ -150,10 +165,11 @@ export function noteFields(
   const title = titleFromStem(fileStem, ids, knownTitle);
   if (title) fields.title = title;
 
-  const { status, priority, due, labels } = note.data;
+  const { status, priority, due, target, labels } = note.data;
   if (typeof status === 'string' && status.trim()) fields.status = status.trim();
   if ('priority' in note.data) fields.priority = parsePriority(priority);
   if ('due' in note.data) fields.dueDate = parseDue(due);
+  if ('target' in note.data) fields.targetDate = parseTarget(target);
   if ('labels' in note.data) fields.labels = parseLabels(labels);
   return fields;
 }
@@ -180,12 +196,18 @@ export function renderNote(
   snapshot: Snapshot,
 ): string {
   const f = noteFields(note, '', null);
+  // A `target` the app can't read (a day, a typo) is left as the user wrote it — never "repaired"
+  // into the app's value — until they fix it.
+  const targetOk =
+    ('target' in note.data && f.targetDate === undefined) ||
+    (f.targetDate ?? '') === snapshot.targetDate;
   const frontmatterOk =
     String(note.data.id) === identifier &&
     aliasesOf(note).includes(identifier) &&
     f.status?.toLowerCase() === snapshot.status.toLowerCase() &&
     f.priority === snapshot.priority &&
     (f.dueDate ?? '') === snapshot.dueDate &&
+    targetOk &&
     sameList(f.labels ?? [], snapshot.labels);
   const bodyOk = normalizeBody(note.body) === snapshot.description;
   if (frontmatterOk && bodyOk) return raw;
@@ -202,6 +224,15 @@ export function renderNote(
     if ((f.dueDate ?? '') !== snapshot.dueDate) {
       if (snapshot.dueDate) doc.set('due', snapshot.dueDate);
       else doc.delete('due');
+    }
+    if (!targetOk) {
+      // A year as a plain number, so it reads `target: 2026` rather than a quoted string.
+      if (snapshot.targetDate) {
+        doc.set(
+          'target',
+          /^\d{4}$/.test(snapshot.targetDate) ? Number(snapshot.targetDate) : snapshot.targetDate,
+        );
+      } else doc.delete('target');
     }
     if (!sameList(f.labels ?? [], snapshot.labels)) {
       if (snapshot.labels.length > 0) doc.set('labels', snapshot.labels);

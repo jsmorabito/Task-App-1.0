@@ -12,10 +12,12 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
+import { fuzzyResolution, isFuzzyToken, type Resolution } from '@task-app/shared/fuzzy-date';
 import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
+import { presentDates, targetColumns } from './fuzzy-columns';
 import {
   recordChanges,
   recordCreated,
@@ -38,6 +40,7 @@ import { resolveState, resolveTeam, teamSubtreeIds } from './teams';
 const {
   issues,
   labels,
+  projects,
   issueLabels,
   workflowStates,
   teams,
@@ -71,11 +74,15 @@ function present<
     number: number;
     team: { key: string };
     labels: { label: typeof labels.$inferSelect }[];
+    targetDate: string | null;
+    targetResolution: Resolution;
+    project: typeof projects.$inferSelect | null;
   },
 >(row: T) {
   const { labels: joined, ...rest } = row;
   return {
-    ...rest,
+    ...presentDates(rest),
+    project: rest.project && presentDates(rest.project),
     identifier: `${row.team.key}-${row.number}`,
     labels: joined.map((l) => l.label),
   };
@@ -289,6 +296,7 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
       dueDate: input.dueDate,
       // Meaningless without a dueDate.
       dueTime: input.dueDate ? input.dueTime : undefined,
+      ...issueTarget(input.targetDate ?? null),
       estimate: input.estimate,
       completedAt: state.type === 'completed' ? now : null,
       canceledAt: state.type === 'canceled' ? now : null,
@@ -299,6 +307,18 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
   await recordCreated(ex, issue!.id, source);
   await notifyIssue(ex, { type: 'upsert', id: issue!.id });
   return issue!;
+}
+
+/**
+ * An issue's target columns. Checked here as well as in the zod schema, since connectors call the
+ * service directly: a day is what `dueDate` is for.
+ */
+function issueTarget(token: string | null) {
+  if (token && !isFuzzyToken(token)) throw new BadRequestError(`Invalid target date: ${token}`);
+  if (token && fuzzyResolution(token) === 'day') {
+    throw new BadRequestError('An issue target is a month, quarter, half-year or year, not a day');
+  }
+  return targetColumns(token);
 }
 
 /** `source` is who did it, for the activity history: 'user', 'mcp', or a connector id. */
@@ -343,6 +363,7 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput, source =
       }
       set.dueTime = patch.dueTime;
     }
+    if (patch.targetDate !== undefined) Object.assign(set, issueTarget(patch.targetDate));
     if (patch.estimate !== undefined) set.estimate = patch.estimate;
 
     let teamId = current!.teamId;

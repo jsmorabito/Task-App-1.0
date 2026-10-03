@@ -69,6 +69,7 @@ const summarize = (i: Awaited<ReturnType<typeof listIssues>>[number]) => ({
   priority: i.priority,
   dueDate: i.dueDate,
   dueTime: i.dueTime,
+  targetDate: i.targetDate,
   labels: i.labels.map((l) => l.name),
   project: i.project?.name ?? null,
   milestone: i.milestone?.name ?? null,
@@ -132,7 +133,7 @@ export function createMcpServer() {
     'create_issue',
     {
       description:
-        'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Status by name (default Todo). Description is Markdown.',
+        'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Status by name (default Todo). Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
       inputSchema: createIssueInput.shape,
     },
     async (args) => json(await createIssue(args, 'mcp')),
@@ -142,7 +143,7 @@ export function createMcpServer() {
     'update_issue',
     {
       description:
-        'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/dueTime/estimate. `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone. Clearing dueDate also clears dueTime; setting dueTime requires a dueDate (existing or in the same call). `teamKey`/`teamId` moves the issue to another team: it gets a new identifier there (the old one still resolves), the status of the same name or type, and that team\'s labels.',
+        'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/dueTime/targetDate/estimate. targetDate is YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (never a day: that is dueDate). `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone. Clearing dueDate also clears dueTime; setting dueTime requires a dueDate (existing or in the same call). `teamKey`/`teamId` moves the issue to another team: it gets a new identifier there (the old one still resolves), the status of the same name or type, and that team\'s labels.',
       inputSchema: { ref: issueRef, ...updateIssueInput.shape },
     },
     async ({ ref, ...patch }) => json(await updateIssue(ref, patch, 'mcp')),
@@ -225,7 +226,7 @@ export function createMcpServer() {
     'create_project',
     {
       description:
-        'Create a project. Status defaults to "planned". Goal is a one-line desired outcome (max 200 chars); description is Markdown. Target date is YYYY-MM-DD.',
+        'Create a project. Status defaults to "planned". Goal is a one-line desired outcome (max 200 chars); description is Markdown. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
       inputSchema: createProjectInput.shape,
     },
     async (args) => json(await createProject(args)),
@@ -235,7 +236,7 @@ export function createMcpServer() {
     'update_project',
     {
       description:
-        'Update a project. Omitted fields are unchanged; null (or an empty goal) clears description/goal/targetDate.',
+        'Update a project. Omitted fields are unchanged; null (or an empty goal) clears description/goal/startDate/targetDate. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
       inputSchema: { id: projectRef, ...updateProjectInput.shape },
     },
     async ({ id, ...patch }) => json(await updateProject(id, patch)),
@@ -245,7 +246,7 @@ export function createMcpServer() {
     'list_next_actions',
     {
       description:
-        'List every started project with its goal and its next action: the first open issue (not backlog) — in-progress issues first, then by milestone order, priority, due date. nextAction is null when nothing is eligible (backlog counts how many issues are parked). Complete one with update_issue({ ref: nextAction.identifier, stateId: nextAction.doneStateId }); the next issue is promoted automatically.',
+        'List every started project with its goal and its next action: the first open issue (not backlog) — in-progress issues first, then by milestone order, priority, due date. nextAction is null when nothing is eligible (backlog counts backlog issues; parked counts unstarted issues whose targetDate period has not begun, which are not eligible until it does). Complete one with update_issue({ ref: nextAction.identifier, stateId: nextAction.doneStateId }); the next issue is promoted automatically.',
       inputSchema: {},
     },
     async () => json(await listNextActions()),
@@ -348,7 +349,7 @@ export function createMcpServer() {
     'create_initiative',
     {
       description:
-        'Create an initiative. Status defaults to "planned", priority to 0 (1 urgent … 4 low). Description is Markdown; target date is YYYY-MM-DD. Team by teamId or teamKey (optional). Labels are initiative labels by name (created if new, separate from issue labels). projectIds links existing projects.',
+        'Create an initiative. Status defaults to "planned", priority to 0 (1 urgent … 4 low). Description is Markdown. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target. Team by teamId or teamKey (optional). Labels are initiative labels by name (created if new, separate from issue labels). projectIds links existing projects.',
       inputSchema: createInitiativeInput.shape,
     },
     async (args) => json(await createInitiative(args)),
@@ -358,7 +359,7 @@ export function createMcpServer() {
     'update_initiative',
     {
       description:
-        'Update an initiative. Omitted fields are unchanged; null clears description/targetDate/teamId; labels replaces the whole set. Use add/remove_project_to/from_initiative for projects.',
+        'Update an initiative. Omitted fields are unchanged; null clears description/startDate/targetDate/teamId; labels replaces the whole set. Use add/remove_project_to/from_initiative for projects. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
       inputSchema: { id: initiativeRef, ...updateInitiativeInput.shape },
     },
     async ({ id, ...patch }) => json(await updateInitiative(id, patch)),

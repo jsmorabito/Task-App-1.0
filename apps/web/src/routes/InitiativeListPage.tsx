@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { compareTargets, formatRange } from '@task-app/shared/fuzzy-date';
 import { ChevronRight, SquarePen } from 'lucide-react';
 import { cn } from 'cn';
 import { useMemo, useState } from 'react';
@@ -9,7 +10,7 @@ import { InitiativeStatusIcon, PriorityIcon } from '../components/Icons';
 import { Loading } from '../components/Loading';
 import { RoundButton } from '../components/PhoneHeader';
 import { TeamIcon } from '../components/TeamIcon';
-import { formatMonthDay } from '../lib/dates';
+import { todayISO } from '../lib/dates';
 import { INITIATIVE_STATUS_ORDER, INITIATIVE_STATUSES, type InitiativeStatus } from '../lib/meta';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type RouterOutputs } from '../lib/trpc';
@@ -19,9 +20,11 @@ type InitiativeListItem = RouterOutputs['initiative']['list'][number];
 
 const STATUS_LABEL = new Map(INITIATIVE_STATUSES.map((s) => [s.value, s.label]));
 
-/** Within a status: soonest target date first (none last), then name. */
+/** Within a status: soonest target date (by its period's last day) first, none last, then name. */
 const byTargetThenName = (a: InitiativeListItem, b: InitiativeListItem) =>
-  (a.targetDate ?? '9999').localeCompare(b.targetDate ?? '9999') || a.name.localeCompare(b.name);
+  (a.targetDate && b.targetDate
+    ? compareTargets(a.targetDate, b.targetDate)
+    : Number(!a.targetDate) - Number(!b.targetDate)) || a.name.localeCompare(b.name);
 
 export function InitiativeListPage() {
   const trpc = useTRPC();
@@ -105,12 +108,12 @@ export function InitiativeListPage() {
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {initiative.progress.percent}%
               </span>
-              {initiative.targetDate && (
+              {(initiative.startDate || initiative.targetDate) && (
                 <span
-                  className="w-12 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
-                  title={initiative.targetDate}
+                  className="shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+                  title={[initiative.startDate, initiative.targetDate].filter(Boolean).join(' → ')}
                 >
-                  {formatMonthDay(initiative.targetDate)}
+                  {formatRange(initiative.startDate, initiative.targetDate, todayISO())}
                 </span>
               )}
               {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}

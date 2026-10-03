@@ -1,3 +1,5 @@
+import { fuzzyEnd, fuzzyResolution, isOverdue, relativeFuzzy } from '@task-app/shared/fuzzy-date';
+
 // Issue due dates are plain `YYYY-MM-DD` strings (no time, no zone). Everything here works in the
 // *local* calendar — never `toISOString()`, which is UTC and puts evening tasks on tomorrow.
 
@@ -58,6 +60,20 @@ export function dueState(iso: string | null | undefined, today = todayISO()) {
         ? `Due in ${n} ${n === 1 ? 'day' : 'days'}`
         : `${n} ${n === 1 ? 'day' : 'days'} overdue`;
   return { days, label, overdue: days < 0 };
+}
+
+/**
+ * `dueState` for a fuzzy target (`2026-Q4`): a day counts down as before; a coarser period reads
+ * "Due this quarter" / "Due Q1 2027" until its whole period has passed, then counts days overdue
+ * from its last day.
+ */
+export function targetState(token: string | null | undefined, today = todayISO()) {
+  if (!token) return null;
+  if (fuzzyResolution(token) === 'day') return dueState(token, today);
+  if (isOverdue(token, today)) return dueState(fuzzyEnd(token), today);
+  const period = relativeFuzzy(token, today);
+  const label = `Due ${/^(This|Next) /.test(period) ? period[0]!.toLowerCase() + period.slice(1) : period}`;
+  return { days: null, label, overdue: false };
 }
 
 const monthYear = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });

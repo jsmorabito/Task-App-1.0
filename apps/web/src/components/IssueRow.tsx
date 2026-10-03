@@ -1,6 +1,7 @@
+import { formatFuzzy } from '@task-app/shared/fuzzy-date';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
-import { formatMonthDay, formatTime } from '../lib/dates';
+import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import type { IssueListItem } from '../lib/trpc';
 import type { useListNavigation } from '../lib/useListNavigation';
 import { IssueContextMenu } from './IssueContextMenu';
@@ -19,6 +20,7 @@ export function IssueRow({
   onPatch,
   first = false,
   showTime = false,
+  showTarget = false,
 }: {
   issue: IssueListItem;
   nav: ReturnType<typeof useListNavigation>;
@@ -26,11 +28,15 @@ export function IssueRow({
   /** The first row under a group header, which it must also clear when scrolled to. */
   first?: boolean;
   showTime?: boolean;
+  /** With no due date, show the target instead (Upcoming's Overdue: a missed target). */
+  showTarget?: boolean;
 }) {
   const to = `/issue/${issue.identifier}`;
   const due = showTime
     ? issue.dueTime && formatTime(issue.dueTime)
-    : issue.dueDate && formatMonthDay(issue.dueDate);
+    : issue.dueDate
+      ? formatMonthDay(issue.dueDate)
+      : showTarget && issue.targetDate && formatFuzzy(issue.targetDate, todayISO());
   return (
     <IssueContextMenu issue={issue}>
       <div
@@ -73,7 +79,11 @@ export function IssueRow({
             <span
               className={`${showTime ? 'w-16' : 'w-12'} shrink-0 text-right text-xs tabular-nums text-muted-foreground`}
               title={
-                issue.dueTime ? `${issue.dueDate} ${formatTime(issue.dueTime)}` : issue.dueDate!
+                issue.dueDate
+                  ? issue.dueTime
+                    ? `${issue.dueDate} ${formatTime(issue.dueTime)}`
+                    : issue.dueDate
+                  : `Target ${issue.targetDate}`
               }
             >
               {due}

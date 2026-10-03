@@ -26,6 +26,8 @@ import {
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { MarkdownToolbar } from '../components/MarkdownToolbar';
 import { DateChip, TimeChip } from '../components/Chip';
+import { FuzzyDateChip } from '../components/FuzzyDateFields';
+import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
@@ -136,6 +138,13 @@ export function IssuePhoneView({
               onChange={(dueTime) => patch({ dueTime: dueTime || null })}
             />
           )}
+          <FuzzyDateChip
+            variant="secondary"
+            label="Target date"
+            resolutions={ISSUE_TARGET_RESOLUTIONS}
+            value={issue.targetDate}
+            onChange={(targetDate) => patch({ targetDate })}
+          />
           <LabelsChip
             scope={{ teamId: issue.teamId }}
             labels={issue.labels}

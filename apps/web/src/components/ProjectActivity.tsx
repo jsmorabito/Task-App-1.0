@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { dueState, formatMonthDay, toISODate } from '../lib/dates';
+import { formatMonthDay, targetState, toISODate } from '../lib/dates';
 import { healthMeta, type ProjectHealth } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
 import { useTRPC, type ProjectActivityEntry, type ProjectDetail } from '../lib/trpc';
@@ -91,7 +91,7 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
 
   // A finished project isn't "overdue" any more.
   const finished = project.status === 'completed' || project.status === 'canceled';
-  const due = finished ? null : dueState(project.targetDate);
+  const due = finished ? null : targetState(project.targetDate);
   const last = context?.lastUpdate;
 
   return (

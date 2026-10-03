@@ -26,6 +26,7 @@ type IssueLike = {
   description: string | null;
   priority: number;
   dueDate: string | null;
+  targetDate: string | null;
   updatedAt: Date;
   team: { key: string };
   state: { name: string; type: ConnectorIssue['statusType'] };
@@ -42,6 +43,7 @@ const toConnectorIssue = (i: IssueLike): ConnectorIssue => ({
   statusType: i.state.type,
   priority: i.priority,
   dueDate: i.dueDate,
+  targetDate: i.targetDate,
   labels: i.labels.map((l) => l.name),
   updatedAt: i.updatedAt,
 });

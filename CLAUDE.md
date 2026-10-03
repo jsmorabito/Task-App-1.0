@@ -16,6 +16,7 @@ pnpm v10 workspaces + Turbo. Node 22.
 - `apps/server/` — Hono API + tRPC + Drizzle/Postgres + MCP server (stdio)
 - `apps/web/` — React 19 + Vite + React Router (library mode) + Tailwind v4 SPA
 - `packages/connectors/` — the `Connector` interface, the registry, and each integration
+- `packages/shared/` — pure code all three need (`@task-app/shared/fuzzy-date`)
 
 Ports: web `3100`, API `4100`, Postgres `5434` (chosen to avoid Mail's 3000/8787/5433 and Trainer's 3000/4000).
 
@@ -528,6 +529,30 @@ promotes the next on the refetch. Backlog never counts — that's how to park a 
 plain `issue.update`; Undo waits for that request before restoring. Quick-add is `project.quickAdd` →
 `addProjectIssue()`, not `issue.create`: that would land in Backlog, invisible here, so it picks an unstarted state of
 the team of the project's newest issue. MCP: `list_next_actions`. Behavior spec: the OpenSpec capability `next-actions`.
+
+### Fuzzy dates (`packages/shared/src/fuzzy-date.ts`, `services/fuzzy-columns.ts`, web `components/FuzzyDatePicker.tsx`)
+
+Linear's start/target dates. A fuzzy date is a period at `day | month | quarter | half | year`, written as one token:
+`2026-10-15`, `2026-11`, `2026-Q4`, `2026-H2`, `2026`. The API, MCP, Obsidian and history speak tokens; the tables store
+an **anchor date + a `date_resolution`** — a start on its period's first day, a target on its last — so SQL sorts and
+compares plain dates (`ORDER BY target_date`, overdue = last day < today). `fuzzy-columns.ts` converts at the service
+boundary: `startColumns`/`targetColumns` on write, `presentDates` on every read (nested `project` rows too). **Any new
+read of these columns must go through `presentDates`/`tokenOf`**, or the client gets `2026-12-31` instead of `2026-Q4`.
+The pure module lives in its own workspace package, `@task-app/shared` (server, web and connectors all need it; the
+connectors package can't import the server), and is unit-tested there.
+
+- Projects and initiatives: `startDate` + `targetDate`, any resolution, start ≤ target (checked on the merged row, so a
+  one-sided patch can't invert it). Milestones stay day-only.
+- Issues: a `targetDate` of month/quarter/half/year only — **never a day; that is `dueDate`**, which is untouched and still
+  the only thing that places an issue on the week board, month grid and calendar feed. The two are independent. No start
+  date on issues. History field `target` (token snapshots); Obsidian `target:` frontmatter (an unreadable value is left in
+  the note untouched); Upcoming's List groups target-only issues by period after the dated days (`upcomingGroups`).
+- Next actions: an _unstarted_ issue whose target period hasn't begun is **parked** (`isParked`), not eligible; rows
+  report `parked`. That is the way to defer a task to "next quarter".
+- Web: one `FuzzyDatePicker` (tabs per allowed resolution; popover on desktop, `PhoneModal` on phones); `FuzzyDateField`
+  (desktop property), `FuzzyDateChip`, and `DateRangeChip` (phone: one chip reading `Jun 29 → H2 2026`, its menu opens
+  the start or target picker from `onCloseAutoFocus`). Labels: `formatFuzzy` / `formatRange`; due copy: `targetState`.
+  Sort targets with `compareTargets`, never by the token string.
 
 ### Teams page (`routes/TeamListPage.tsx`, `components/CreateTeamDialog.tsx`)
 

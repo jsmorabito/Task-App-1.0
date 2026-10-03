@@ -13,6 +13,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/connectors/package.json packages/connectors/
+COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
@@ -29,10 +30,12 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/connectors/package.json packages/connectors/
+COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile --prod --filter @task-app/server...
 
 COPY apps/server apps/server
 COPY packages/connectors packages/connectors
+COPY packages/shared packages/shared
 COPY --from=build /app/apps/web/dist apps/web/dist
 
 # Nothing needs root at runtime.

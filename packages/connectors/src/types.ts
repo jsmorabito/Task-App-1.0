@@ -15,6 +15,8 @@ export type ConnectorIssue = {
   priority: number;
   /** YYYY-MM-DD */
   dueDate: string | null;
+  /** Fuzzy target (`2026-11`, `2026-Q4`, `2026-H2`, `2026`), independent of the due date. */
+  targetDate: string | null;
   labels: string[];
   updatedAt: Date;
 };
@@ -26,18 +28,24 @@ export type NewIssue = {
   status?: string;
   priority?: number;
   dueDate?: string;
+  /** A month, quarter, half-year or year token; never a day. */
+  targetDate?: string;
   labels?: string[];
   /** Defaults to the first team. */
   teamKey?: string;
 };
 
-/** Omitted fields are unchanged; `null` clears description/dueDate. `labels` replaces all labels. */
+/**
+ * Omitted fields are unchanged; `null` clears description/dueDate/targetDate. `labels` replaces all
+ * labels.
+ */
 export type IssuePatch = {
   title?: string;
   description?: string | null;
   status?: string;
   priority?: number;
   dueDate?: string | null;
+  targetDate?: string | null;
   labels?: string[];
 };
 

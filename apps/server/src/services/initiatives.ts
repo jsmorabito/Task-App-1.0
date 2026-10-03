@@ -1,6 +1,7 @@
 import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { NotFoundError } from './errors';
+import { assertDateRange, presentDates, startColumns, targetColumns } from './fuzzy-columns';
 import { liveProject } from './live-projects';
 import { progressPercent } from './project-activity-feed';
 import type {
@@ -180,7 +181,7 @@ export async function listInitiatives(filter: ListInitiativesInput = {}) {
     rows.map((r) => r.id),
   );
   return rows.map(({ labels, projects: links, ...rest }) => ({
-    ...rest,
+    ...presentDates(rest),
     labels: labels.map((l) => l.label).toSorted(byName),
     // A trashed project keeps its link (for a restore) but doesn't count.
     projectCount: links.filter((l) => !l.project.deletedAt).length,
@@ -206,17 +207,21 @@ export async function getInitiative(id: string) {
   ]);
   const { labels, projects: links, ...rest } = row;
   return {
-    ...rest,
+    ...presentDates(rest),
     labels: labels.map((l) => l.label).toSorted(byName),
     projects: links
       .filter((l) => !l.project.deletedAt)
-      .map((l) => ({ ...l.project, progress: perProject.get(l.projectId) ?? NO_PROGRESS }))
+      .map((l) => ({
+        ...presentDates(l.project),
+        progress: perProject.get(l.projectId) ?? NO_PROGRESS,
+      }))
       .toSorted(byName),
     progress: overall.get(row.id) ?? NO_PROGRESS,
   };
 }
 
 export async function createInitiative(input: CreateInitiativeInput) {
+  assertDateRange(input.startDate, input.targetDate);
   const id = await db.transaction(async (tx) => {
     const teamId = await resolveTeamId(tx, input);
     const projectIds = [...new Set(input.projectIds ?? [])];
@@ -228,7 +233,8 @@ export async function createInitiative(input: CreateInitiativeInput) {
         description: input.description,
         status: input.status,
         priority: input.priority,
-        targetDate: input.targetDate,
+        ...startColumns(input.startDate ?? null),
+        ...targetColumns(input.targetDate ?? null),
         teamId,
       })
       .returning({ id: initiatives.id });
@@ -246,7 +252,8 @@ export async function updateInitiative(id: string, patch: UpdateInitiativeInput)
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.status !== undefined) set.status = patch.status;
     if (patch.priority !== undefined) set.priority = patch.priority;
-    if (patch.targetDate !== undefined) set.targetDate = patch.targetDate;
+    if (patch.startDate !== undefined) Object.assign(set, startColumns(patch.startDate));
+    if (patch.targetDate !== undefined) Object.assign(set, targetColumns(patch.targetDate));
     const teamId = await resolveTeamId(tx, patch);
     if (teamId !== undefined) set.teamId = teamId;
 
@@ -255,8 +262,11 @@ export async function updateInitiative(id: string, patch: UpdateInitiativeInput)
       .update(initiatives)
       .set(set)
       .where(eq(initiatives.id, id))
-      .returning({ id: initiatives.id });
+      .returning();
     if (!updated) throw new NotFoundError(`Initiative ${id} not found`);
+    // On the merged row, so a one-sided patch can't invert the range (the throw rolls it back).
+    const dates = presentDates(updated);
+    assertDateRange(dates.startDate, dates.targetDate);
     if (patch.labels) await setLabels(tx, id, patch.labels);
   });
   return getInitiative(id);

@@ -1,6 +1,7 @@
+import { formatFuzzy, isFuzzyToken } from '@task-app/shared/fuzzy-date';
 import { Link2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { formatMonthDay, formatTime } from '../lib/dates';
+import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
 import { AVATARS } from '../lib/pixelArt';
 import type { IssueDetail } from '../lib/trpc';
@@ -131,6 +132,8 @@ const nameOf = (v: unknown) =>
   v && typeof v === 'object' && 'name' in v ? String((v as { name: unknown }).name) : null;
 const priorityLabel = (v: unknown) => PRIORITIES.find((p) => p.value === v)?.label ?? String(v);
 const dateLabel = (v: unknown) => (typeof v === 'string' ? formatMonthDay(v) : null);
+const targetLabel = (v: unknown) =>
+  typeof v === 'string' && isFuzzyToken(v) ? formatFuzzy(v, todayISO()) : null;
 const timeLabel = (v: unknown) => (typeof v === 'string' ? formatTime(v) : null);
 
 /** The sentence after the actor, e.g. "changed status from Backlog to Todo". */
@@ -177,6 +180,17 @@ export function describe({
       ) : (
         <>
           set the due time to <B>{timeLabel(to)}</B>
+        </>
+      );
+    case 'target':
+      if (!to) return 'removed the target date';
+      return from ? (
+        <>
+          changed the target from <B>{targetLabel(from)}</B> to <B>{targetLabel(to)}</B>
+        </>
+      ) : (
+        <>
+          set the target to <B>{targetLabel(to)}</B>
         </>
       );
     case 'project':

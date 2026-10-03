@@ -1,3 +1,4 @@
+import { fuzzyResolution, isFuzzyToken } from '@task-app/shared/fuzzy-date';
 import { z } from 'zod';
 
 // Shared by tRPC and MCP so both accept exactly the same shapes.
@@ -6,6 +7,18 @@ export const priority = z.number().int().min(0).max(4);
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
 // 24-hour local wall-clock time, no timezone — only meaningful alongside a dueDate.
 const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm');
+/**
+ * A fuzzy date (Linear's start/target dates): `2026-10-15`, `2026-11`, `2026-Q4`, `2026-H2` or `2026`.
+ * A plain `YYYY-MM-DD` is day resolution, so exact dates keep working.
+ */
+export const fuzzyToken = z
+  .string()
+  .refine(isFuzzyToken, 'Expected YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY');
+/** An issue's target: a fuzzy date coarser than a day (an exact day is what `dueDate` is for). */
+export const issueTargetToken = fuzzyToken.refine(
+  (t) => !isFuzzyToken(t) || fuzzyResolution(t) !== 'day',
+  'An issue target is a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY); use dueDate for a day',
+);
 /** An issue uuid or its identifier, e.g. "TSK-12". */
 export const issueRef = z.string().min(1);
 const labelNames = z.array(z.string().trim().min(1));
@@ -31,6 +44,8 @@ export const createIssueInput = z.object({
   parentRef: issueRef.optional(),
   dueDate: dateString.optional(),
   dueTime: timeString.optional(),
+  // Roughly when: a month, quarter, half-year or year token. Independent of dueDate.
+  targetDate: issueTargetToken.optional(),
   estimate: z.number().int().optional(),
   labels: labelNames.optional(),
 });
@@ -55,6 +70,7 @@ export const updateIssueInput = z.object({
   // Cleared automatically when dueDate is cleared. Setting it requires dueDate to be set already
   // or in the same patch — the service layer rejects a time with no date.
   dueTime: timeString.nullable().optional(),
+  targetDate: issueTargetToken.nullable().optional(),
   estimate: z.number().int().nullable().optional(),
   // Replaces the issue's labels.
   labels: labelNames.optional(),
@@ -96,7 +112,8 @@ export const createProjectInput = z.object({
   description: z.string().optional(),
   goal: projectGoal.optional(),
   status: projectStatusValue.optional(),
-  targetDate: dateString.optional(),
+  startDate: fuzzyToken.optional(),
+  targetDate: fuzzyToken.optional(),
 });
 export type CreateProjectInput = z.infer<typeof createProjectInput>;
 
@@ -106,7 +123,8 @@ export const updateProjectInput = z.object({
   description: z.string().nullable().optional(),
   goal: projectGoal.nullable().optional(),
   status: projectStatusValue.optional(),
-  targetDate: dateString.nullable().optional(),
+  startDate: fuzzyToken.nullable().optional(),
+  targetDate: fuzzyToken.nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof updateProjectInput>;
 
@@ -214,7 +232,8 @@ export const createInitiativeInput = z.object({
   description: z.string().optional(),
   status: initiativeStatusValue.optional(),
   priority: priority.optional(),
-  targetDate: dateString.optional(),
+  startDate: fuzzyToken.optional(),
+  targetDate: fuzzyToken.optional(),
   // Owning team, by id or key. Optional: an initiative can belong to no team.
   teamId: z.uuid().optional(),
   teamKey: z.string().optional(),
@@ -230,7 +249,8 @@ export const updateInitiativeInput = z.object({
   description: z.string().nullable().optional(),
   status: initiativeStatusValue.optional(),
   priority: priority.optional(),
-  targetDate: dateString.nullable().optional(),
+  startDate: fuzzyToken.nullable().optional(),
+  targetDate: fuzzyToken.nullable().optional(),
   teamId: z.uuid().nullable().optional(),
   teamKey: z.string().optional(),
   // Replaces the initiative's labels.

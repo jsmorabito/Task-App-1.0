@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { formatRange } from '@task-app/shared/fuzzy-date';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,7 @@ import { ProjectStatusIcon } from '../components/Icons';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { Loading } from '../components/Loading';
 import { ProjectsSwitch } from '../components/ViewSwitch';
-import { formatMonthDay } from '../lib/dates';
+import { todayISO } from '../lib/dates';
 import { PROJECT_STATUSES, type ProjectStatus } from '../lib/meta';
 import { useTRPC, type ProjectListItem } from '../lib/trpc';
 
@@ -68,12 +69,12 @@ export function ProjectListPage() {
             >
               <ProjectStatusIcon status={project.status} />
               <span className="min-w-0 flex-1 truncate">{project.name}</span>
-              {project.targetDate && (
+              {(project.startDate || project.targetDate) && (
                 <span
                   className="shrink-0 text-xs tabular-nums text-muted-foreground"
-                  title={project.targetDate}
+                  title={[project.startDate, project.targetDate].filter(Boolean).join(' → ')}
                 >
-                  {formatMonthDay(project.targetDate)}
+                  {formatRange(project.startDate, project.targetDate, todayISO())}
                 </span>
               )}
             </Link>

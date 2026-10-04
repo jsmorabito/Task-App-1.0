@@ -167,6 +167,7 @@ export function CreateIssueSheet({
                 onChange={f.description.onChange}
                 placeholder="Description…"
                 toolbar="inline"
+                autoGrow={false}
                 // Fills the sheet, so a tap anywhere below the title lands in it.
                 className="mt-2 min-h-0 flex-1 resize-none text-base md:text-base"
               />

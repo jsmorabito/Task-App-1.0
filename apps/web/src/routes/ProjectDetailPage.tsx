@@ -416,7 +416,7 @@ export function ProjectOverviewTab() {
       defaultValue={project.description ?? ''}
       onBlur={(value) => value !== saved.current && patch({ description: value || null })}
       placeholder="Add a description…"
-      rows={phone ? 3 : 6}
+      rows={phone ? undefined : 6}
       toolbar={phone ? 'floating' : undefined}
       className={
         phone

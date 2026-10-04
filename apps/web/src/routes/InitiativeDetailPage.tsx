@@ -167,7 +167,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
         value !== (initiative.description ?? '') && patch({ description: value || null })
       }
       placeholder="Add a description…"
-      rows={phone ? 3 : 6}
+      rows={phone ? undefined : 6}
       toolbar={phone ? 'floating' : undefined}
       className={
         phone

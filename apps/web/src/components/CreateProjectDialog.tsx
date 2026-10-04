@@ -54,7 +54,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="top-[15vh] translate-y-0 gap-0 sm:max-w-xl"
+        className="top-[15vh] max-h-[80vh] translate-y-0 gap-0 overflow-y-auto sm:max-w-xl"
       >
         <DialogTitle className="sr-only">Create project</DialogTitle>
         <form

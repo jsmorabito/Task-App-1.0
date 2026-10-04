@@ -254,13 +254,24 @@ function MonthView({ memoryKey }: { memoryKey: string }) {
     return map;
   }, [issues]);
 
-  // j/k walk a day, h/l cross days (week by week, as the grid reads).
+  // Issues whose target is this month and that have no due day (a due date puts it on the grid).
+  const monthTarget = month.slice(0, 7);
+  const targeted = useMemo(
+    () =>
+      (issues ?? [])
+        .filter((i) => i.targetDate === monthTarget && !i.dueDate && i.state.type !== 'canceled')
+        .sort(byManualOrder),
+    [issues, monthTarget],
+  );
+
+  // j/k walk a day, h/l cross days (week by week, as the grid reads). The target strip is the
+  // first column on desktop.
   const columns = useMemo(
     () =>
       phone
         ? [(byDay.get(selectedDay) ?? []).map((i) => i.id)]
-        : days.map((d) => (byDay.get(d) ?? []).map((i) => i.id)),
-    [phone, byDay, days, selectedDay],
+        : [targeted.map((i) => i.id), ...days.map((d) => (byDay.get(d) ?? []).map((i) => i.id))],
+    [phone, byDay, days, selectedDay, targeted],
   );
   const nav = useListNavigation({ columns, onOpen: openIssue, memoryKey });
   useIssueShortcuts(issues?.find((i) => i.id === nav.selected));
@@ -376,6 +387,24 @@ function MonthView({ memoryKey }: { memoryKey: string }) {
           {(byDay.get(selectedDay) ?? []).length === 0 && (
             <p className="p-4 text-sm text-muted-foreground">Nothing due.</p>
           )}
+          {targeted.length > 0 && (
+            <>
+              <div className="flex h-8 items-center gap-2 border-t border-border bg-panel pr-2 pl-4 text-sm font-medium">
+                <TargetHeading target={monthTarget} today={today} />
+                <span className="text-muted-foreground">{targeted.length}</span>
+              </div>
+              {targeted.map((issue, i) => (
+                <IssueRow
+                  key={issue.id}
+                  issue={issue}
+                  nav={nav}
+                  onPatch={patch}
+                  first={i === 0}
+                  showTime={false}
+                />
+              ))}
+            </>
+          )}
         </>
       )}
 
@@ -397,6 +426,27 @@ function MonthView({ memoryKey }: { memoryKey: string }) {
               draggingId && 'cursor-grabbing',
             )}
           >
+            {targeted.length > 0 && (
+              <section
+                aria-label={relativeFuzzy(monthTarget, today)}
+                className="border-b border-border px-2 py-1.5"
+              >
+                <h2 className="px-1 pb-1 text-xs text-muted-foreground lowercase">
+                  {relativeFuzzy(monthTarget, today)}
+                </h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-2 gap-y-0.5">
+                  {targeted.map((issue) => (
+                    <DraggableChip
+                      key={issue.id}
+                      issue={issue}
+                      dragging={draggingId === issue.id}
+                      nav={nav}
+                      onPatch={patch}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
             <div className="sticky top-0 z-[5] grid grid-cols-7 border-b border-border bg-background text-xs text-muted-foreground">
               {days.slice(0, 7).map((d) => (
                 <span key={d} className="px-2 py-1.5">

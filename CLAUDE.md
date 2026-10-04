@@ -272,6 +272,8 @@ tooltip, or peer-checked native radio anywhere in the app:
   or `meta: { errorToast: false }` when it shows its own error (forms: the create dialogs, login, composers) — so don't
   add an inline error banner for a mutation that isn't a form. Use success toasts sparingly, for results you can't see
   (reminder set) or can undo (`action: { label: 'Undo', onClick }`, like the inbox's archive).
+  Creating an issue shows Linear's "Issue created" toast (`toastIssueCreated`, `components/IssueCreatedToast.tsx`):
+  View issue, copy link / ID on hover, and ⌘⌥O opens the newest one's issue.
 - Dialogs that must control focus (the palette hands focus to the next dialog from `onCloseAutoFocus`) use
   `Dialog`/`DialogContent` directly rather than `CommandDialog`, which doesn't pass those props through.
 - `Tooltip` needs `TooltipProvider` once at the root (`main.tsx`); it's not per-component.

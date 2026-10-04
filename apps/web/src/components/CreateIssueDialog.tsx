@@ -6,11 +6,13 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PRIORITIES, RECURRENCE_UNITS, type RecurrenceUnit } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
+import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 import { FuzzyDateField } from './FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from './FuzzyDatePicker';
 import { CreateIssueSheet } from './CreateIssueSheet';
+import { toastIssueCreated } from './IssueCreatedToast';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineInput, InlineMarkdownEditor } from './InlineField';
 import { LabelsField } from './Labels';
@@ -71,11 +73,10 @@ export function CreateIssueDialog({
   // No explicit choice shows the first team in the list, and that is the team sent: `team.list` is
   // in hierarchy order, so it isn't necessarily the server's default (the oldest team).
   const team = teams?.find((t) => t.key === teamKey) ?? teams?.[0];
-  // Only the phone sheet has a status chip.
   const { data: states } = useQuery(
     trpc.state.list.queryOptions(
       { teamId: team?.id ?? '' },
-      { enabled: phone && !!team, staleTime: 60_000 },
+      { enabled: !!team, staleTime: 60_000 },
     ),
   );
   const defaultState = states?.find((s) => s.type === 'backlog') ?? states?.[0];
@@ -89,12 +90,13 @@ export function CreateIssueDialog({
   const create = useMutation(
     trpc.issue.create.mutationOptions({
       meta: { errorToast: false }, // shown in the form
-      onSuccess: async () => {
+      onSuccess: async (issue) => {
         await Promise.all([
           queryClient.invalidateQueries(trpc.issue.pathFilter()),
           queryClient.invalidateQueries(trpc.milestone.pathFilter()),
         ]);
         onClose();
+        toastIssueCreated(issue);
       },
     }),
   );
@@ -110,6 +112,7 @@ export function CreateIssueDialog({
           queryClient.invalidateQueries(trpc.issue.pathFilter()),
         ]);
         onClose();
+        toast.success('Recurring issue created');
       },
     }),
   );
@@ -173,6 +176,16 @@ export function CreateIssueDialog({
     indent: t.depth,
     icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
   }));
+  const statusOptions = (states ?? []).map((s) => ({
+    value: s.id,
+    label: s.name,
+    icon: <StatusIcon type={s.type} />,
+  }));
+  const changeTeam = (key: string) => {
+    setTeamKey(key);
+    // Statuses are per team.
+    setStateId('');
+  };
   const changeProject = (id: string) => {
     setProjectId(id);
     // A milestone only exists within its project.
@@ -188,11 +201,7 @@ export function CreateIssueDialog({
           team: {
             value: team?.key ?? '',
             options: teamOptions,
-            onChange: (key) => {
-              setTeamKey(key);
-              // Statuses are per team.
-              setStateId('');
-            },
+            onChange: changeTeam,
           },
           status: {
             value: stateId || defaultState?.id || '',
@@ -269,6 +278,16 @@ export function CreateIssueDialog({
           />
 
           <div className="mt-3 grid grid-cols-2 gap-2">
+            {/* Recurring templates have no status: each spawned issue starts in the default one. */}
+            {!recurring && (
+              <PickerField
+                label="Status"
+                value={stateId || defaultState?.id || ''}
+                options={statusOptions}
+                onChange={setStateId}
+                placeholder="Change status…"
+              />
+            )}
             <PriorityPicker value={priority} onChange={setPriority} />
             {recurring ? (
               <Button
@@ -338,7 +357,7 @@ export function CreateIssueDialog({
               <PickerField
                 value={team!.key}
                 options={teamOptions}
-                onChange={setTeamKey}
+                onChange={changeTeam}
                 placeholder="Choose team…"
               />
             )}

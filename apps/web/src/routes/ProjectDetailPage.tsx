@@ -311,6 +311,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           <span>/</span>
           <span className="truncate">{project.name}</span>
           <FavoriteButton kind="project" id={project.id} />
+          <ProjectMenu compact onDelete={confirmDelete} />
         </div>
 
         {title}
@@ -354,9 +355,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           <ProjectInitiatives projectId={project.id} {...pickerProps('initiatives')} />
         </Field>
 
-        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
-          <Trash2 /> Delete project
-        </Button>
         {deleteDialog}
       </aside>
     </div>
@@ -640,19 +638,25 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** The server's `TRASH_RETENTION_DAYS`. */
 const TRASH_DAYS = 30;
 
-function ProjectMenu({ onDelete }: { onDelete: () => void }) {
+function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: boolean }) {
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
   // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
   const deleting = useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <RoundButton aria-label="More actions">
-          <MoreHorizontal />
-        </RoundButton>
+        {compact ? (
+          <Button variant="ghost" size="icon-xs" aria-label="More actions">
+            <MoreHorizontal />
+          </Button>
+        ) : (
+          <RoundButton aria-label="More actions">
+            <MoreHorizontal />
+          </RoundButton>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="end"
+        align={compact ? 'start' : 'end'}
         className="min-w-48"
         onCloseAutoFocus={(e) => {
           if (!deleting.current) return;

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   Box,
   CalendarDays,
@@ -15,13 +16,16 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Link, Outlet, useParams } from 'react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link, Outlet, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { BottomTabBar } from '../components/BottomTabBar';
 import { FloatingMarkdownToolbar } from '../components/MarkdownToolbar';
-import { CommandPalette } from '../components/CommandPalette';
+import { CommandPalette, type PalettePage } from '../components/CommandPalette';
+import { shortcutText } from '../components/ShortcutKeys';
+import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
 import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
@@ -36,8 +40,8 @@ import { TabBar } from '../components/TabBar';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useTRPC } from '../lib/trpc';
-import { useHotkey } from '../lib/useHotkey';
-import { modKeyLabel, useModHotkey } from '../lib/useModHotkey';
+import { SHORTCUTS } from '../lib/shortcuts';
+import { digitOf, modKeyLabel, useShortcut } from '../lib/useShortcut';
 import { useSidebarCollapsed } from '../lib/useSidebarCollapsed';
 import {
   SIDEBAR_MAX_WIDTH,
@@ -67,6 +71,10 @@ export function Layout() {
   const [creatingInitiative, setCreatingInitiative] = useState(false);
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // The page the palette opens on: "O then P" opens it listing projects, like Linear.
+  const [palettePage, setPalettePage] = useState<PalettePage>(null);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const pixel = usePixelArt();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
@@ -141,27 +149,85 @@ export function Layout() {
     [setWidth],
   );
 
-  useHotkey(
-    'c',
-    useCallback(() => setCreating(true), []),
-  );
-  useHotkey(
-    '?',
-    useCallback(() => setShortcutsOpen(true), []),
-  );
+  const toggleSidebar = useCallback(() => {
+    setCollapsed((c) => !c);
+    setPeeking(false);
+  }, [setCollapsed]);
+  const openPalette = (page: PalettePage = null) => {
+    setPalettePage(page);
+    setPaletteOpen(true);
+  };
+
+  useShortcut(SHORTCUTS.newIssue, () => setCreating(true));
+  useShortcut(SHORTCUTS.newProject, () => setCreatingProject(true));
+  useShortcut(SHORTCUTS.shortcuts, () => setShortcutsOpen(true), { inFields: true });
   // Off while another dialog is up, so the palette never stacks on it.
-  useModHotkey(
-    'k',
-    useCallback(() => setPaletteOpen((open) => !open), []),
-    !creating && !creatingProject && !creatingInitiative && !creatingTeam && !shortcutsOpen,
+  useShortcut(
+    SHORTCUTS.palette,
+    () => {
+      setPalettePage(null);
+      setPaletteOpen((open) => !open);
+    },
+    {
+      inFields: true,
+      overDialogs: true,
+      // ⌘K on selected text in an editor makes it a link (`lib/markdown/keymap.ts`).
+      when: (e) =>
+        !(
+          (e.target as HTMLElement | null)?.closest?.('[contenteditable="true"]') &&
+          !(window.getSelection()?.isCollapsed ?? true)
+        ),
+      enabled:
+        !creating && !creatingProject && !creatingInitiative && !creatingTeam && !shortcutsOpen,
+    },
   );
-  useModHotkey(
-    '\\',
-    useCallback(() => {
-      setCollapsed((c) => !c);
-      setPeeking(false);
-    }, [setCollapsed]),
+  useShortcut(SHORTCUTS.search, () => openPalette());
+  useShortcut(SHORTCUTS.openIssue, () => openPalette('open-issue'));
+  useShortcut(SHORTCUTS.openFavorite, () => openPalette('open-favorite'));
+  useShortcut(SHORTCUTS.openProject, () => openPalette('open-project'));
+  useShortcut(SHORTCUTS.openTeam, () => openPalette('open-team'));
+  useShortcut(SHORTCUTS.openInitiative, () => openPalette('open-initiative'));
+  useShortcut(SHORTCUTS.toggleSidebar, toggleSidebar, { inFields: true });
+
+  useShortcut(SHORTCUTS.goInbox, () => navigate('/inbox'));
+  useShortcut(SHORTCUTS.goMyIssues, () => navigate('/'));
+  useShortcut(SHORTCUTS.goAllIssues, () => navigate('/'));
+  useShortcut(SHORTCUTS.goUpcoming, () => navigate('/upcoming'));
+  useShortcut(SHORTCUTS.goProjects, () => navigate('/projects'));
+  useShortcut(SHORTCUTS.goInitiatives, () => navigate('/initiatives'));
+  useShortcut(SHORTCUTS.goSettings, () => navigate('/settings'));
+  useShortcut(SHORTCUTS.goTrash, () => navigate('/trash'));
+  // Ctrl+Shift+1…9: the sidebar's teams, in order.
+  useShortcut(SHORTCUTS.goToTeam, (e) => {
+    const team = teams?.[(digitOf(e) ?? 0) - 1];
+    if (team) navigate(`/team/${team.key}`);
+  });
+  useShortcut(SHORTCUTS.copyPageUrl, () =>
+    navigator.clipboard.writeText(window.location.href).then(
+      () => toast('Copied page URL'),
+      () => toast.error("Couldn't copy the URL"),
+    ),
   );
+  useShortcut(SHORTCUTS.dismissToasts, () => toast.dismiss(), {
+    inFields: true,
+    overDialogs: true,
+  });
+
+  // ⌥⇧Q, only when sign-in is on (there is nothing to sign out of otherwise).
+  const { data: session } = useQuery({
+    queryKey: SESSION_KEY,
+    queryFn: fetchSession,
+    staleTime: Infinity,
+  });
+  const signOut = useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      // As Settings does: drop the cached data but keep the session query AuthGate watches.
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] });
+      queryClient.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: false });
+    },
+  });
+  useShortcut(SHORTCUTS.logout, () => signOut.mutate(), { enabled: !!session?.authEnabled });
 
   // `skyActive` is for the floating (collapsed) sidebar, which draws its own sky, and only while
   // shown, so its canvas — a ResizeObserver plus a once-a-minute day/night redraw — doesn't run for
@@ -187,17 +253,16 @@ export function Layout() {
                 <SquarePen />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="right">New issue (C)</TooltipContent>
+            <TooltipContent side="right">
+              New issue ({shortcutText(SHORTCUTS.newIssue)})
+            </TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon-xs"
-                onClick={() => {
-                  setCollapsed((c) => !c);
-                  setPeeking(false);
-                }}
+                onClick={toggleSidebar}
                 aria-label={collapsed ? 'Pin sidebar open' : 'Collapse sidebar'}
                 className="text-muted-foreground"
               >
@@ -205,7 +270,7 @@ export function Layout() {
               </Button>
             </TooltipTrigger>
             <TooltipContent side="right">
-              {collapsed ? 'Pin sidebar open' : 'Collapse sidebar'} ({modKeyLabel()}\)
+              {collapsed ? 'Pin sidebar open' : 'Collapse sidebar'} ([)
             </TooltipContent>
           </Tooltip>
         </div>
@@ -213,7 +278,7 @@ export function Layout() {
 
       <Button
         variant="outline"
-        onClick={() => setPaletteOpen(true)}
+        onClick={() => openPalette()}
         className="justify-between text-muted-foreground hover:text-foreground"
       >
         <span className="flex items-center gap-2">
@@ -450,11 +515,12 @@ export function Layout() {
         </div>
       </div>
 
-      <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => setPaletteOpen(true)} />
+      <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => openPalette()} />
       <FloatingMarkdownToolbar />
 
       <CommandPalette
         open={paletteOpen}
+        initialPage={palettePage}
         onOpenChange={setPaletteOpen}
         onCreateIssue={() => setCreating(true)}
         onCreateProject={() => setCreatingProject(true)}

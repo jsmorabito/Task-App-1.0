@@ -331,7 +331,7 @@ same selection (hover = select), so there is one highlight; rows carry `data-row
 and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invariants:
 
 - **Shortcuts are suspended** while a text field has focus _or_ any `[role="dialog"][data-state="open"]` exists (popovers
-  are dialogs too): `shortcutsSuspended()` in `lib/shortcuts.ts`, used by both `useHotkey` and this hook. The dialog
+  are dialogs too): `shortcutsSuspended()` in `lib/shortcuts.ts`, used by both `useShortcut` and this hook. The dialog
   check matters: Radix traps focus in a dialog, so a bare key can land on a dialog button while whatever is behind it is
   still listening. Any new bare-key shortcut must go through it.
 - **Going Back restores the selection and scroll offset**, keyed by history entry (`location.key`, in a module-level
@@ -351,9 +351,20 @@ and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invar
   header (40px); a group's first row also clears the group header (32px).
 - **Tell a real pointer move from a scroll-induced one by coordinates**, not `movementX` (browsers fire a mousemove at
   unchanged coordinates when content scrolls under a still pointer).
-- **The `?` sheet** (`ShortcutsDialog`, opened by `?` or the palette's "Keyboard shortcuts") renders `SHORTCUT_GROUPS` in
-  `lib/shortcuts.ts`. The bindings live in `Layout.tsx` and `useListNavigation.ts`, not there: when you add or change a
-  shortcut, update the list too. ⌘K is disabled while the create dialog or the sheet is open.
+- **Shortcuts are Linear's** (`docs/linear-shortcuts.md` lists Linear's whole sheet, marked Bound / Later / Skip — when a
+  feature lands, give it Linear's key from there). Every binding is an entry in `SHORTCUTS` (`lib/shortcuts.ts`), written
+  `mod+shift+m` (chord) or `g i` (sequence: "G then I"), and bound with `useShortcut(SHORTCUTS.x, handler, opts)`
+  (`lib/useShortcut.ts`): one capture-phase `window` listener, newest binding wins, a match is consumed
+  (`stopPropagation`), so it runs before `useListNavigation`'s own listener. Letters and modified punctuation match the
+  physical key too (⌥F types "ƒ" on a Mac, ⇧, types "<"); bare punctuation matches the character only (`?` vs `/`).
+  Bare/⇧ keys are suspended like the list's; modifier chords also skip text fields and open overlays unless
+  `inFields` / `overDialogs`. A sequence's first key isn't consumed (a list's `o`/`p` still work); if something else
+  prevents it, the sequence is off. Issue-wide actions (copy, ⌥F, ⌘⌫, ⌘⇧D) are `useIssueShortcuts(issue)`, called by the
+  issue page and with the selected row by the lists/boards. "O then …" opens the palette on a page (`PalettePage`).
+- **The `?` / ⌘/ sheet** (`ShortcutsDialog`, Linear's right-hand panel with a search field) renders `SHORTCUT_GROUPS`.
+  A few keys are bound outside `useShortcut` and only listed (`useListNavigation`, the toast's ⌘⌥O, ⌘Enter in forms, the
+  CodeMirror keymap): change the list with them. Render a binding with `ShortcutKeys` / `BindingKeys`, not hand-made
+  `Kbd`s. ⌘K is disabled while the create dialog or the sheet is open, and left to the editor (link) over selected text.
 - **Board mode:** pass `columns` (ids per column, in display order) instead of `ids`: `j`/`k` stay in a column, `h`/`l`
   (and `←`/`→`) move to the nearest non-empty column. `WeekBoardPage` is keyed like `IssueListPage` for the same reason.
 - Render keys with the shadcn `Kbd` / `KbdGroup`, not a hand-styled `<kbd>`.
@@ -652,8 +663,7 @@ transparent native `<input type="date">` so the tap opens the phone's own picker
 ### Command palette (`apps/web/src/components/CommandPalette.tsx`)
 
 Cmd/Ctrl+K (or the sidebar "Search" button) opens it; `Layout` owns `paletteOpen`, mounts it, and disables the hotkey
-while `CreateIssueDialog` is open. `lib/useModHotkey.ts` is the Cmd/Ctrl hotkey — unlike `useHotkey` (bare keys, skips
-focused fields) it works from inside a textarea. Commands are plain data (Navigation from `team.list`, Actions, Theme);
+while `CreateIssueDialog` is open. Its ⌘K binding passes `inFields` / `overDialogs`, so it works from inside a textarea. Commands are plain data (Navigation from `team.list`, Actions, Theme);
 add a command by adding an entry. On an issue page (or the inbox's preview) an "Issue TSK-12" group comes first, above
 search results; its "Move to team…" (`opensPage`) swaps the list for a nested page of teams (Backspace in the empty field or
 Esc goes back), using `lib/useMoveToTeam.ts` like the issue's "…" menu. Issue search is client-side over `issue.list({ limit: 500 })`, fetched on first open,

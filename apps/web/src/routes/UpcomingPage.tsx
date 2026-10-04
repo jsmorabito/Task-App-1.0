@@ -39,6 +39,7 @@ import {
 import { byManualOrder, isOpen, upcomingGroups } from '../lib/issueOrder';
 import { useTabs } from '../lib/tabs';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
+import { useIssueShortcuts } from '../lib/useIssueShortcuts';
 import { useListNavigation } from '../lib/useListNavigation';
 import { usePlaceIssues } from '../lib/usePlaceIssues';
 import { useIsPhone } from '../lib/useViewport';
@@ -150,6 +151,8 @@ function UpcomingList({ memoryKey }: { memoryKey: string }) {
 
   const ids = useMemo(() => groups.flatMap((g) => g.issues.map((i) => i.id)), [groups]);
   const nav = useListNavigation({ ids, onOpen: openIssue, memoryKey });
+  // Copy, favorite, delete, … act on the selected row (see `useIssueShortcuts`).
+  useIssueShortcuts(issues?.find((i) => i.id === nav.selected));
 
   return (
     <div>
@@ -260,6 +263,7 @@ function MonthView({ memoryKey }: { memoryKey: string }) {
     [phone, byDay, days, selectedDay],
   );
   const nav = useListNavigation({ columns, onOpen: openIssue, memoryKey });
+  useIssueShortcuts(issues?.find((i) => i.id === nav.selected));
 
   const onDragEnd = (event: DragEndEvent) => {
     setDraggingId(null);

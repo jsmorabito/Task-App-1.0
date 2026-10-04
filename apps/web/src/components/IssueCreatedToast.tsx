@@ -6,7 +6,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { StateType } from '../lib/meta';
 import { toast } from '../lib/toast';
-import { modKeyLabel } from '../lib/useModHotkey';
+import { modKeyLabel } from '../lib/useShortcut';
 import { StatusIcon } from './Icons';
 
 type CreatedIssue = { identifier: string; title: string; state: { type: StateType } };

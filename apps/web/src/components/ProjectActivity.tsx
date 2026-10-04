@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { MoreHorizontal, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -46,6 +48,21 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>('comment');
+  const editorRef = useRef<MarkdownEditorHandle>(null);
+  // ⌘⇧U ("Write new project update") lands here with `{ compose: 'update' }`; each press is a new
+  // history entry, so it works again after posting. Consumed on arrival (the state is dropped from
+  // the entry), so coming Back to it later doesn't reopen the composer.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const compose = (location.state as { compose?: Mode } | null)?.compose;
+  useEffect(() => {
+    if (!compose) return;
+    setMode(compose);
+    if (compose === 'update') void refetchContext();
+    editorRef.current?.focus();
+    navigate(location.pathname, { replace: true, state: null });
+    // Once per arrival (`location.key`), not on every refetch.
+  }, [compose, location.key]);
   const [health, setHealth] = useState<ProjectHealth>('on_track');
   const [body, setBody] = useState('');
   // Never cached: issues change elsewhere (Claude over MCP), and the preview must match what
@@ -145,6 +162,7 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
       </div>
 
       <InlineMarkdownEditor
+        ref={editorRef}
         value={body}
         onChange={setBody}
         onKeyDown={onKeyDown}

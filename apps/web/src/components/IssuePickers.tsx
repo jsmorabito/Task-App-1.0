@@ -482,6 +482,7 @@ function AddPicker({
   placeholder,
   options,
   onPick,
+  open,
   onOpenChange,
   children,
 }: {
@@ -489,6 +490,7 @@ function AddPicker({
   placeholder: string;
   options: PickerOption<string>[];
   onPick: (id: string) => void;
+  open?: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
@@ -500,6 +502,7 @@ function AddPicker({
       title={title}
       placeholder={placeholder}
       searchable
+      open={open}
       onOpenChange={onOpenChange}
     >
       {children}
@@ -540,15 +543,20 @@ export function AddProjectPicker({
 export function AddInitiativePicker({
   exclude,
   onPick,
+  open,
+  onOpenChange,
   children,
 }: {
   exclude: string[];
   onPick: (initiativeId: string) => void;
+  /** Controlled mode, so a shortcut (P then N) can open it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }) {
   const trpc = useTRPC();
   const [opened, setOpened] = useState(false);
-  const { data } = useQuery({ ...trpc.initiative.list.queryOptions(), enabled: opened });
+  const { data } = useQuery({ ...trpc.initiative.list.queryOptions(), enabled: opened || !!open });
   const options = (data ?? [])
     .filter((i) => !exclude.includes(i.id))
     .map((i) => ({ value: i.id, label: i.name, icon: <Target size={14} /> }));
@@ -558,7 +566,11 @@ export function AddInitiativePicker({
       placeholder="Add to initiative…"
       options={options}
       onPick={onPick}
-      onOpenChange={(open) => open && setOpened(true)}
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpened(true);
+        onOpenChange?.(next);
+      }}
     >
       {children}
     </AddPicker>

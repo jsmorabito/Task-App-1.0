@@ -63,7 +63,7 @@ type FavoriteFolder = RouterOutputs['favorite']['list']['folders'][number];
 /** A folder's favorites are indented by this much; dragging a row this far sideways nests it. */
 const INDENT = 20;
 
-function favoritePath(f: FavoriteItem) {
+export function favoritePath(f: FavoriteItem) {
   switch (f.kind) {
     case 'issue':
       return `/issue/${f.identifier}`;
@@ -76,7 +76,7 @@ function favoritePath(f: FavoriteItem) {
   }
 }
 
-function FavoriteIcon({ favorite: f }: { favorite: FavoriteItem }) {
+export function FavoriteIcon({ favorite: f }: { favorite: FavoriteItem }) {
   switch (f.kind) {
     case 'issue':
       return <StatusIcon type={f.stateType} />;

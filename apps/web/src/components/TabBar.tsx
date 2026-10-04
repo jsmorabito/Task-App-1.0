@@ -3,7 +3,7 @@ import { PanelLeftOpen, Plus, X } from 'lucide-react';
 import { useRef, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { modKeyLabel } from '../lib/useModHotkey';
+import { modKeyLabel } from '../lib/useShortcut';
 import { useTabs } from '../lib/tabs';
 
 export function TabBar({

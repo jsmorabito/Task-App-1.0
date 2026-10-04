@@ -32,7 +32,9 @@ import {
 } from '../lib/reminders';
 import { toast } from '../lib/toast';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
-import { useHotkey } from '../lib/useHotkey';
+import { SHORTCUTS } from '../lib/shortcuts';
+import { useShortcut } from '../lib/useShortcut';
+import { ShortcutKeys } from './ShortcutKeys';
 import { Chip } from './Chip';
 import { PhoneModal, phoneModalScrollProps } from './Picker';
 
@@ -121,7 +123,7 @@ export function ReminderControl({
     next.current = null;
   };
 
-  useHotkey('H', () => onOpenChange(true));
+  useShortcut(SHORTCUTS.remind, () => onOpenChange(true));
 
   return (
     <>
@@ -428,14 +430,7 @@ function MonthGrid({
 }
 
 /** The ⇧H hint, for the "…" menu item that opens the popover. */
-export function RemindMeShortcut() {
-  return (
-    <KbdGroup className="ml-auto">
-      <Kbd>⇧</Kbd>
-      <Kbd>H</Kbd>
-    </KbdGroup>
-  );
-}
+export const RemindMeShortcut = () => <ShortcutKeys shortcut={SHORTCUTS.remind} />;
 
 /**
  * The phone version, after Linear's iOS app: a modal card with the presets, "Custom…" (the

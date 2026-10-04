@@ -35,6 +35,8 @@ export function FuzzyDateField({
   resolutions = [...RESOLUTIONS],
   target = false,
   className,
+  open,
+  onOpenChange,
 }: {
   value: string | null;
   onChange: (token: string | null) => void;
@@ -44,6 +46,9 @@ export function FuzzyDateField({
   /** A target date: shown as overdue once its period has ended. */
   target?: boolean;
   className?: string;
+  /** Controlled mode, so a shortcut (Ctrl⌥D) can open it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const today = todayISO();
   const overdue = target && !!value && isOverdue(value, today);
@@ -54,6 +59,8 @@ export function FuzzyDateField({
       label={label}
       resolutions={resolutions}
       align="end"
+      open={open}
+      onOpenChange={onOpenChange}
     >
       <Button
         type="button"

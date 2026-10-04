@@ -21,7 +21,9 @@ import { useTabs } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { useSkyTime } from '../lib/theme';
 import { useTRPC, type InboxItem } from '../lib/trpc';
-import { useHotkey } from '../lib/useHotkey';
+import { ShortcutKeys } from '../components/ShortcutKeys';
+import { SHORTCUTS } from '../lib/shortcuts';
+import { useShortcut } from '../lib/useShortcut';
 import { useListNavigation } from '../lib/useListNavigation';
 import { useIsPhone } from '../lib/useViewport';
 import { IssueDetailPage } from './IssueDetailPage';
@@ -165,17 +167,17 @@ function InboxList({
 
   // E / U act on the selected row, else on the one being previewed.
   const target = () => byId(nav.selected) ?? opened;
-  useHotkey('e', () => {
+  useShortcut(SHORTCUTS.inboxArchive, () => {
     const item = target();
     if (item) archiveItem(item);
   });
-  useHotkey('u', () => {
+  useShortcut(SHORTCUTS.inboxToggleRead, () => {
     const item = target();
     if (item) setRead(item, item.unread);
   });
-  useHotkey('Escape', () => {
-    if (openRef) show(undefined);
-  });
+  useShortcut(SHORTCUTS.inboxAllRead, () => markAllRead.mutate());
+  useShortcut(SHORTCUTS.inboxArchiveRead, () => archiveAll.mutate({ readOnly: true }));
+  useShortcut(SHORTCUTS.back, () => show(undefined), { enabled: !!openRef });
 
   const unread = items?.filter((i) => i.unread).length ?? 0;
 
@@ -194,12 +196,14 @@ function InboxList({
             <DropdownMenuContent align="end" className="min-w-44">
               <DropdownMenuItem disabled={unread === 0} onSelect={() => markAllRead.mutate()}>
                 <Check /> Mark all as read
+                <ShortcutKeys shortcut={SHORTCUTS.inboxAllRead} />
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!items?.some((i) => !i.unread)}
                 onSelect={() => archiveAll.mutate({ readOnly: true })}
               >
                 <Archive /> Archive read
+                <ShortcutKeys shortcut={SHORTCUTS.inboxArchiveRead} />
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!items?.length}

@@ -4,17 +4,18 @@
  * while whatever is behind it is still listening. Popover content has `role="dialog"` too; an open
  * menu ("…", right-click) takes its own keys (arrows, typeahead).
  *
- * Every bare-key shortcut (`useHotkey`, `useListNavigation`) goes through this.
+ * Every bare-key shortcut (`useShortcut`, `useListNavigation`) goes through this.
  */
 export function shortcutsSuspended(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (el?.closest('input, textarea, select, [contenteditable="true"]')) return true;
-  return (
-    document.querySelector(
-      '[role="dialog"][data-state="open"], [role="menu"][data-state="open"]',
-    ) !== null
-  );
+  return inTextField(target) || overlayOpen();
 }
+
+export const inTextField = (target: EventTarget | null) =>
+  !!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+
+export const overlayOpen = () =>
+  document.querySelector('[role="dialog"][data-state="open"], [role="menu"][data-state="open"]') !==
+  null;
 
 /**
  * The Cmd/Ctrl+Enter chord used to submit a form from inside a text field (`CreateIssueDialog`,
@@ -26,77 +27,233 @@ export function isSubmitChord(e: { key: string; metaKey: boolean; ctrlKey: boole
   return e.key === 'Enter' && (e.metaKey || e.ctrlKey);
 }
 
-/** One row of the shortcuts sheet: alternatives, each a chord (keys pressed together). */
-export type Shortcut = { label: string; keys: string[][] };
+/**
+ * A binding, written like Linear's sheet reads: chords are `+`-joined (`mod+shift+m`), a sequence
+ * is chords separated by a space (`g i` = "G then I"). `mod` is ⌘ on Apple devices and Ctrl
+ * elsewhere; `ctrl` is Ctrl everywhere (Linear's Ctrl+L, which ⌘L would steal from the address bar).
+ * Key names: a character, or `enter`, `esc`, `backspace`, `up`, `down`, `left`, `right`, `tab`.
+ */
+export type Binding = string;
 
-/** "Mod" is shown as ⌘ or Ctrl, whichever this platform uses (see `modKeyLabel`). */
-export const MOD = 'Mod';
+/** One row of the shortcuts sheet, and what `useShortcut` binds: alternatives, any one works. */
+export type Shortcut = { label: string; keys: Binding[]; keywords?: string[] };
+
+const s = (label: string, ...keys: Binding[]): Shortcut => ({ label, keys });
 
 /**
- * What the `?` sheet lists. The bindings themselves live in `Layout.tsx` (global) and
- * `useListNavigation.ts` (issue lists, week board, month calendar, inbox), `InboxPage.tsx` (E / U), `Reminders.tsx`
- * (⇧H), `IssueResources.tsx` (Ctrl+L), and
- * `lib/markdown/keymap.ts` (text formatting): when you change one, change it here.
+ * Every shortcut in the app, after Linear's. The `?` sheet renders these groups, and the bindings
+ * that go through `useShortcut` read their keys from here, so the two can't drift. A few are bound
+ * elsewhere and only listed: `useListNavigation.ts` (lists, board, inbox moves), the inbox's E / U,
+ * the toast's ⌘⌥O (`IssueCreatedToast.tsx`), the forms' ⌘Enter and `lib/markdown/keymap.ts`; when
+ * you change one of those, change it here too.
  */
+export const SHORTCUTS = {
+  // General
+  palette: s('Open command menu', 'mod+k'),
+  submit: s('Save or submit', 'mod+enter'),
+  sendComment: s('Send comment', 'mod+enter'),
+  back: s('Back', 'esc'),
+  search: s('Open search', '/'),
+  shortcuts: s('View keyboard shortcuts', 'mod+/', '?'),
+  logout: s('Log out', 'alt+shift+q'),
+
+  // Navigation
+  toggleSidebar: s('Toggle left sidebar', '[', 'mod+\\'),
+  openIssue: s('Open issue', 'o i'),
+  openParent: s('Open parent issue', 'mod+shift+up'),
+  openSubIssue: s('Open sub-issue', 'mod+shift+down'),
+  goToTeam: s('Go to team', 'ctrl+shift+1-9'),
+  goInbox: s('Go to inbox', 'g i'),
+  goMyIssues: s('Go to my issues', 'g m'),
+  goAllIssues: s('Go to all issues', 'g e'),
+  goUpcoming: s('Go to upcoming', 'g u'),
+  goProjects: s('Go to projects', 'g p'),
+  goInitiatives: s('Go to initiatives', 'g n'),
+  goSettings: s('Go to settings', 'g s'),
+  goTrash: s('Open trash', 'g x'),
+  openFavorite: s('Open a favorite', 'o f'),
+  openProject: s('Open a project', 'o p'),
+  openTeam: s('Open a team', 'o t'),
+  openInitiative: s('Open initiative', 'o n'),
+  openToastLink: s('Open link from last toast', 'mod+alt+o'),
+  dismissToasts: s('Dismiss all toasts', 'mod+alt+x'),
+  copyPageUrl: s('Copy page URL', 'mod+shift+c'),
+
+  // Issues
+  newIssue: s('New issue', 'c'),
+  changeLabels: s('Change labels', 'l'),
+  changeStatus: s('Change issue status', 's'),
+  changePriority: s('Change priority', 'p'),
+  setDueDate: s('Set due date', 'shift+d'),
+  removeDueDate: s('Remove due date', 'mod+shift+d'),
+  rename: s('Rename', 'shift+r'),
+  focusDescription: s('Focus issue description input', 'ctrl+shift+i'),
+  favorite: s('Mark as favorite', 'alt+f'),
+  remind: s('Remind about issue', 'shift+h'),
+  moveToTeam: s('Move to another team', 'mod+shift+m'),
+  deleteIssue: s('Delete issue', 'mod+backspace'),
+  restoreIssue: s('Restore issue', '#'),
+  addLink: s('Link any URL to issue…', 'ctrl+l'),
+  copyId: s('Copy issue id', 'mod+.'),
+  copyBranch: s('Copy git branch name', 'mod+shift+.'),
+  copyUrl: s('Copy issue URL', 'mod+shift+,'),
+  copyTitle: s('Copy issue title', "mod+shift+'"),
+  copyMarkdown: s('Copy everything as Markdown', 'mod+alt+c'),
+  addToProject: s('Add to project', 'shift+p'),
+  addToMilestone: s('Add to project milestone', 'shift+m'),
+  commentOnIssue: s('Comment on issue', 'ctrl+m'),
+
+  // Inbox
+  inboxArchive: s('Delete notification', 'e', 'backspace'),
+  inboxArchiveRead: s('Delete all read notifications', 'shift+backspace'),
+  inboxToggleRead: s('Mark as read/unread', 'u'),
+  inboxAllRead: s('Mark all as read', 'alt+u'),
+
+  // Projects
+  newProject: s('New project', 'n p'),
+  projectStatus: s('Change project status', 'p s'),
+  projectInitiatives: s('Change project initiatives', 'p n'),
+  startDate: s('Set start date', 'ctrl+alt+s'),
+  targetDate: s('Set target date', 'ctrl+alt+d'),
+  projectFavorite: s('Mark as favorite', 'alt+f'),
+  projectActivity: s('Open project updates & activity', 'mod+u'),
+  projectUpdate: s('Write new project update', 'mod+shift+u'),
+  copyProjectId: s('Copy project ID', 'mod+.'),
+  copyProjectUrl: s('Copy project URL', 'mod+shift+,'),
+  copyProjectTitle: s('Copy project title', "mod+shift+'"),
+
+  // Initiatives
+  initiativeStart: s('Set start date', 'ctrl+alt+s'),
+  initiativeTarget: s('Set target date', 'ctrl+alt+d'),
+  initiativeFavorite: s('Mark as favorite', 'alt+f'),
+  copyInitiativeId: s('Copy initiative ID', 'mod+.'),
+  copyInitiativeUrl: s('Copy initiative URL', 'mod+shift+,'),
+  copyInitiativeTitle: s('Copy initiative title', "mod+shift+'"),
+} satisfies Record<string, Shortcut>;
+
+const S = SHORTCUTS;
+
+/** What the `?` sheet lists, in Linear's order, then the views and editors Linear doesn't have. */
 export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   {
     title: 'General',
+    shortcuts: [S.palette, S.submit, S.sendComment, S.back, S.search, S.shortcuts, S.logout],
+  },
+  {
+    title: 'Navigation',
     shortcuts: [
-      { label: 'Open the command palette', keys: [[MOD, 'K']] },
-      { label: 'Create an issue', keys: [['C']] },
-      { label: 'Toggle the sidebar', keys: [[MOD, '\\']] },
-      { label: 'Show keyboard shortcuts', keys: [['?']] },
+      S.toggleSidebar,
+      S.openIssue,
+      S.openParent,
+      S.openSubIssue,
+      S.goToTeam,
+      S.goInbox,
+      S.goMyIssues,
+      S.goAllIssues,
+      S.goUpcoming,
+      S.goProjects,
+      S.goInitiatives,
+      S.goSettings,
+      S.goTrash,
+      S.openFavorite,
+      S.openProject,
+      S.openTeam,
+      S.openInitiative,
+      S.openToastLink,
+      S.dismissToasts,
+      S.copyPageUrl,
     ],
   },
   {
-    title: 'Issue list',
+    title: 'Issues',
     shortcuts: [
-      { label: 'Next issue', keys: [['J'], ['↓']] },
-      { label: 'Previous issue', keys: [['K'], ['↑']] },
-      { label: 'Open the issue', keys: [['Enter'], ['O']] },
-      { label: 'Change status', keys: [['S']] },
-      { label: 'Set priority', keys: [['P']] },
-      { label: 'Clear the selection', keys: [['Esc']] },
+      S.newIssue,
+      S.changeLabels,
+      S.changeStatus,
+      S.changePriority,
+      S.setDueDate,
+      S.removeDueDate,
+      S.rename,
+      S.focusDescription,
+      S.favorite,
+      S.remind,
+      S.moveToTeam,
+      S.deleteIssue,
+      S.restoreIssue,
+      S.addLink,
+      S.copyId,
+      S.copyBranch,
+      S.copyUrl,
+      S.copyTitle,
+      S.copyMarkdown,
+      S.addToProject,
+      S.addToMilestone,
+      S.commentOnIssue,
     ],
   },
   {
-    title: 'Issue',
+    title: 'Projects',
     shortcuts: [
-      { label: 'Remind me about this issue', keys: [['⇧', 'H']] },
-      { label: 'Add a link', keys: [['Ctrl', 'L']] },
+      S.newProject,
+      S.projectStatus,
+      S.projectInitiatives,
+      S.startDate,
+      S.targetDate,
+      S.projectFavorite,
+      S.projectActivity,
+      S.projectUpdate,
+      S.copyProjectId,
+      S.copyProjectUrl,
+      S.copyProjectTitle,
+    ],
+  },
+  {
+    title: 'Initiatives',
+    shortcuts: [
+      S.initiativeStart,
+      S.initiativeTarget,
+      S.initiativeFavorite,
+      S.copyInitiativeId,
+      S.copyInitiativeUrl,
+      S.copyInitiativeTitle,
+    ],
+  },
+  {
+    title: 'List / Board',
+    shortcuts: [
+      s('Open focused item', 'enter', 'o'),
+      s('Clear selection', 'esc'),
+      s('Move up', 'up', 'k'),
+      s('Move down', 'down', 'j'),
+      s('Move right', 'right', 'l'),
+      s('Move left', 'left', 'h'),
     ],
   },
   {
     title: 'Inbox',
     shortcuts: [
-      { label: 'Next / previous notification', keys: [['J'], ['K'], ['↓'], ['↑']] },
-      { label: 'Open the issue (marks it read)', keys: [['Enter'], ['O']] },
-      { label: 'Mark read / unread', keys: [['U']] },
-      { label: 'Archive', keys: [['E']] },
-      { label: 'Close the preview', keys: [['Esc']] },
+      S.inboxArchive,
+      S.inboxArchiveRead,
+      S.inboxToggleRead,
+      S.inboxAllRead,
+      s('Close the preview', 'esc'),
     ],
   },
   {
-    title: 'Week board and month calendar',
+    title: 'Editor',
     shortcuts: [
-      { label: 'Next / previous card', keys: [['J'], ['K'], ['↓'], ['↑']] },
-      { label: 'Next / previous column or day', keys: [['L'], ['H'], ['→'], ['←']] },
-      { label: 'Open the issue', keys: [['Enter'], ['O']] },
-      { label: 'Change status', keys: [['S']] },
-      { label: 'Set priority', keys: [['P']] },
-    ],
-  },
-  {
-    title: 'Text formatting',
-    shortcuts: [
-      { label: 'Bold', keys: [[MOD, 'B']] },
-      { label: 'Italic', keys: [[MOD, 'I']] },
-      { label: 'Inline code', keys: [[MOD, 'E']] },
-      { label: 'Strikethrough', keys: [[MOD, 'Shift', 'X']] },
-      { label: 'Numbered list', keys: [[MOD, 'Shift', '7']] },
-      { label: 'Bulleted list', keys: [[MOD, 'Shift', '8']] },
-      { label: 'Checklist', keys: [[MOD, 'Shift', '9']] },
-      { label: 'Indent / outdent a list item', keys: [['Tab'], ['Shift', 'Tab']] },
+      s('Bold', 'mod+b'),
+      s('Italic', 'mod+i'),
+      s('Strikethrough', 'mod+shift+x'),
+      s('Inline code', 'mod+e'),
+      s('Turn text into link', 'mod+k'),
+      s('Blockquote', 'alt+shift+.'),
+      s('Checklist', 'mod+shift+7'),
+      s('Bulleted list', 'mod+shift+8'),
+      s('Numbered list', 'mod+shift+9'),
+      s('Indent / outdent a list item', 'tab', 'shift+tab'),
+      s('Undo', 'mod+z'),
+      s('Redo', 'mod+shift+z'),
     ],
   },
 ];

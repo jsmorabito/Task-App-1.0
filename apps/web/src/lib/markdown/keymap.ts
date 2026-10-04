@@ -88,9 +88,13 @@ export const markdownFormatKeymap = keymap.of([
   { key: 'Mod-i', run: (v) => run(v, commands.italic) },
   { key: 'Mod-e', run: (v) => run(v, commands.code) },
   { key: 'Mod-Shift-x', run: (v) => run(v, commands.strike) },
-  { key: 'Mod-Shift-7', run: (v) => run(v, commands.ordered) },
+  // Linear's numbers: 7 checklist, 8 bulleted, 9 numbered.
+  { key: 'Mod-Shift-7', run: (v) => run(v, commands.task) },
   { key: 'Mod-Shift-8', run: (v) => run(v, commands.bullet) },
-  { key: 'Mod-Shift-9', run: (v) => run(v, commands.task) },
+  { key: 'Mod-Shift-9', run: (v) => run(v, commands.ordered) },
+  { key: 'Alt-Shift-.', run: (v) => run(v, commands.quote) },
+  // With text selected only: an empty ⌘K opens the command palette (see `Layout`).
+  { key: 'Mod-k', run: (v) => !v.state.selection.main.empty && run(v, commands.link) },
   // Only on a list line (the command returns null elsewhere), so Tab still leaves the field.
   { key: 'Tab', run: (v) => run(v, commands.indent) },
   { key: 'Shift-Tab', run: (v) => run(v, commands.outdent) },

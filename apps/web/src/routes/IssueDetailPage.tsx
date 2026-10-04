@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { cn } from 'cn';
 import { useCallback, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
+import { Link, useMatch, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -47,10 +48,14 @@ import {
   StatusPicker,
 } from '../components/IssuePickers';
 import { TimeInput } from '../components/TimeInput';
-import { TrashedBanner } from '../components/TrashedBanner';
+import { ShortcutKeys } from '../components/ShortcutKeys';
+import { TrashedBanner, useTrashActions } from '../components/TrashedBanner';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
+import { isSubmitChord, SHORTCUTS } from '../lib/shortcuts';
+import { useIssueShortcuts } from '../lib/useIssueShortcuts';
+import { useShortcut } from '../lib/useShortcut';
 import { useIsPhone } from '../lib/useViewport';
 import { IssuePhoneView } from './IssuePhoneView';
 
@@ -89,7 +94,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const [teamOpen, setTeamOpen] = useState(false);
   const teamNext = useRef(false);
   const openLink = useCallback(() => setLinkOpen(true), []);
-  useAddLinkHotkey(openLink, !issue.deletedAt);
+  useAddLinkHotkey(openLink, !issue.deletedAt && !isPhone);
   useTabTitle(`${issue.identifier} ${issue.title}`);
 
   // Milestone progress counts issues, so any issue change can move it.
@@ -122,6 +127,72 @@ function IssueView({ issue }: { issue: IssueDetail }) {
 
   const move = useMoveToTeam();
   const moveToTeam = (teamId: string) => move(issue, teamId);
+
+  // Linear's issue shortcuts. Desktop only, and none while it is in the trash but Restore (#).
+  const keys = !isPhone && !trashed;
+  const [picker, setPicker] = useState<
+    'status' | 'priority' | 'labels' | 'project' | 'milestone'
+  >();
+  const pickerProps = (kind: NonNullable<typeof picker>) => ({
+    open: picker === kind,
+    onOpenChange: (open: boolean) => setPicker(open ? kind : undefined),
+  });
+  const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<MarkdownEditorHandle>(null);
+  const commentRef = useRef<MarkdownEditorHandle>(null);
+  const dueRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+  const { restore } = useTrashActions();
+  // Esc goes back only on the issue's own page; in the inbox's preview it closes the preview.
+  const ownPage = !!useMatch('/issue/:ref');
+  const on = { enabled: keys };
+  useIssueShortcuts(keys ? issue : null);
+  useShortcut(SHORTCUTS.changeStatus, () => setPicker('status'), on);
+  useShortcut(SHORTCUTS.changePriority, () => setPicker('priority'), on);
+  useShortcut(SHORTCUTS.changeLabels, () => setPicker('labels'), on);
+  useShortcut(SHORTCUTS.addToProject, () => setPicker('project'), on);
+  useShortcut(SHORTCUTS.addToMilestone, () => issue.projectId && setPicker('milestone'), on);
+  useShortcut(SHORTCUTS.moveToTeam, () => setTeamOpen(true), on);
+  useShortcut(SHORTCUTS.rename, () => titleRef.current?.select(), on);
+  useShortcut(SHORTCUTS.focusDescription, () => descriptionRef.current?.focus(), on);
+  useShortcut(SHORTCUTS.commentOnIssue, () => commentRef.current?.focus(), on);
+  useShortcut(
+    SHORTCUTS.setDueDate,
+    () => {
+      const input = dueRef.current;
+      if (!input) return;
+      input.focus();
+      try {
+        input.showPicker();
+      } catch {
+        // Not supported, or not allowed here: the focused field still takes typing.
+      }
+    },
+    on,
+  );
+  useShortcut(
+    SHORTCUTS.openParent,
+    () => issue.parent && navigate(`/issue/${issue.parent.identifier}`),
+    on,
+  );
+  useShortcut(
+    SHORTCUTS.openSubIssue,
+    () => issue.children[0] && navigate(`/issue/${issue.children[0].identifier}`),
+    on,
+  );
+  useShortcut(SHORTCUTS.restoreIssue, () => void restore(issue.id), {
+    enabled: !isPhone && trashed,
+  });
+  useShortcut(
+    SHORTCUTS.back,
+    // A tab's first page has nowhere to go back to: the list, as Linear does.
+    () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/')),
+    { enabled: !isPhone && ownPage },
+  );
+  const sendComment = () => {
+    if (comment.trim() && !addComment.isPending)
+      addComment.mutate({ ref: issue.id, body: comment });
+  };
 
   if (isPhone) {
     return (
@@ -193,10 +264,12 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => (teamNext.current = true)}>
                       <Users /> Move to team…
+                      <ShortcutKeys shortcut={SHORTCUTS.moveToTeam} />
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                       <Trash2 /> Delete issue
+                      <ShortcutKeys shortcut={SHORTCUTS.deleteIssue} />
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -211,6 +284,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           </div>
 
           <InlineInput
+            ref={titleRef}
             defaultValue={issue.title}
             onBlur={(e) => {
               const title = e.target.value.trim();
@@ -220,6 +294,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           />
 
           <InlineMarkdownEditor
+            ref={descriptionRef}
             defaultValue={issue.description ?? ''}
             onBlur={(value) =>
               value !== (issue.description ?? '') && patch({ description: value || null })
@@ -255,13 +330,19 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             {!trashed && (
               <>
                 <MarkdownEditor
+                  ref={commentRef}
                   value={comment}
                   onChange={setComment}
+                  onKeyDown={(e) => {
+                    if (!isSubmitChord(e)) return;
+                    e.preventDefault();
+                    sendComment();
+                  }}
                   placeholder="Leave a comment…"
                   rows={3}
                 />
                 <Button
-                  onClick={() => addComment.mutate({ ref: issue.id, body: comment })}
+                  onClick={sendComment}
                   disabled={!comment.trim() || addComment.isPending}
                   className="mt-2"
                 >
@@ -279,16 +360,22 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               stateId={issue.stateId}
               state={issue.state}
               onChange={(stateId) => patch({ stateId })}
+              {...pickerProps('status')}
             />
           </Field>
 
           <Field label="Priority">
-            <PriorityPicker value={issue.priority} onChange={(priority) => patch({ priority })} />
+            <PriorityPicker
+              value={issue.priority}
+              onChange={(priority) => patch({ priority })}
+              {...pickerProps('priority')}
+            />
           </Field>
 
           <Field label="Due date">
             <div className="flex gap-2">
               <Input
+                ref={dueRef}
                 type="date"
                 autoComplete="off"
                 value={issue.dueDate ?? ''}
@@ -329,6 +416,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                   projectId={issue.projectId ?? ''}
                   project={issue.project}
                   onChange={(projectId) => patch({ projectId: projectId || null })}
+                  {...pickerProps('project')}
                 />
               </div>
               {issue.projectId && (
@@ -360,6 +448,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                 milestoneId={issue.milestoneId ?? ''}
                 milestone={issue.milestone}
                 onChange={(milestoneId) => patch({ milestoneId: milestoneId || null })}
+                {...pickerProps('milestone')}
               />
             </Field>
           )}
@@ -369,6 +458,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               scope={{ teamId: issue.teamId }}
               labels={issue.labels}
               onChange={(labels) => patch({ labels })}
+              {...pickerProps('labels')}
             />
           </Field>
 

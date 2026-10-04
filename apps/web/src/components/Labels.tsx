@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { Check, Plus, Tag } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Command,
@@ -90,6 +90,7 @@ export function LabelPicker({
   labels,
   onChange,
   align = 'start',
+  open: openProp,
   onOpenChange,
   children,
 }: {
@@ -97,11 +98,14 @@ export function LabelPicker({
   labels: LabelLike[];
   onChange: (names: string[]) => void;
   align?: 'start' | 'center' | 'end';
+  /** Controlled mode, so a keyboard shortcut (L) can open it. */
+  open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** The trigger; forwards its props and ref to a DOM node (see `Picker`). */
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setOpen] = useState(false);
+  const open = openProp ?? innerOpen;
   const [query, setQuery] = useState('');
   // The names applied as of opening: they sort first until it closes.
   const [pinned, setPinned] = useState<string[]>([]);
@@ -109,15 +113,18 @@ export function LabelPicker({
   const phone = useIsPhone();
 
   const changeOpen = (next: boolean) => {
-    if (next) {
-      setPinned(labels.map((l) => l.name));
-      setQuery('');
-      // Names created from here since the last fetch.
-      if (scope) void known.refetch();
-    }
     setOpen(next);
     onOpenChange?.(next);
   };
+  // On each opening, by click or by `open` (a shortcut): pin the applied labels, start a clean
+  // search, and pick up names created from here since the last fetch.
+  useLayoutEffect(() => {
+    if (!open) return;
+    setPinned(labels.map((l) => l.name));
+    setQuery('');
+    if (scope) void known.refetch();
+    // Only on opening: the applied labels change as they are toggled, and must not re-pin.
+  }, [open]);
 
   const names = labels.map((l) => l.name);
   const has = (name: string) => names.some((n) => same(n, name));
@@ -312,11 +319,16 @@ export function LabelsField({
   labels: given,
   onChange,
   variant = 'inline',
+  open,
+  onOpenChange,
 }: {
   scope?: LabelScope;
   labels: LabelLike[];
   onChange: (names: string[]) => void;
   variant?: 'inline' | 'field';
+  /** Controls the add ("+") picker, so a shortcut (L) can open it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const labels = useColored(scope, given);
   // While a picker opened from a pill is open, the pills hold still: unchecking that pill's label
@@ -362,7 +374,13 @@ export function LabelsField({
           </Button>
         </LabelPicker>
       ))}
-      <LabelPicker scope={scope} labels={labels} onChange={onChange}>
+      <LabelPicker
+        scope={scope}
+        labels={labels}
+        onChange={onChange}
+        open={open}
+        onOpenChange={onOpenChange}
+      >
         <Button
           type="button"
           variant="ghost"

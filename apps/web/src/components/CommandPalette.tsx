@@ -42,8 +42,31 @@ import {
 } from '../lib/theme';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
-import { StatusIcon } from './Icons';
+import { useFavorites } from '../lib/favorites';
+import { InitiativeStatusIcon, ProjectStatusIcon, StatusIcon } from './Icons';
+import { FavoriteIcon, favoritePath } from './SidebarFavorites';
 import { needsAllIcons, TeamIcon, teamIconFor, useAllIcons } from './TeamIcon';
+
+/**
+ * A nested page of the palette: "Move to team…" for the issue on screen, or one of Linear's
+ * "O then …" pickers (open an issue / favorite / project / team / initiative).
+ */
+export type PalettePage =
+  | 'move-team'
+  | 'open-issue'
+  | 'open-favorite'
+  | 'open-project'
+  | 'open-team'
+  | 'open-initiative'
+  | null;
+
+const PAGE_PLACEHOLDERS: Record<Exclude<PalettePage, 'move-team' | null>, string> = {
+  'open-issue': 'Open issue…',
+  'open-favorite': 'Open a favorite…',
+  'open-project': 'Open a project…',
+  'open-team': 'Open a team…',
+  'open-initiative': 'Open an initiative…',
+};
 
 type Cmd = {
   id: string;
@@ -100,6 +123,7 @@ function rank(value: string, search: string, keywords: string[] = []): number {
 
 export function CommandPalette({
   open,
+  initialPage = null,
   onOpenChange,
   onCreateIssue,
   onCreateProject,
@@ -108,6 +132,8 @@ export function CommandPalette({
   onShowShortcuts,
 }: {
   open: boolean;
+  /** The page it opens on (the "O then …" shortcuts); the root list when null. */
+  initialPage?: PalettePage;
   onOpenChange: (open: boolean) => void;
   onCreateIssue: () => void;
   onCreateProject: () => void;
@@ -146,7 +172,7 @@ export function CommandPalette({
   const moveToTeam = useMoveToTeam();
   // A nested page, like Linear's: "Move to team…" swaps the list for the teams. Backspace in the
   // empty field or Esc goes back.
-  const [page, setPage] = useState<'move-team' | null>(null);
+  const [page, setPage] = useState<PalettePage>(null);
   const openPage = (next: typeof page) => {
     setPage(next);
     setSearch('');
@@ -154,12 +180,22 @@ export function CommandPalette({
 
   // Every open starts from a clean field, on the root page.
   useEffect(() => {
-    if (open) afterClose.current = null;
-    else {
+    if (open) {
+      afterClose.current = null;
+      setPage(initialPage);
+    } else {
       setSearch('');
       setPage(null);
     }
-  }, [open]);
+  }, [open, initialPage]);
+
+  const projects = useQuery(
+    trpc.project.list.queryOptions(undefined, { enabled: open && page === 'open-project' }),
+  );
+  const initiatives = useQuery(
+    trpc.initiative.list.queryOptions(undefined, { enabled: open && page === 'open-initiative' }),
+  );
+  const favorites = useFavorites();
 
   const query = search.trim();
 
@@ -336,6 +372,25 @@ export function CommandPalette({
     </CommandItem>
   );
 
+  const go = (to: string) => {
+    close();
+    navigate(to);
+  };
+  const renderIssue = (issue: NonNullable<typeof issues.data>[number]) => (
+    <CommandItem
+      key={issue.id}
+      value={`${issue.identifier} ${issue.title}`}
+      onSelect={() => go(`/issue/${issue.identifier}`)}
+    >
+      <StatusIcon type={issue.state.type} />
+      <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
+        {issue.identifier}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+      <span className="text-xs text-muted-foreground">{issue.state.name}</span>
+    </CommandItem>
+  );
+
   const matches = query ? (issues.data ?? []) : [];
   const knownIdentifier = (id: string) =>
     (issues.data ?? []).some((i) => i.identifier.toLowerCase() === id.toLowerCase());
@@ -350,7 +405,8 @@ export function CommandPalette({
           returnFocusTo.current = document.activeElement as HTMLElement | null;
         }}
         onEscapeKeyDown={(e) => {
-          if (!page) return;
+          // A page the palette was opened on ("O then P") has nothing to go back to.
+          if (!page || page === initialPage) return;
           e.preventDefault();
           openPage(null);
         }}
@@ -370,7 +426,7 @@ export function CommandPalette({
           filter={rank}
           loop
           onKeyDown={(e) => {
-            if (page && e.key === 'Backspace' && !search) {
+            if (page && page !== initialPage && e.key === 'Backspace' && !search) {
               e.preventDefault();
               openPage(null);
             }
@@ -382,13 +438,93 @@ export function CommandPalette({
             placeholder={
               page === 'move-team' && issue
                 ? `Move ${issue.identifier} to team…`
-                : 'Search issues or type a command…'
+                : page && page !== 'move-team'
+                  ? PAGE_PLACEHOLDERS[page]
+                  : 'Search issues or type a command…'
             }
           />
           <CommandList className="max-h-[50vh]">
             <CommandEmpty className="text-muted-foreground">No results.</CommandEmpty>
 
-            {page === 'move-team' && issue ? (
+            {page === 'open-issue' ? (
+              <>
+                {directId && (
+                  <CommandGroup heading="Jump to">
+                    <CommandItem
+                      value={`Go to ${directId}`}
+                      onSelect={() => go(`/issue/${directId}`)}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        Go to <span className="font-mono">{directId}</span>
+                      </span>
+                    </CommandItem>
+                  </CommandGroup>
+                )}
+                {!query && <Hint>Type an ID or part of a title.</Hint>}
+                {query && issues.isPending && <Hint>Loading issues…</Hint>}
+                {matches.length > 0 && (
+                  <CommandGroup heading="Issues">{matches.map(renderIssue)}</CommandGroup>
+                )}
+              </>
+            ) : page === 'open-favorite' ? (
+              <CommandGroup heading="Favorites">
+                {(favorites.data?.favorites ?? []).map((f) => (
+                  <CommandItem
+                    key={f.id}
+                    value={`${f.name} ${f.id}`}
+                    onSelect={() => go(favoritePath(f))}
+                  >
+                    <span className="flex size-3.5 shrink-0 items-center justify-center">
+                      <FavoriteIcon favorite={f} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : page === 'open-project' ? (
+              <CommandGroup heading="Projects">
+                {projects.isPending && <Hint>Loading projects…</Hint>}
+                {(projects.data ?? []).map((p) => (
+                  <CommandItem
+                    key={p.id}
+                    value={`${p.name} ${p.id}`}
+                    onSelect={() => go(`/project/${p.id}`)}
+                  >
+                    <ProjectStatusIcon status={p.status} />
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : page === 'open-initiative' ? (
+              <CommandGroup heading="Initiatives">
+                {initiatives.isPending && <Hint>Loading initiatives…</Hint>}
+                {(initiatives.data ?? []).map((i) => (
+                  <CommandItem
+                    key={i.id}
+                    value={`${i.name} ${i.id}`}
+                    onSelect={() => go(`/initiative/${i.id}`)}
+                  >
+                    <InitiativeStatusIcon status={i.status} />
+                    <span className="min-w-0 flex-1 truncate">{i.name}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : page === 'open-team' ? (
+              <CommandGroup heading="Teams">
+                {(teams ?? []).map((team) => (
+                  <CommandItem
+                    key={team.id}
+                    value={`${team.name} ${team.key}`}
+                    style={team.depth ? { paddingLeft: 8 + team.depth * 12 } : undefined}
+                    onSelect={() => go(`/team/${team.key}`)}
+                  >
+                    <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
+                    <span className="min-w-0 flex-1 truncate">{team.name}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : page === 'move-team' && issue ? (
               <CommandGroup heading="Teams">
                 {(teams ?? []).map((team) => (
                   <CommandItem
@@ -434,25 +570,7 @@ export function CommandPalette({
                 )}
 
                 {matches.length > 0 && (
-                  <CommandGroup heading="Issues">
-                    {matches.map((issue) => (
-                      <CommandItem
-                        key={issue.id}
-                        value={`${issue.identifier} ${issue.title}`}
-                        onSelect={() => {
-                          close();
-                          navigate(`/issue/${issue.identifier}`);
-                        }}
-                      >
-                        <StatusIcon type={issue.state.type} />
-                        <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
-                          {issue.identifier}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-                        <span className="text-xs text-muted-foreground">{issue.state.name}</span>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
+                  <CommandGroup heading="Issues">{matches.map(renderIssue)}</CommandGroup>
                 )}
 
                 {query && issues.isPending && <Hint>Loading issues…</Hint>}

@@ -13,7 +13,18 @@ import { AddInitiativePicker } from './IssuePickers';
  * be removed; "Add to initiative" lists the others. Desktop = the sidebar field's contents; phone =
  * 44px rows plus a chip, like the page's other phone controls.
  */
-export function ProjectInitiatives({ projectId, phone }: { projectId: string; phone?: boolean }) {
+export function ProjectInitiatives({
+  projectId,
+  phone,
+  open,
+  onOpenChange,
+}: {
+  projectId: string;
+  phone?: boolean;
+  /** Controls "Add to initiative", so a shortcut (P then N) can open it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { data: initiatives } = useQuery(trpc.initiative.list.queryOptions({ projectId }));
@@ -57,7 +68,7 @@ export function ProjectInitiatives({ projectId, phone }: { projectId: string; ph
           </Tooltip>
         </div>
       ))}
-      <AddInitiativePicker exclude={linked} onPick={pick}>
+      <AddInitiativePicker exclude={linked} onPick={pick} open={open} onOpenChange={onOpenChange}>
         {phone ? (
           <Chip variant="secondary" empty className="mt-1 self-start">
             <Plus /> Add to initiative

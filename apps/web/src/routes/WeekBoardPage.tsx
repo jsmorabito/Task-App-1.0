@@ -31,6 +31,7 @@ import { useTabs } from '../lib/tabs';
 import { byDueDate, byManualOrder, isOpen } from '../lib/issueOrder';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 import { usePlaceIssues } from '../lib/usePlaceIssues';
+import { useIssueShortcuts } from '../lib/useIssueShortcuts';
 import { useListNavigation } from '../lib/useListNavigation';
 
 const DAYS_SHOWN = 7;
@@ -182,6 +183,8 @@ function WeekBoard({ memoryKey, upcoming }: { memoryKey: string; upcoming: boole
     [issues, navigate],
   );
   const nav = useListNavigation({ columns: navColumns, onOpen: openIssue, memoryKey });
+  // Copy, favorite, delete, … act on the selected row (see `useIssueShortcuts`).
+  useIssueShortcuts(issues?.find((i) => i.id === nav.selected));
   const cardProps = {
     nav,
     onChange: (id: string, patch: { stateId?: string; priority?: number }) =>

@@ -56,7 +56,11 @@ import { ProjectInitiatives } from '../components/ProjectInitiatives';
 import { ProjectGoal } from '../components/ProjectGoal';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { ProjectTrashedBanner, useRestoreProject } from '../components/ProjectTrash';
+import { useFavoriteToggle } from '../lib/favorites';
+import { SHORTCUTS } from '../lib/shortcuts';
 import { useTabTitle } from '../lib/tabs';
+import { copyText } from '../lib/useIssueShortcuts';
+import { useShortcut } from '../lib/useShortcut';
 import { toast } from '../lib/toast';
 import {
   useTRPC,
@@ -182,6 +186,35 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const patch: ProjectTabContext['patch'] = (p) => update.mutate({ id: project.id, patch: p });
   const context: ProjectTabContext = { project, phone, refresh, patch };
 
+  // Linear's project shortcuts (desktop).
+  const [picker, setPicker] = useState<'status' | 'start' | 'target' | 'initiatives'>();
+  const pickerProps = (kind: NonNullable<typeof picker>) => ({
+    open: picker === kind,
+    onOpenChange: (open: boolean) => setPicker(open ? kind : undefined),
+  });
+  const favorite = useFavoriteToggle('project', project.id);
+  const on = { enabled: !phone };
+  const projectUrl = `${window.location.origin}/project/${project.id}`;
+  useShortcut(SHORTCUTS.projectStatus, () => setPicker('status'), on);
+  useShortcut(SHORTCUTS.projectInitiatives, () => setPicker('initiatives'), on);
+  useShortcut(SHORTCUTS.startDate, () => setPicker('start'), on);
+  useShortcut(SHORTCUTS.targetDate, () => setPicker('target'), on);
+  useShortcut(SHORTCUTS.projectFavorite, favorite.toggle, on);
+  useShortcut(SHORTCUTS.projectActivity, () => navigate(`/project/${project.id}/activity`), on);
+  useShortcut(
+    SHORTCUTS.projectUpdate,
+    () => navigate(`/project/${project.id}/activity`, { state: { compose: 'update' } }),
+    on,
+  );
+  useShortcut(SHORTCUTS.copyProjectId, () => copyText(project.id, 'ID'), on);
+  useShortcut(SHORTCUTS.copyProjectUrl, () => copyText(projectUrl, 'link'), on);
+  useShortcut(SHORTCUTS.copyProjectTitle, () => copyText(project.name, 'title'), on);
+  useShortcut(
+    SHORTCUTS.back,
+    () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/projects')),
+    on,
+  );
+
   const title = (
     <InlineInput
       defaultValue={project.name}
@@ -292,7 +325,11 @@ function ProjectView({ project }: { project: ProjectDetail }) {
 
       <aside data-properties className="flex flex-col gap-3 self-start text-sm">
         <Field label="Status">
-          <ProjectStatusPicker value={project.status} onChange={(status) => patch({ status })} />
+          <ProjectStatusPicker
+            value={project.status}
+            onChange={(status) => patch({ status })}
+            {...pickerProps('status')}
+          />
         </Field>
 
         <Field label="Start date">
@@ -300,6 +337,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             label="Start date"
             value={project.startDate}
             onChange={(startDate) => patch({ startDate })}
+            {...pickerProps('start')}
           />
         </Field>
         <Field label="Target date">
@@ -308,11 +346,12 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             target
             value={project.targetDate}
             onChange={(targetDate) => patch({ targetDate })}
+            {...pickerProps('target')}
           />
         </Field>
 
         <Field label="Initiatives">
-          <ProjectInitiatives projectId={project.id} />
+          <ProjectInitiatives projectId={project.id} {...pickerProps('initiatives')} />
         </Field>
 
         <Button variant="destructive" onClick={confirmDelete} className="mt-4">

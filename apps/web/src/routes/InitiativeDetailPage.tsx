@@ -29,7 +29,11 @@ import { LabelsChip, LabelsField } from '../components/Labels';
 import { Loading } from '../components/Loading';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { todayISO } from '../lib/dates';
+import { useFavoriteToggle } from '../lib/favorites';
+import { SHORTCUTS } from '../lib/shortcuts';
 import { useTabTitle } from '../lib/tabs';
+import { copyText } from '../lib/useIssueShortcuts';
+import { useShortcut } from '../lib/useShortcut';
 import { toast } from '../lib/toast';
 import { useTRPC, type RouterInputs, type RouterOutputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
@@ -68,6 +72,27 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   const navigate = useNavigate();
   const phone = useIsPhone();
   useTabTitle(initiative.name);
+
+  // Linear's initiative shortcuts (desktop).
+  const [datePicker, setDatePicker] = useState<'start' | 'target'>();
+  const dateProps = (kind: 'start' | 'target') => ({
+    open: datePicker === kind,
+    onOpenChange: (open: boolean) => setDatePicker(open ? kind : undefined),
+  });
+  const favorite = useFavoriteToggle('initiative', initiative.id);
+  const on = { enabled: !phone };
+  const initiativeUrl = `${window.location.origin}/initiative/${initiative.id}`;
+  useShortcut(SHORTCUTS.initiativeStart, () => setDatePicker('start'), on);
+  useShortcut(SHORTCUTS.initiativeTarget, () => setDatePicker('target'), on);
+  useShortcut(SHORTCUTS.initiativeFavorite, favorite.toggle, on);
+  useShortcut(SHORTCUTS.copyInitiativeId, () => copyText(initiative.id, 'ID'), on);
+  useShortcut(SHORTCUTS.copyInitiativeUrl, () => copyText(initiativeUrl, 'link'), on);
+  useShortcut(SHORTCUTS.copyInitiativeTitle, () => copyText(initiative.name, 'title'), on);
+  useShortcut(
+    SHORTCUTS.back,
+    () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/initiatives')),
+    on,
+  );
 
   // Project pages list their initiatives, so a change here refreshes every initiative query.
   const refresh = () => queryClient.invalidateQueries(trpc.initiative.pathFilter());
@@ -326,6 +351,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
             label="Start date"
             value={initiative.startDate}
             onChange={(startDate) => patch({ startDate })}
+            {...dateProps('start')}
           />
         </Field>
         <Field label="Target date">
@@ -334,6 +360,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
             target
             value={initiative.targetDate}
             onChange={(targetDate) => patch({ targetDate })}
+            {...dateProps('target')}
           />
         </Field>
         <Field label="Team">

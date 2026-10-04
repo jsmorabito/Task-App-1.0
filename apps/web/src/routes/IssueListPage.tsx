@@ -10,6 +10,7 @@ import { ViewSwitch } from '../components/ViewSwitch';
 import { STATE_TYPE_ORDER } from '../lib/meta';
 import { useTabs } from '../lib/tabs';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
+import { useIssueShortcuts } from '../lib/useIssueShortcuts';
 import { useListNavigation } from '../lib/useListNavigation';
 
 type Group = {
@@ -75,6 +76,8 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
     [issues, navigate],
   );
   const nav = useListNavigation({ ids, onOpen: openIssue, memoryKey });
+  // Copy, favorite, delete, … act on the selected row (see `useIssueShortcuts`).
+  useIssueShortcuts(issues?.find((i) => i.id === nav.selected));
 
   return (
     <div>

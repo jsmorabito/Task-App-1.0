@@ -24,7 +24,10 @@ import {
 import { Input } from '@/components/ui/input';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { SHORTCUTS } from '../lib/shortcuts';
 import { useTRPC, type IssueDetail } from '../lib/trpc';
+import { useShortcut } from '../lib/useShortcut';
+import { ShortcutKeys } from './ShortcutKeys';
 import { When } from './IssueActivity';
 
 /**
@@ -37,28 +40,10 @@ type Resource = IssueDetail['resources'][number];
 
 /** Ctrl+L, like Linear (on every platform: ⌘L is the browser's address bar on a Mac). */
 export function useAddLinkHotkey(onOpen: () => void, enabled = true) {
-  useEffect(() => {
-    if (!enabled) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'l') return;
-      // Not through a dialog or popover that is already open.
-      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
-      e.preventDefault();
-      onOpen();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onOpen, enabled]);
+  useShortcut(SHORTCUTS.addLink, onOpen, { enabled });
 }
 
-export function AddLinkShortcut() {
-  return (
-    <KbdGroup className="ml-auto">
-      <Kbd>Ctrl</Kbd>
-      <Kbd>L</Kbd>
-    </KbdGroup>
-  );
-}
+export const AddLinkShortcut = () => <ShortcutKeys shortcut={SHORTCUTS.addLink} />;
 
 /** What a row shows when the page had no title: the address without its scheme. */
 export const linkLabel = (r: { url: string; title: string | null }) =>

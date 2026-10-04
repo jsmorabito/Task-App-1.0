@@ -1,10 +1,12 @@
 import { and, asc, eq, ilike, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError } from './errors';
+import { notifyIssue } from './events';
+import { recordChanges, snapshotIssue } from './history';
 import { detachInheritedLabels } from './labels';
 import { nestingError, subtreeIds, treeOrder } from './team-tree';
 
-const { teams, workflowStates } = schema;
+const { issues, teams, workflowStates } = schema;
 
 const DEFAULT_STATES = [
   { name: 'Backlog', type: 'backlog', color: '#8a919e' },
@@ -19,6 +21,20 @@ function normalizeIcon(icon: string | null | undefined) {
   if (!icon) return null;
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(icon)) throw new BadRequestError('Invalid team icon');
   return icon;
+}
+
+/** The team's identifier ("ENG"): 1-5 letters/digits, starting with a letter; upper-cased. */
+function normalizeKey(input: string) {
+  const key = input.trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9]{0,4}$/.test(key)) {
+    throw new BadRequestError('Team key must be 1-5 letters/digits and start with a letter');
+  }
+  return key;
+}
+
+async function assertKeyFree(ex: Executor, key: string) {
+  const [taken] = await ex.select({ id: teams.id }).from(teams).where(eq(teams.key, key));
+  if (taken) throw new BadRequestError(`Team key "${key}" is already in use`);
 }
 
 /** Serializes hierarchy changes, so two concurrent moves can't together form a cycle. */
@@ -37,16 +53,12 @@ export async function createTeam(input: {
   icon?: string | null;
   parentId?: string | null;
 }) {
-  const key = input.key.trim().toUpperCase();
-  if (!/^[A-Z][A-Z0-9]{0,4}$/.test(key)) {
-    throw new BadRequestError('Team key must be 1-5 letters/digits and start with a letter');
-  }
+  const key = normalizeKey(input.key);
   const name = input.name.trim();
   if (!name) throw new BadRequestError('Team name is required');
   const icon = normalizeIcon(input.icon);
   return db.transaction(async (tx) => {
-    const [taken] = await tx.select({ id: teams.id }).from(teams).where(eq(teams.key, key));
-    if (taken) throw new BadRequestError(`Team key "${key}" is already in use`);
+    await assertKeyFree(tx, key);
     const parentId = input.parentId ?? null;
     if (parentId) {
       await lockHierarchy(tx);
@@ -61,13 +73,16 @@ export async function createTeam(input: {
 }
 
 /**
- * Renames the team, changes its icon, or moves it. `parentId` nests the team under another
- * (Linear's "Team hierarchy"); null un-nests it. Its own sub-teams move with it. Labels its issues borrowed from teams that are no longer its ancestors
- * become its own copies (`detachInheritedLabels`).
+ * Renames the team, changes its identifier or icon, or moves it. `parentId` nests the team under
+ * another (Linear's "Team hierarchy"); null un-nests it. Its own sub-teams move with it. Labels its
+ * issues borrowed from teams that are no longer its ancestors become its own copies
+ * (`detachInheritedLabels`). A new `key` renumbers nothing but renames every issue (TSK-12 →
+ * ENG-12): see `changeKey`.
  */
 export async function updateTeam(input: {
   id: string;
   name?: string;
+  key?: string;
   icon?: string | null;
   parentId?: string | null;
 }) {
@@ -78,19 +93,47 @@ export async function updateTeam(input: {
   }
   if (input.icon !== undefined) patch.icon = normalizeIcon(input.icon);
   if (input.parentId !== undefined) patch.parentId = input.parentId;
-  if (Object.keys(patch).length === 0) throw new BadRequestError('Nothing to update');
+  const key = input.key === undefined ? undefined : normalizeKey(input.key);
+  if (Object.keys(patch).length === 0 && key === undefined)
+    throw new BadRequestError('Nothing to update');
   return db.transaction(async (tx) => {
     if (input.parentId !== undefined) await lockHierarchy(tx);
     const [current] = await tx.select().from(teams).where(eq(teams.id, input.id));
     if (!current) throw new BadRequestError('Unknown team');
     if (input.parentId) await checkNesting(tx, input.id, input.parentId);
-    const [team] = await tx.update(teams).set(patch).where(eq(teams.id, input.id)).returning();
+    // Before the rest of the patch, so the history it writes carries the team's old name.
+    if (key !== undefined && key !== current.key) await changeKey(tx, input.id, key);
+    const [team] =
+      Object.keys(patch).length > 0
+        ? await tx.update(teams).set(patch).where(eq(teams.id, input.id)).returning()
+        : await tx.select().from(teams).where(eq(teams.id, input.id));
     if (input.parentId !== undefined && input.parentId !== current.parentId) {
       const all = await tx.select({ id: teams.id, parentId: teams.parentId }).from(teams);
       await detachInheritedLabels(tx, subtreeIds(all, input.id));
     }
     return team!;
   });
+}
+
+/**
+ * Gives the team a new identifier prefix. Each of its issues (trashed ones too) gets a `team`
+ * history row from its old identifier to its new one — the same row a team move writes — so old
+ * links, MCP refs and notes keep resolving (`resolveIssueId` falls back to those rows), and the
+ * timeline says what happened. Live issues are announced so Obsidian renames their notes.
+ */
+async function changeKey(tx: Executor, teamId: string, key: string) {
+  await assertKeyFree(tx, key);
+  const rows = await tx
+    .select({ id: issues.id, deletedAt: issues.deletedAt })
+    .from(issues)
+    .where(eq(issues.teamId, teamId));
+  const before = new Map<string, Awaited<ReturnType<typeof snapshotIssue>>>();
+  for (const row of rows) before.set(row.id, await snapshotIssue(tx, row.id));
+  await tx.update(teams).set({ key }).where(eq(teams.id, teamId));
+  for (const row of rows) {
+    await recordChanges(tx, row.id, before.get(row.id)!, 'user');
+    if (!row.deletedAt) await notifyIssue(tx, { type: 'upsert', id: row.id });
+  }
 }
 
 /** Every team in hierarchy order — each followed by its sub-teams — with `depth` (0 = top level). */

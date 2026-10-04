@@ -1,11 +1,17 @@
-import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, schema } from '../../db';
+import { db } from '../../db';
 import { listLabelsFor } from '../../services/labels';
 import { createTeam, listTeams, updateTeam } from '../../services/teams';
+import {
+  createState,
+  deleteState,
+  listStates,
+  reorderStates,
+  STATE_TYPES,
+  stateIssueCounts,
+  updateState,
+} from '../../services/workflow-states';
 import { procedure, router } from '../trpc';
-
-const { workflowStates } = schema;
 
 export const teamRouter = router({
   list: procedure.query(() => listTeams()),
@@ -24,6 +30,7 @@ export const teamRouter = router({
       z.object({
         id: z.uuid(),
         name: z.string().trim().min(1).max(100).optional(),
+        key: z.string().optional(),
         icon: z.string().nullish(),
         parentId: z.uuid().nullable().optional(),
       }),
@@ -34,13 +41,23 @@ export const teamRouter = router({
 export const stateRouter = router({
   list: procedure
     .input(z.object({ teamId: z.uuid() }))
-    .query(({ input }) =>
-      db
-        .select()
-        .from(workflowStates)
-        .where(eq(workflowStates.teamId, input.teamId))
-        .orderBy(asc(workflowStates.position)),
-    ),
+    .query(({ input }) => listStates(input.teamId)),
+  // Live issues per status, for team settings (kept out of `list`, which every status picker reads).
+  issueCounts: procedure
+    .input(z.object({ teamId: z.uuid() }))
+    .query(({ input }) => stateIssueCounts(input.teamId)),
+  create: procedure
+    .input(z.object({ teamId: z.uuid(), name: z.string(), type: z.enum(STATE_TYPES) }))
+    .mutation(({ input }) => createState(input)),
+  update: procedure
+    .input(z.object({ id: z.uuid(), name: z.string() }))
+    .mutation(({ input }) => updateState(input)),
+  reorder: procedure
+    .input(z.object({ teamId: z.uuid(), ids: z.array(z.uuid()) }))
+    .mutation(({ input }) => reorderStates(input)),
+  delete: procedure
+    .input(z.object({ id: z.uuid(), replacementId: z.uuid() }))
+    .mutation(({ input }) => deleteState(input)),
 });
 
 export const labelRouter = router({

@@ -1,21 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Loading } from '../components/Loading';
 import { PhoneHeader } from '../components/PhoneHeader';
 import { ParentTeamField } from '../components/ParentTeamPicker';
 import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
+import { TeamStatuses } from '../components/TeamStatuses';
 import { useTabTitle } from '../lib/tabs';
+import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 
 /**
  * `/team/:teamKey/settings`, after Linear's team settings: a card of the team's name and icon,
- * its identifier (read-only: changing it would renumber every issue) and its parent team. Each
- * field saves on its own — the name on blur or Enter, the pickers on pick.
+ * its identifier and its parent team. Each field saves on its own — the name on blur or Enter, the
+ * pickers on pick, the identifier after a confirmation (it renames every issue in the team).
  */
 export function TeamSettingsPage() {
   const { teamKey = '' } = useParams();
@@ -29,6 +32,25 @@ export function TeamSettingsPage() {
     trpc.team.update.mutationOptions({
       meta: { errorToast: "Couldn't change the team" },
       onSettled: () => queryClient.invalidateQueries(trpc.team.pathFilter()),
+    }),
+  );
+
+  const navigate = useNavigate();
+  const changeKey = useMutation(
+    trpc.team.update.mutationOptions({
+      meta: { errorToast: "Couldn't change the identifier" },
+      onSuccess: (updated) => {
+        // The new URL looks the team up by its new key: have it before the refetch lands.
+        queryClient.setQueryData(trpc.team.list.queryKey(), (old) =>
+          old?.map((t) => (t.id === updated.id ? { ...t, key: updated.key } : t)),
+        );
+        // Every identifier on screen just changed, so refetch everything (not `clear()`: AuthGate).
+        void queryClient.invalidateQueries();
+        navigate(`/team/${updated.key}/settings`, { replace: true });
+        toast.success(`Issues are now ${updated.key}-…`, {
+          description: 'The old identifiers still open them.',
+        });
+      },
     }),
   );
 
@@ -96,8 +118,19 @@ export function TeamSettingsPage() {
               onSave={(name, revert) => update.mutate({ id: team.id, name }, { onError: revert })}
             />
           </Row>
-          <Row label="Identifier" hint={`Used in issue IDs, like ${team.key}-1`}>
-            <Input value={team.key} readOnly disabled className="w-full font-mono md:w-56" />
+          <Row
+            label="Identifier"
+            htmlFor="team-settings-key"
+            hint={`Used in issue IDs, like ${team.key}-1. 1-5 letters or digits.`}
+          >
+            <KeyInput
+              key={team.key}
+              teamKey={team.key}
+              pending={changeKey.isPending}
+              onSave={(key, done) =>
+                changeKey.mutate({ id: team.id, key }, { onSuccess: done, onError: done })
+              }
+            />
           </Row>
           <Row label="Parent team" hint="Its views include this team's issues">
             <div className="w-full md:w-56">
@@ -110,6 +143,12 @@ export function TeamSettingsPage() {
             </div>
           </Row>
         </div>
+
+        <h2 className="mt-10 text-sm font-medium">Issue statuses</h2>
+        <p className="mt-1 mb-3 text-sm text-muted-foreground">
+          The statuses this team's issues move through. Drag to reorder within a group.
+        </p>
+        <TeamStatuses teamId={team.id} phone={phone} />
       </div>
     </div>
   );
@@ -136,6 +175,72 @@ function Row({
       </div>
       <div className="flex w-full items-center gap-2 md:w-auto md:shrink-0">{children}</div>
     </div>
+  );
+}
+
+const KEY = /^[A-Z][A-Z0-9]{0,4}$/;
+
+/**
+ * The identifier: editing it shows a Change button (or Enter), which asks first, since every issue
+ * in the team is renamed (TSK-12 → ENG-12). Esc puts the saved key back.
+ */
+function KeyInput({
+  teamKey,
+  pending,
+  onSave,
+}: {
+  teamKey: string;
+  pending: boolean;
+  /** `done` closes the confirmation, whatever the outcome. */
+  onSave: (key: string, done: () => void) => void;
+}) {
+  const [draft, setDraft] = useState(teamKey);
+  const [confirming, setConfirming] = useState(false);
+  const changed = draft !== teamKey;
+  const valid = KEY.test(draft);
+  return (
+    <>
+      <div className="flex w-full items-center gap-2 md:w-56">
+        <Input
+          id="team-settings-key"
+          aria-label="Identifier"
+          value={draft}
+          onChange={(e) =>
+            setDraft(
+              e.target.value
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '')
+                .slice(0, 5),
+            )
+          }
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && changed && valid) setConfirming(true);
+            if (e.key === 'Escape') setDraft(teamKey);
+          }}
+          aria-invalid={changed && !valid}
+          className="min-w-0 flex-1 font-mono uppercase"
+        />
+        {changed && (
+          <Button size="sm" disabled={!valid} onClick={() => setConfirming(true)}>
+            Change
+          </Button>
+        )}
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Change the identifier to ${draft}?`}
+        description={
+          <>
+            Every issue in this team is renamed, like {teamKey}-1 → {draft}-1. Links and notes that
+            use the old identifiers keep working.
+          </>
+        }
+        confirmLabel="Change identifier"
+        pending={pending}
+        onConfirm={() => onSave(draft, () => setConfirming(false))}
+      />
+    </>
   );
 }
 

@@ -565,8 +565,18 @@ edited. `createTeam()` rejects a key already in use with a `BadRequestError`, no
 the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
 
 **Team settings** (`routes/TeamSettingsPage.tsx`, `/team/:key/settings`; the gear on each `/teams` row and "Team settings"
-in the sidebar team menu): name + icon, parent team, and the identifier shown read-only (changing a key would renumber every
-issue). Each field saves on its own through `team.update` (the name on blur/Enter, Esc reverts).
+in the sidebar team menu): name + icon, identifier, parent team, and issue statuses. Each field saves on its own through
+`team.update` (the name on blur/Enter, Esc reverts). **Changing the identifier** (`changeKey` in `services/teams.ts`, after a
+confirmation) renames every issue (TSK-12 → ENG-12) and writes each one a `team` history row, the same row a team move
+writes, so old identifiers keep resolving; the timeline shows it as "changed the identifier" when both sides carry the same
+team name (the key changes before a rename in the same update, for that reason). Open tabs on `/team/OLD` don't follow.
+
+**Issue statuses** (`services/workflow-states.ts`, web `components/TeamStatuses.tsx`): add, rename, reorder (drag, within a
+type's group), delete. `position` is kept grouped by type in workflow order (backlog → canceled): every write renumbers the
+team's statuses, so "the first status of a type" stays meaningful. Names are unique per team case-insensitively (they are
+matched with `ilike`). Deleting asks for a replacement and moves its issues (trashed too) through the history; a team keeps at
+least one status of every type (new issues, the done button and team moves rely on it). Renaming announces the status's issues
+so Obsidian rewrites `status:`. `workflow_states.color` is still unused; types can't be changed. Web-only (no MCP tools).
 
 **Sub-teams** (`teams.parentId`, Linear's): at most 5 levels, no cycles — checked by the pure `services/team-tree.ts`
 (mirrored client-side in `lib/teamTree.ts` so the parent picker only offers legal moves) under an advisory lock.

@@ -1,0 +1,188 @@
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { db, schema, type Executor } from '../db';
+import { BadRequestError, NotFoundError } from './errors';
+import { notifyIssue } from './events';
+import { recordChanges, snapshotIssue } from './history';
+
+const { issues, workflowStates } = schema;
+
+type StateType = (typeof workflowStates.$inferSelect)['type'];
+
+/**
+ * The order a team's statuses are kept in (`position`): grouped by type, in workflow order. Every
+ * write renumbers the team's statuses to keep the groups contiguous, so "the first status of a
+ * type" (a team move's fallback, the done button's state, the default for new issues) is
+ * well-defined.
+ */
+export const STATE_TYPES = ['backlog', 'unstarted', 'started', 'completed', 'canceled'] as const;
+const typeRank = (type: StateType) => STATE_TYPES.indexOf(type);
+
+export async function listStates(teamId: string) {
+  return db
+    .select()
+    .from(workflowStates)
+    .where(eq(workflowStates.teamId, teamId))
+    .orderBy(asc(workflowStates.position));
+}
+
+/** Live (not trashed) issues per status of the team, for team settings. */
+export async function stateIssueCounts(teamId: string) {
+  const rows = await db
+    .select({ stateId: issues.stateId, count: sql<number>`count(*)`.mapWith(Number) })
+    .from(issues)
+    .where(and(eq(issues.teamId, teamId), isNull(issues.deletedAt)))
+    .groupBy(issues.stateId);
+  return Object.fromEntries(rows.map((r) => [r.stateId, r.count])) as Record<string, number>;
+}
+
+/** The team's statuses, locked, so concurrent edits of one team's workflow apply one at a time. */
+const lockedStates = (tx: Executor, teamId: string) =>
+  tx
+    .select()
+    .from(workflowStates)
+    .where(eq(workflowStates.teamId, teamId))
+    .orderBy(asc(workflowStates.position))
+    .for('update');
+
+/** Writes `position` 0..n for `ordered` after a stable sort by type; only rows that changed. */
+async function renumber(tx: Executor, ordered: (typeof workflowStates.$inferSelect)[]) {
+  const sorted = ordered.toSorted((a, b) => typeRank(a.type) - typeRank(b.type));
+  for (const [position, state] of sorted.entries()) {
+    if (state.position === position) continue;
+    await tx.update(workflowStates).set({ position }).where(eq(workflowStates.id, state.id));
+  }
+}
+
+function cleanName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) throw new BadRequestError('Status name is required');
+  if (trimmed.length > 50) throw new BadRequestError('Status name is too long');
+  return trimmed;
+}
+
+/** Names are matched case-insensitively (`resolveState`, Obsidian), so they must be unique that way. */
+function assertNameFree(states: { id: string; name: string }[], name: string, exceptId?: string) {
+  const clash = states.find(
+    (s) => s.id !== exceptId && s.name.toLowerCase() === name.toLowerCase(),
+  );
+  if (clash) throw new BadRequestError(`This team already has a status named "${clash.name}"`);
+}
+
+async function stateById(ex: Executor, id: string) {
+  const [state] = await ex.select().from(workflowStates).where(eq(workflowStates.id, id));
+  if (!state) throw new NotFoundError('Unknown status');
+  return state;
+}
+
+/** A new status at the end of its type's group. */
+export async function createState(input: { teamId: string; name: string; type: StateType }) {
+  const name = cleanName(input.name);
+  return db.transaction(async (tx) => {
+    const states = await lockedStates(tx, input.teamId);
+    if (states.length === 0) throw new BadRequestError('Unknown team');
+    assertNameFree(states, name);
+    const [created] = await tx
+      .insert(workflowStates)
+      .values({ teamId: input.teamId, name, type: input.type, position: states.length })
+      .returning();
+    await renumber(tx, [...states, created!]);
+    return created!;
+  });
+}
+
+/**
+ * Renames a status. Issues and history refer to it by id or by a name snapshot, so nothing else
+ * changes; its live issues are announced so Obsidian rewrites their notes' `status:`.
+ */
+export async function updateState(input: { id: string; name: string }) {
+  const name = cleanName(input.name);
+  return db.transaction(async (tx) => {
+    const current = await stateById(tx, input.id);
+    const states = await lockedStates(tx, current.teamId);
+    assertNameFree(states, name, current.id);
+    const [updated] = await tx
+      .update(workflowStates)
+      .set({ name })
+      .where(eq(workflowStates.id, input.id))
+      .returning();
+    if (name !== current.name) {
+      const affected = await tx
+        .select({ id: issues.id })
+        .from(issues)
+        .where(and(eq(issues.stateId, input.id), isNull(issues.deletedAt)));
+      for (const { id } of affected) await notifyIssue(tx, { type: 'upsert', id });
+    }
+    return updated!;
+  });
+}
+
+/**
+ * Reorders the team's statuses: `ids` lists each of them once. A status can't leave its type's
+ * group — the order is re-sorted by type, keeping `ids`' order within each group.
+ */
+export async function reorderStates(input: { teamId: string; ids: string[] }) {
+  await db.transaction(async (tx) => {
+    const states = await lockedStates(tx, input.teamId);
+    const byId = new Map(states.map((s) => [s.id, s]));
+    if (new Set(input.ids).size !== input.ids.length || input.ids.length !== states.length) {
+      throw new BadRequestError("Reorder must list each of the team's statuses exactly once");
+    }
+    const ordered = input.ids.map((id) => {
+      const state = byId.get(id);
+      if (!state) throw new BadRequestError(`Status ${id} is not in this team`);
+      return state;
+    });
+    await renumber(tx, ordered);
+  });
+}
+
+/**
+ * Deletes a status, moving its issues (trashed ones too) to `replacementId`, another status of the
+ * same team, through the history like any status change. The last status of a type can't go:
+ * other code relies on each type having one (new issues, the done button, team moves).
+ */
+export async function deleteState(input: { id: string; replacementId: string }, source = 'user') {
+  await db.transaction(async (tx) => {
+    const current = await stateById(tx, input.id);
+    const states = await lockedStates(tx, current.teamId);
+    if (!states.some((s) => s.type === current.type && s.id !== current.id)) {
+      throw new BadRequestError(`A team needs at least one ${current.type} status`);
+    }
+    const replacement = states.find((s) => s.id === input.replacementId);
+    if (!replacement || replacement.id === current.id) {
+      throw new BadRequestError('Pick another status of this team for its issues');
+    }
+
+    const affected = await tx
+      .select({ id: issues.id, deletedAt: issues.deletedAt })
+      .from(issues)
+      .where(eq(issues.stateId, current.id));
+    const sameType = replacement.type === current.type;
+    for (const issue of affected) {
+      const before = await snapshotIssue(tx, issue.id);
+      const now = new Date();
+      await tx
+        .update(issues)
+        .set({
+          stateId: replacement.id,
+          updatedAt: now,
+          // Like a status picked by hand: a change of type restamps when it was finished.
+          ...(sameType
+            ? {}
+            : {
+                completedAt: replacement.type === 'completed' ? now : null,
+                canceledAt: replacement.type === 'canceled' ? now : null,
+              }),
+        })
+        .where(eq(issues.id, issue.id));
+      await recordChanges(tx, issue.id, before, source);
+      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
+    }
+
+    await tx.delete(workflowStates).where(eq(workflowStates.id, current.id));
+    await renumber(
+      tx,
+      states.filter((s) => s.id !== current.id),
+    );
+  });
+}

@@ -215,6 +215,16 @@ export function describe({
     }
     case 'team': {
       const was = (from as { identifier?: string } | null)?.identifier;
+      const now = (to as { identifier?: string } | null)?.identifier;
+      // Same team, new key (team settings): the identifier changed, the issue didn't move.
+      if (was && now && nameOf(from) === nameOf(to)) {
+        return (
+          <>
+            changed the identifier from <span className="font-mono">{was}</span> to{' '}
+            <span className="font-mono">{now}</span>
+          </>
+        );
+      }
       return (
         <>
           moved from team <B>{nameOf(from)}</B> to <B>{nameOf(to)}</B>

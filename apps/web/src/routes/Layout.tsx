@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useParams } from 'react-router';
+import { Link, Outlet, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -27,11 +27,11 @@ import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
+import { SidebarNavLink, SidebarTeamLink } from '../components/SidebarContextMenu';
 import { SidebarFavorites } from '../components/SidebarFavorites';
-import { SidebarSection, sidebarRowCls } from '../components/SidebarSection';
+import { SidebarSection } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
-import { TeamIcon, TeamIndent } from '../components/TeamIcon';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useTRPC } from '../lib/trpc';
@@ -60,6 +60,8 @@ export function Layout() {
   const { teamKey } = useParams();
   const unread = useInboxUnreadCount();
   const [creating, setCreating] = useState(false);
+  // The team a team row's "New issue" picked; otherwise the dialog defaults to the current team.
+  const [createTeamKey, setCreateTeamKey] = useState<string>();
   const [creatingProject, setCreatingProject] = useState(false);
   const [creatingInitiative, setCreatingInitiative] = useState(false);
   const [creatingTeam, setCreatingTeam] = useState(false);
@@ -212,33 +214,33 @@ export function Layout() {
       </Button>
 
       <nav className="flex flex-col gap-0.5">
-        <NavLink to="/inbox" className={sidebarRowCls}>
+        <SidebarNavLink to="/inbox">
           <span className="flex items-center gap-2">
             <NavIcon icon={Inbox} pixel="inbox" /> Inbox
           </span>
           {!!unread && <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>}
-        </NavLink>
-        <NavLink to="/" end className={sidebarRowCls}>
+        </SidebarNavLink>
+        <SidebarNavLink to="/" end>
           <span className="flex items-center gap-2">
             <NavIcon icon={Copy} pixel="issues" /> All issues
           </span>
-        </NavLink>
+        </SidebarNavLink>
         {/* Not `end`: its Week and Month views light it up too. */}
-        <NavLink to="/upcoming" className={sidebarRowCls}>
+        <SidebarNavLink to="/upcoming">
           <span className="flex items-center gap-2">
             <NavIcon icon={CalendarDays} pixel="calendar" /> Upcoming
           </span>
-        </NavLink>
-        <NavLink to="/projects" className={sidebarRowCls}>
+        </SidebarNavLink>
+        <SidebarNavLink to="/projects">
           <span className="flex items-center gap-2">
             <NavIcon icon={Box} pixel="projects" /> Projects
           </span>
-        </NavLink>
-        <NavLink to="/initiatives" className={sidebarRowCls}>
+        </SidebarNavLink>
+        <SidebarNavLink to="/initiatives">
           <span className="flex items-center gap-2">
             <NavIcon icon={Target} pixel="initiatives" /> Initiatives
           </span>
-        </NavLink>
+        </SidebarNavLink>
       </nav>
 
       {/* The sky keeps its sun, moon and clouds below here. */}
@@ -289,24 +291,24 @@ export function Layout() {
           }
         >
           {teams?.map((team) => (
-            <NavLink key={team.id} to={`/team/${team.key}`} className={sidebarRowCls}>
-              <span className="flex min-w-0 items-center gap-2">
-                <TeamIndent depth={team.depth} />
-                <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
-                <span className="truncate">{team.name}</span>
-              </span>
-              <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
-            </NavLink>
+            <SidebarTeamLink
+              key={team.id}
+              team={team}
+              onNewIssue={(key) => {
+                setCreateTeamKey(key);
+                setCreating(true);
+              }}
+            />
           ))}
         </SidebarSection>
       </div>
 
       <div data-sidebar-footer className="mt-auto flex flex-col gap-3">
-        <NavLink to="/settings" className={sidebarRowCls}>
+        <SidebarNavLink to="/settings">
           <span className="flex items-center gap-2">
             <NavIcon icon={Settings} pixel="settings" /> Settings
           </span>
-        </NavLink>
+        </SidebarNavLink>
         <div className="px-2 text-xs text-muted-foreground">
           Press <Kbd>?</Kbd> for shortcuts
         </div>
@@ -452,7 +454,13 @@ export function Layout() {
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
       {creating && (
-        <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />
+        <CreateIssueDialog
+          defaultTeamKey={createTeamKey ?? teamKey}
+          onClose={() => {
+            setCreating(false);
+            setCreateTeamKey(undefined);
+          }}
+        />
       )}
       {creatingProject && <CreateProjectDialog onClose={() => setCreatingProject(false)} />}
       {creatingInitiative && (

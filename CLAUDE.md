@@ -596,7 +596,9 @@ them); folding is per browser (`favorite-folders-collapsed`). Top-level folders 
 `sort_order`. A drop sends the whole arrangement (`favorite.arrange`); where a dragged row lands — and whether it is in a
 folder, by dragging sideways — is the pure, unit-tested `lib/favoriteTree.ts` (a folder is dragged folded, with its
 favorites); drops are queued like milestone reorders. Favorites also have "Move to folder". The list shows names/statuses that almost any write can change, so `main.tsx`'s `MutationCache`
-invalidates it after every mutation instead of each mutation doing so. Web-only (no MCP tools). **Gotcha:** a Radix
+invalidates it after every mutation instead of each mutation doing so. Web-only (no MCP tools). **Right-click menus** on every sidebar row (`components/SidebarContextMenu.tsx`): nav pages and
+favorites get Open in new tab / Copy link (`SidebarLinkItems`); team rows add New issue (in that team), favorite, Issues /
+Week board and Team settings (→ `/teams`). **Gotcha:** a Radix
 `asChild` trigger (`ContextMenuTrigger`) merges `className` as strings, so a `NavLink` with a function `className`
 inside one gets the function's source as its class — compute the class yourself (`useMatch`).
 

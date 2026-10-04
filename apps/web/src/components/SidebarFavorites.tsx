@@ -54,6 +54,7 @@ import {
 import { useFavorites } from '../lib/favorites';
 import { useTRPC, useTRPCClient, type FavoriteItem, type RouterOutputs } from '../lib/trpc';
 import { InitiativeStatusIcon, ProjectStatusIcon, StatusIcon } from './Icons';
+import { SidebarLinkItems } from './SidebarContextMenu';
 import { SidebarSection, sidebarRowCls } from './SidebarSection';
 import { TeamIcon } from './TeamIcon';
 
@@ -345,6 +346,8 @@ export function SidebarFavorites() {
                     >
                       <StarOff /> Remove from favorites
                     </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <SidebarLinkItems path={favoritePath(favorite)} />
                   </>
                 }
               />

@@ -23,6 +23,7 @@ export const teamRouter = router({
     .input(
       z.object({
         id: z.uuid(),
+        name: z.string().trim().min(1).max(100).optional(),
         icon: z.string().nullish(),
         parentId: z.uuid().nullable().optional(),
       }),

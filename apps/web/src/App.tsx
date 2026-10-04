@@ -15,6 +15,7 @@ import {
 import { NextActionsPage } from './routes/NextActionsPage';
 import { ProjectListPage } from './routes/ProjectListPage';
 import { TeamListPage } from './routes/TeamListPage';
+import { TeamSettingsPage } from './routes/TeamSettingsPage';
 import { TrashPage } from './routes/TrashPage';
 import { SettingsPage } from './routes/SettingsPage';
 import { UpcomingListPage, UpcomingMonthPage } from './routes/UpcomingPage';
@@ -39,6 +40,7 @@ export function App() {
             <Route path="teams" element={<TeamListPage />} />
             <Route path="team/:teamKey" element={<IssueListPage />} />
             <Route path="team/:teamKey/week" element={<WeekBoardPage />} />
+            <Route path="team/:teamKey/settings" element={<TeamSettingsPage />} />
             <Route path="issue/:ref" element={<IssueDetailPage />} />
             <Route path="initiatives" element={<InitiativeListPage />} />
             <Route path="initiative/:id" element={<InitiativeDetailPage />} />

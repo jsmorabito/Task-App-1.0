@@ -61,16 +61,21 @@ export async function createTeam(input: {
 }
 
 /**
- * `parentId` nests the team under another (Linear's "Team hierarchy"); null un-nests it. Its own
- * sub-teams move with it. Labels its issues borrowed from teams that are no longer its ancestors
+ * Renames the team, changes its icon, or moves it. `parentId` nests the team under another
+ * (Linear's "Team hierarchy"); null un-nests it. Its own sub-teams move with it. Labels its issues borrowed from teams that are no longer its ancestors
  * become its own copies (`detachInheritedLabels`).
  */
 export async function updateTeam(input: {
   id: string;
+  name?: string;
   icon?: string | null;
   parentId?: string | null;
 }) {
   const patch: Partial<typeof teams.$inferInsert> = {};
+  if (input.name !== undefined) {
+    patch.name = input.name.trim();
+    if (!patch.name) throw new BadRequestError('Team name is required');
+  }
   if (input.icon !== undefined) patch.icon = normalizeIcon(input.icon);
   if (input.parentId !== undefined) patch.parentId = input.parentId;
   if (Object.keys(patch).length === 0) throw new BadRequestError('Nothing to update');

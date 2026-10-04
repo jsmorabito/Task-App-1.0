@@ -1,4 +1,13 @@
-import { CalendarDays, ExternalLink, Link2, List, Plus, Star, StarOff } from 'lucide-react';
+import {
+  CalendarDays,
+  ExternalLink,
+  Link2,
+  List,
+  Plus,
+  Settings,
+  Star,
+  StarOff,
+} from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { Link, useMatch } from 'react-router';
 import {
@@ -171,7 +180,9 @@ function TeamMenuItems({ team, onNewIssue }: { team: SidebarTeam; onNewIssue: ()
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem asChild>
-        <Link to="/teams">Team settings…</Link>
+        <Link to={`${path}/settings`}>
+          <Settings /> Team settings
+        </Link>
       </ContextMenuItem>
     </>
   );

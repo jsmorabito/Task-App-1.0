@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, SquarePen } from 'lucide-react';
+import { ChevronRight, Settings, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { Loading } from '../components/Loading';
 import { RoundButton } from '../components/PhoneHeader';
@@ -15,7 +16,8 @@ type Team = RouterOutputs['team']['list'][number];
 
 /**
  * `/teams`: every team in hierarchy order (sub-teams indented under their parent), each opening its
- * issue list (a click on its icon changes the icon, the tree button nests or un-nests it), and
+ * issue list (a click on its icon changes the icon, the tree button nests or un-nests it, the gear
+ * opens its settings), and
  * where new teams are created. On phones it follows Linear's iOS Teams screen: a big title with a
  * round compose button, and tall rows.
  */
@@ -40,6 +42,18 @@ export function TeamListPage() {
       onChange={(parentId) => update.mutate({ id: team.id, parentId })}
       className={className}
     />
+  );
+  const settingsButton = (team: Team, className = 'text-muted-foreground') => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-xs" asChild className={className}>
+          <Link to={`/team/${team.key}/settings`} aria-label={`${team.name} settings`}>
+            <Settings />
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Team settings</TooltipContent>
+    </Tooltip>
   );
   const iconButton = (team: Team, size: 'sm' | 'lg') => (
     <TeamIconPicker value={team.icon} onChange={(icon) => update.mutate({ id: team.id, icon })}>
@@ -91,6 +105,7 @@ export function TeamListPage() {
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
               {parentButton(team, 'size-11 rounded-xl text-muted-foreground')}
+              {settingsButton(team, 'size-11 rounded-xl text-muted-foreground')}
             </div>
           ))}
         </nav>
@@ -123,6 +138,7 @@ export function TeamListPage() {
             <span className="shrink-0 font-mono text-xs text-muted-foreground">{team.key}</span>
           </Link>
           {parentButton(team)}
+          {settingsButton(team)}
         </div>
       ))}
       {dialog}

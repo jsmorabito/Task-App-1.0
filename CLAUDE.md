@@ -564,6 +564,10 @@ Behavior specs: the OpenSpec capabilities `fuzzy-dates` and `issue-target-dates`
 edited. `createTeam()` rejects a key already in use with a `BadRequestError`, not a unique-violation 500. On phones
 the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
 
+**Team settings** (`routes/TeamSettingsPage.tsx`, `/team/:key/settings`; the gear on each `/teams` row and "Team settings"
+in the sidebar team menu): name + icon, parent team, and the identifier shown read-only (changing a key would renumber every
+issue). Each field saves on its own through `team.update` (the name on blur/Enter, Esc reverts).
+
 **Sub-teams** (`teams.parentId`, Linear's): at most 5 levels, no cycles — checked by the pure `services/team-tree.ts`
 (mirrored client-side in `lib/teamTree.ts` so the parent picker only offers legal moves) under an advisory lock.
 `listTeams()` returns tree order with `depth`; indent with `TeamIndent` in rows, or `PickerOption.indent` in pickers

@@ -48,7 +48,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
 import { DateRangeChip, FuzzyDateField } from '../components/FuzzyDateFields';
-import { InlineInput, InlineTextarea } from '../components/InlineField';
+import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { ProjectActivity } from '../components/ProjectActivity';
@@ -364,24 +364,27 @@ export function ProjectOverviewTab() {
     trpc.milestone.list.queryOptions({ projectId: project.id }),
   );
 
+  // Read at blur time, not from the closure: a remount (the `key` below) flushes the old editor's
+  // `onBlur` with the description it was created from, which would save the same text again.
+  const saved = useRef(project.description ?? '');
+  saved.current = project.description ?? '';
+
   const description = (
-    <InlineTextarea
+    <InlineMarkdownEditor
       // Keyed by value, so a save that lands after this tab mounted (or an edit from elsewhere)
       // resets the uncontrolled field instead of leaving stale text that a blur would save back.
       key={project.description ?? ''}
       defaultValue={project.description ?? ''}
-      onBlur={(e) =>
-        e.target.value !== (project.description ?? '') &&
-        patch({ description: e.target.value || null })
-      }
-      placeholder={phone ? 'Add description…' : 'Add a description (Markdown)…'}
+      onBlur={(value) => value !== saved.current && patch({ description: value || null })}
+      placeholder="Add a description…"
       rows={phone ? 3 : 6}
+      toolbar={phone ? 'floating' : undefined}
       // On phones it grows with its content, like a document, instead of scrolling in the page.
-      style={phone ? { fieldSizing: 'content' } : undefined}
+      autoGrow={phone}
       className={
         phone
           ? 'mt-4 resize-none text-base leading-relaxed md:text-base'
-          : 'mt-3 rounded-md text-sm leading-relaxed focus:bg-panel'
+          : 'mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel'
       }
     />
   );

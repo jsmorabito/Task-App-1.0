@@ -143,7 +143,6 @@ export function SidebarTeamLink({
         <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
         <span className="truncate">{team.name}</span>
       </span>
-      <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
     </SidebarMenuLink>
   );
 }

@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Settings,
+  SquarePen,
   Target,
   type LucideIcon,
 } from 'lucide-react';
@@ -174,9 +175,20 @@ export function Layout() {
           Tasks
         </span>
         <div className="flex items-center gap-1">
-          <Button size="xs" onClick={() => setCreating(true)} title="New issue (C)">
-            <Plus /> New
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setCreating(true)}
+                aria-label="New issue"
+                className="text-muted-foreground"
+              >
+                <SquarePen />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">New issue (C)</TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

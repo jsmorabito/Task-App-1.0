@@ -554,6 +554,9 @@ connectors package can't import the server), and is unit-tested there.
   the start or target picker from `onCloseAutoFocus`). Labels: `formatFuzzy` / `formatRange`; due copy: `targetState`.
   Sort targets with `compareTargets`, never by the token string.
 
+Behavior specs: the OpenSpec capabilities `fuzzy-dates` and `issue-target-dates` (plus `projects`, `initiatives`,
+`next-actions`).
+
 ### Teams page (`routes/TeamListPage.tsx`, `components/CreateTeamDialog.tsx`)
 
 `/teams` lists every team and creates new ones (so do the sidebar's "Teams" heading + "+", and the palette's

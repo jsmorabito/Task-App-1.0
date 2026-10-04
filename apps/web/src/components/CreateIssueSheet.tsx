@@ -1,4 +1,4 @@
-import { ArrowUp, Box, Repeat, Sparkles, X } from 'lucide-react';
+import { ArrowUp, Box, Repeat, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useRef, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -53,8 +53,6 @@ export function CreateIssueSheet({
   pending,
   error,
   onSubmit,
-  onFill,
-  filling,
   onClose,
 }: {
   fields: SheetFields;
@@ -62,8 +60,6 @@ export function CreateIssueSheet({
   pending: boolean;
   error?: string;
   onSubmit: (e?: FormEvent) => void;
-  onFill: () => void;
-  filling: boolean;
   onClose: () => void;
 }) {
   const viewport = useVisualViewport();
@@ -253,14 +249,6 @@ export function CreateIssueSheet({
                   </Chip>
                 </Picker>
               )}
-              <Chip
-                empty
-                onClick={onFill}
-                disabled={!f.title.value.trim() || filling}
-                aria-label="Fill the fields from the title using the local LLM"
-              >
-                <Sparkles /> {filling ? 'Thinking…' : 'Fill with AI'}
-              </Chip>
             </div>
             {/* Under the chips while the description is being typed, like Linear's. */}
             {formatting && <MarkdownToolbar editor={formatting} className="mx-3 mb-3 shrink-0" />}

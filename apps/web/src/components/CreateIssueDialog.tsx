@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Repeat, Sparkles, X } from 'lucide-react';
+import { Box, Repeat, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -59,8 +59,8 @@ export function CreateIssueDialog({
   const [milestoneId, setMilestoneId] = useState(defaultMilestoneId ?? '');
   const [labels, setLabels] = useState<string[]>([]);
   // The recurring form's "First due" reuses `dueDate`/`changeDueDate` — the two fields are never
-  // shown at once, so one date state serves both, and it keeps Fill with AI and toggling recurring
-  // on/off from silently dropping whichever date was already entered.
+  // shown at once, so one date state serves both, and it keeps toggling recurring on/off from
+  // silently dropping whichever date was already entered.
   const [recurring, setRecurring] = useState(false);
   const [intervalCount, setIntervalCount] = useState(1);
   const [intervalUnit, setIntervalUnit] = useState<RecurrenceUnit>('week');
@@ -114,21 +114,6 @@ export function CreateIssueDialog({
     }),
   );
 
-  // Local LLM: turns "call the dentist friday, urgent" into structured fields.
-  const fill = useMutation(
-    trpc.ai.parseQuickAdd.mutationOptions({
-      meta: { errorToast: false }, // shown in the form
-      onSuccess: (r) => {
-        setTitle(r.title);
-        setDescription(r.description ?? '');
-        setPriority(r.priority);
-        changeDueDate(r.dueDate ?? '');
-        setDueTime(r.dueTime ?? '');
-        setLabels(r.labels);
-      },
-    }),
-  );
-
   const canSubmit = !!title.trim() && (!recurring || !!dueDate);
 
   const submit = (e?: FormEvent) => {
@@ -166,9 +151,8 @@ export function CreateIssueDialog({
     });
   };
 
-  const error = create.error ?? createRecurring.error ?? fill.error;
+  const error = create.error ?? createRecurring.error;
   const pending = create.isPending || createRecurring.isPending;
-  const fillWithAI = () => title.trim() && fill.mutate({ text: title });
 
   const projectOptions = [
     { value: '', label: 'No project', icon: <Box size={14} /> },
@@ -247,8 +231,6 @@ export function CreateIssueDialog({
         pending={pending}
         error={error?.message}
         onSubmit={submit}
-        onFill={fillWithAI}
-        filling={fill.isPending}
         onClose={onClose}
       />
     );
@@ -275,7 +257,7 @@ export function CreateIssueDialog({
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Issue title — or describe it loosely and click ✨"
+            placeholder="Issue title"
             className="text-base"
           />
           <InlineMarkdownEditor
@@ -407,16 +389,7 @@ export function CreateIssueDialog({
 
           {error && <p className="mt-3 text-sm text-destructive">{error.message}</p>}
 
-          <div className="mt-4 flex items-center justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={fillWithAI}
-              disabled={!title.trim() || fill.isPending}
-              title="Fill the fields from your text using the local LLM"
-            >
-              <Sparkles /> {fill.isPending ? 'Thinking…' : 'Fill with AI'}
-            </Button>
+          <div className="mt-4 flex items-center justify-end">
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel

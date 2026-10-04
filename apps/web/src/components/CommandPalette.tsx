@@ -13,6 +13,7 @@ import {
   Settings,
   Sun,
   Target,
+  Tag,
   Trash2,
   Tv,
   Users,
@@ -255,6 +256,13 @@ export function CommandPalette({
         },
       ]),
       { id: 'nav-settings', label: 'Settings', Icon: Settings, run: go('/settings') },
+      {
+        id: 'nav-labels',
+        label: 'Labels',
+        keywords: ['label groups', 'settings', 'tags'],
+        Icon: Tag,
+        run: go('/settings/labels'),
+      },
       {
         id: 'nav-trash',
         label: 'Trash',

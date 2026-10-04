@@ -298,6 +298,9 @@ export const issueLabels = pgTable(
     labelId: uuid('label_id')
       .notNull()
       .references(() => labels.id, { onDelete: 'cascade' }),
+    // When the label went on the issue (labels settings' "Last applied"). Null for rows from before
+    // the column: unknown, not "just now".
+    appliedAt: timestamp('applied_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.issueId, t.labelId] })],
 );

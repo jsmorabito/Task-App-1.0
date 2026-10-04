@@ -323,8 +323,11 @@ don't jump), and "Create label …" for a query that names none. It edits names 
 refuses its name from the web/MCP, and drops it from connector input and team moves so it can't block a sync or a move) and its labels are exclusive on an issue — the picker swaps siblings, and the server keeps the last one
 listed, so MCP/Obsidian input can't break it. Groups are headings in the picker; pills read `Type › Bug`. Names share the
 team's namespace. A copy of another team's grouped label lands in the team's group of the same name (`ownCopy`). Moving a
-label into a group is refused while an issue holds a sibling; deleting a group ungroups its labels. Managed in team
-settings → Labels (`components/TeamLabels.tsx`: new label/group, rename, color, description, move, delete). List rows are a
+label into a group is refused while an issue holds a sibling; deleting a group ungroups its labels. Managed on
+`/settings/labels?team=KEY` (`routes/LabelSettingsPage.tsx`, Linear's "Issue labels" table: one team at a time; name,
+description, issues, last applied, created, sortable; new label/group, rename, color, move, delete), linked from Settings,
+team settings and the palette. "Last applied" is `issue_labels.applied_at` (null for rows older than the column), so
+`setIssueLabels` writes only the difference — never delete-and-reinsert an issue's labels. List rows are a
 `div` with two `<Link>`s and the pickers between them, because a picker is a
 button and can't nest inside a link. Radix Popover content has `role="dialog"`, so don't select the create dialog by
 that role. Week-board cards have status/priority pickers too: the card's title `Link` is stretched over the card

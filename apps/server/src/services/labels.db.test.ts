@@ -54,6 +54,14 @@ test(
       assert.equal((await getIssue(issue.id)).title, 'from a note');
       assert.deepEqual(await names(issue.id), ['Bug', 'Docs']);
 
+      // Re-setting the labels keeps when an unchanged one was applied ("Last applied").
+      const appliedAt = async (name: string) =>
+        (await listTeamLabels(team.id)).find((l) => l.name === name)!.lastAppliedAt;
+      const bugApplied = await appliedAt('Bug');
+      assert.ok(bugApplied);
+      await updateIssue(issue.id, { labels: ['Bug', 'Docs'] });
+      assert.deepEqual(await appliedAt('Bug'), bugApplied);
+
       // Counts: a group's is its labels'.
       const counts = Object.fromEntries(
         (await listTeamLabels(team.id)).map((l) => [l.name, l.issueCount]),

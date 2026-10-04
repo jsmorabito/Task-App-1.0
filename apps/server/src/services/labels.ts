@@ -192,7 +192,7 @@ export async function detachInheritedLabels(ex: Executor, teamIds: string[]) {
 /**
  * The team's own labels and groups (not inherited ones: those are managed on their own team), by
  * name, each with the number of live issues using it — any team's, since sub-teams use their
- * ancestors' labels. A group's count is its labels'.
+ * ancestors' labels — and when it was last applied to one of them. A group's are its labels'.
  */
 export async function listTeamLabels(teamId: string) {
   const own = await db
@@ -202,7 +202,13 @@ export async function listTeamLabels(teamId: string) {
     .orderBy(asc(sql`lower(${labels.name})`));
   const counts = own.length
     ? await db
-        .select({ labelId: issueLabels.labelId, count: sql<number>`count(*)`.mapWith(Number) })
+        .select({
+          labelId: issueLabels.labelId,
+          count: sql<number>`count(*)`.mapWith(Number),
+          lastAppliedAt: sql<Date | null>`max(${issueLabels.appliedAt})`.mapWith(
+            (v: string | null) => (v ? new Date(v) : null),
+          ),
+        })
         .from(issueLabels)
         .innerJoin(issues, eq(issues.id, issueLabels.issueId))
         .where(
@@ -216,13 +222,17 @@ export async function listTeamLabels(teamId: string) {
         )
         .groupBy(issueLabels.labelId)
     : [];
-  const count = new Map(counts.map((c) => [c.labelId, c.count]));
-  return own.map((l) => ({
-    ...l,
-    issueCount: l.isGroup
-      ? own.filter((c) => c.parentId === l.id).reduce((n, c) => n + (count.get(c.id) ?? 0), 0)
-      : (count.get(l.id) ?? 0),
-  }));
+  const byLabel = new Map(counts.map((c) => [c.labelId, c]));
+  const latest = (dates: (Date | null | undefined)[]) =>
+    dates.reduce<Date | null>((a, d) => (d && (!a || d > a) ? d : a), null);
+  return own.map((l) => {
+    const members = l.isGroup ? own.filter((c) => c.parentId === l.id) : [l];
+    return {
+      ...l,
+      issueCount: members.reduce((n, c) => n + (byLabel.get(c.id)?.count ?? 0), 0),
+      lastAppliedAt: latest(members.map((c) => byLabel.get(c.id)?.lastAppliedAt)),
+    };
+  });
 }
 
 const COLOR = /^#[0-9a-f]{6}$/i;

@@ -8,6 +8,7 @@ import {
   Moon,
   Repeat,
   Sun,
+  Tag,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
@@ -80,6 +81,7 @@ export function SettingsPage() {
       <ThemeSection />
       <IntegrationsSection />
       <ClaudeSection />
+      <LabelsSection />
       <RecurringSection />
       <CalendarSection />
       <TrashSection />
@@ -525,6 +527,22 @@ function RecurringSection() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function LabelsSection() {
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Labels</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Each team's issue labels and label groups: rename, recolor, group and delete them.
+      </p>
+      <Button variant="outline" asChild>
+        <Link to="/settings/labels">
+          <Tag /> Manage labels
+        </Link>
+      </Button>
     </section>
   );
 }

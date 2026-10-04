@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  notInArray,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -271,9 +272,21 @@ async function setIssueLabels(
   names: string[],
   groups: 'refuse' | 'skip',
 ) {
-  await ex.delete(issueLabels).where(eq(issueLabels.issueId, issueId));
   const ids = await labelIdsFor(ex, teamId, names, { groups });
-  if (ids.length) await ex.insert(issueLabels).values(ids.map((labelId) => ({ issueId, labelId })));
+  // Only the difference, so a label that stays keeps when it was applied.
+  await ex
+    .delete(issueLabels)
+    .where(
+      ids.length
+        ? and(eq(issueLabels.issueId, issueId), notInArray(issueLabels.labelId, ids))
+        : eq(issueLabels.issueId, issueId),
+    );
+  if (ids.length) {
+    await ex
+      .insert(issueLabels)
+      .values(ids.map((labelId) => ({ issueId, labelId })))
+      .onConflictDoNothing();
+  }
 }
 
 /** Exported so `services/recurring-issues.ts` can spawn an issue in its own transaction, atomically

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Tag } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,6 @@ import { Loading } from '../components/Loading';
 import { PhoneHeader } from '../components/PhoneHeader';
 import { ParentTeamField } from '../components/ParentTeamPicker';
 import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
-import { TeamLabels } from '../components/TeamLabels';
 import { TeamStatuses } from '../components/TeamStatuses';
 import { useTabTitle } from '../lib/tabs';
 import { toast } from '../lib/toast';
@@ -153,10 +152,13 @@ export function TeamSettingsPage() {
 
         <h2 className="mt-10 text-sm font-medium">Labels</h2>
         <p className="mt-1 mb-3 text-sm text-muted-foreground">
-          This team's labels; its sub-teams can use them too. An issue takes at most one label of a
-          group.
+          This team's labels and label groups; its sub-teams can use them too.
         </p>
-        <TeamLabels teamId={team.id} phone={phone} />
+        <Button variant="outline" asChild>
+          <Link to={`/settings/labels?team=${team.key}`}>
+            <Tag /> Manage labels
+          </Link>
+        </Button>
       </div>
     </div>
   );

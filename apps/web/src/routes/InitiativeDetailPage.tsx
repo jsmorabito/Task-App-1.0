@@ -169,7 +169,6 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
       placeholder="Add a description…"
       rows={phone ? 3 : 6}
       toolbar={phone ? 'floating' : undefined}
-      autoGrow={phone}
       className={
         phone
           ? 'mt-4 resize-none text-base leading-relaxed md:text-base'

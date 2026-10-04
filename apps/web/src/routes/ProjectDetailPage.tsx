@@ -418,8 +418,6 @@ export function ProjectOverviewTab() {
       placeholder="Add a description…"
       rows={phone ? 3 : 6}
       toolbar={phone ? 'floating' : undefined}
-      // On phones it grows with its content, like a document, instead of scrolling in the page.
-      autoGrow={phone}
       className={
         phone
           ? 'mt-4 resize-none text-base leading-relaxed md:text-base'

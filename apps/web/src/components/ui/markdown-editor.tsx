@@ -19,9 +19,9 @@ export type MarkdownEditorProps = {
   value?: string;
   onChange?: (value: string) => void;
   placeholder?: string;
-  /** Initial visible height, in line units (like `<textarea rows>`). */
+  /** Visible height, in line units (like `<textarea rows>`): the minimum when `autoGrow`. */
   rows?: number;
-  /** No height ceiling — grows with content instead of scrolling internally. */
+  /** Default on: no height ceiling, grows with content instead of scrolling internally. */
   autoGrow?: boolean;
   disabled?: boolean;
   className?: string;
@@ -50,7 +50,7 @@ function MarkdownEditor({
   onChange,
   placeholder,
   rows,
-  autoGrow = false,
+  autoGrow = true,
   disabled,
   className,
   onKeyDown,
@@ -181,6 +181,7 @@ function MarkdownEditor({
       )}
       style={{
         height: !autoGrow && rows ? `calc(${rows} * 1.6em)` : undefined,
+        minHeight: autoGrow && rows ? `calc(${rows} * 1.6em)` : undefined,
         overflow: autoGrow ? undefined : 'auto',
       }}
     />

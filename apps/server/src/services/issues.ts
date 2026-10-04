@@ -260,9 +260,19 @@ export async function projectFor(
   return input.projectId;
 }
 
-async function setIssueLabels(ex: Executor, issueId: string, teamId: string, names: string[]) {
+/** Sources whose label input is refused if it names a label group; a connector's (Obsidian's) is
+ * applied without it instead, so one bad name doesn't block the rest of a note's sync. */
+const strictLabels = (source: string) => source === 'user' || source === 'mcp';
+
+async function setIssueLabels(
+  ex: Executor,
+  issueId: string,
+  teamId: string,
+  names: string[],
+  groups: 'refuse' | 'skip',
+) {
   await ex.delete(issueLabels).where(eq(issueLabels.issueId, issueId));
-  const ids = await labelIdsFor(ex, teamId, names);
+  const ids = await labelIdsFor(ex, teamId, names, { groups });
   if (ids.length) await ex.insert(issueLabels).values(ids.map((labelId) => ({ issueId, labelId })));
 }
 
@@ -303,7 +313,15 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
     })
     .returning();
 
-  if (input.labels?.length) await setIssueLabels(ex, issue!.id, team.id, input.labels);
+  if (input.labels?.length) {
+    await setIssueLabels(
+      ex,
+      issue!.id,
+      team.id,
+      input.labels,
+      strictLabels(source) ? 'refuse' : 'skip',
+    );
+  }
   await recordCreated(ex, issue!.id, source);
   await notifyIssue(ex, { type: 'upsert', id: issue!.id });
   return issue!;
@@ -394,9 +412,15 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput, source =
     }
 
     await tx.update(issues).set(set).where(eq(issues.id, issueId));
-    if (patch.labels) await setIssueLabels(tx, issueId, teamId, patch.labels);
-    // Moved: the same names, as the new team's labels (`labelIdsFor` reuses or copies them).
-    else if (teamId !== current!.teamId) await setIssueLabels(tx, issueId, teamId, before.labels);
+    if (patch.labels) {
+      const groups = strictLabels(source) ? 'refuse' : 'skip';
+      await setIssueLabels(tx, issueId, teamId, patch.labels, groups);
+    }
+    // Moved: the same names, as the new team's labels (`labelIdsFor` reuses or copies them). A
+    // name that is a group there is dropped rather than blocking the move.
+    else if (teamId !== current!.teamId) {
+      await setIssueLabels(tx, issueId, teamId, before.labels, 'skip');
+    }
     await recordChanges(tx, issueId, before, source);
     await notifyIssue(tx, { type: 'upsert', id: issueId });
     return issueId;

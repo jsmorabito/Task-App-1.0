@@ -26,8 +26,20 @@ import { PhoneModal, PhoneModalSearch, phoneModalScrollProps } from './Picker';
  * app-wide initiative labels. */
 export type LabelScope = { teamId: string } | 'initiative';
 
-/** A label as the pickers show it. `color` is optional: a name typed but not yet saved has none. */
-export type LabelLike = { name: string; color?: string };
+/**
+ * A label as the pickers show it. `color` is optional: a name typed but not yet saved has none.
+ * Issue labels can be in a group (Linear's): a group is never applied, and its labels are
+ * exclusive — picking one takes its siblings off.
+ */
+export type LabelLike = {
+  id?: string;
+  name: string;
+  color?: string;
+  isGroup?: boolean;
+  parentId?: string | null;
+  /** The group's name, filled in from the known labels for display. */
+  group?: string;
+};
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -47,13 +59,34 @@ function useKnownLabels(scope: LabelScope | undefined) {
   return { labels: (query.data ?? []) as LabelLike[], refetch: query.refetch };
 }
 
-/** `labels` with each one's color filled in from the known labels (a form holds only names). */
+/** The known label `l` is, with its group's name. */
+function describe(known: LabelLike[], l: LabelLike): LabelLike {
+  const k = known.find((k) => same(k.name, l.name));
+  const parentId = l.parentId ?? k?.parentId;
+  return {
+    ...k,
+    name: l.name,
+    color: l.color ?? k?.color,
+    parentId,
+    group: parentId ? known.find((g) => g.id === parentId && g.isGroup)?.name : undefined,
+  };
+}
+
+/** `labels` with each one's color (and group) filled in from the known labels (a form holds only
+ * names). */
 function useColored(scope: LabelScope | undefined, labels: LabelLike[]): LabelLike[] {
   const known = useKnownLabels(scope).labels;
-  return labels.map((l) => ({
-    name: l.name,
-    color: l.color ?? known.find((k) => same(k.name, l.name))?.color,
-  }));
+  return labels.map((l) => describe(known, l));
+}
+
+/** A label's name, after its group's dimmed (`Type › Bug`), like Linear's grouped label pills. */
+export function LabelName({ label }: { label: LabelLike }) {
+  return (
+    <span className="min-w-0 flex-1 truncate text-left">
+      {label.group && <span className="text-muted-foreground">{label.group} › </span>}
+      {label.name}
+    </span>
+  );
 }
 
 /** The label's color as a dot. Its color is data (the label's), so it is an inline style. */
@@ -128,20 +161,35 @@ export function LabelPicker({
 
   const names = labels.map((l) => l.name);
   const has = (name: string) => names.some((n) => same(n, name));
-  const toggle = (name: string) =>
-    onChange(has(name) ? names.filter((n) => !same(n, name)) : [...names, name]);
-
-  // Every known label plus any applied one the list doesn't have (typed, not saved yet).
+  const groups = known.labels
+    .filter((l) => l.isGroup)
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+  // Every known label plus any applied one the list doesn't have (typed, not saved yet). Groups are
+  // headings, not options.
   const all: LabelLike[] = [
-    ...known.labels,
+    ...known.labels.filter((l) => !l.isGroup),
     ...labels.filter((l) => !known.labels.some((k) => same(k.name, l.name))),
-  ].map((l) => ({
-    name: l.name,
-    color: l.color ?? labels.find((a) => same(a.name, l.name))?.color,
-  }));
+  ].map((l) => {
+    const d = describe(known.labels, l);
+    return { ...d, color: d.color ?? labels.find((a) => same(a.name, l.name))?.color };
+  });
+  // Picking a grouped label takes its siblings off: a group's labels are exclusive.
+  const toggle = (name: string) => {
+    if (has(name)) return onChange(names.filter((n) => !same(n, name)));
+    const parentId = all.find((l) => same(l.name, name))?.parentId;
+    const sibling = (n: string) =>
+      !!parentId && all.some((l) => same(l.name, n) && l.parentId === parentId);
+    onChange([...names.filter((n) => !sibling(n)), name]);
+  };
   const isPinned = (l: LabelLike) => pinned.some((n) => same(n, l.name));
   const top = all.filter(isPinned);
-  const rest = all.filter((l) => !isPinned(l)).toSorted((a, b) => a.name.localeCompare(b.name));
+  const unpinned = all.filter((l) => !isPinned(l)).toSorted((a, b) => a.name.localeCompare(b.name));
+  // A label whose group isn't offered (another team's) is listed ungrouped.
+  const inGroup = (l: LabelLike) => !!l.group;
+  const rest = unpinned.filter((l) => !inGroup(l));
+  const grouped = groups
+    .map((g) => ({ group: g, labels: unpinned.filter((l) => l.parentId === g.id) }))
+    .filter((g) => g.labels.length > 0);
 
   const typed = query.trim();
   const canCreate = !!typed && !all.some((l) => same(l.name, typed));
@@ -152,10 +200,14 @@ export function LabelPicker({
   };
 
   if (phone) {
-    const match = (l: LabelLike) => l.name.toLowerCase().includes(typed.toLowerCase());
+    const match = (l: LabelLike) =>
+      `${l.group ?? ''} ${l.name}`.toLowerCase().includes(typed.toLowerCase());
     const shownTop = top.filter(match);
     const shownRest = rest.filter(match);
-    const row = (l: LabelLike) => {
+    const shownGroups = grouped
+      .map((g) => ({ ...g, labels: g.labels.filter(match) }))
+      .filter((g) => g.labels.length > 0);
+    const row = (l: LabelLike, showGroup = true) => {
       const checked = has(l.name);
       return (
         <Button
@@ -168,7 +220,7 @@ export function LabelPicker({
           className="h-12 w-full justify-start gap-4 rounded-xl px-3 text-lg font-normal [&_svg:not([class*='size-'])]:size-5"
         >
           <LabelDot color={l.color} className="size-3" />
-          <span className="min-w-0 flex-1 truncate text-left">{l.name}</span>
+          <LabelName label={showGroup ? l : { ...l, group: undefined }} />
           {checked && <Check className="text-muted-foreground" />}
         </Button>
       );
@@ -185,7 +237,7 @@ export function LabelPicker({
               // Return creates the typed label, or toggles the one match.
               onEnter={() => {
                 if (canCreate) return create();
-                const only = [...shownTop, ...shownRest];
+                const only = [...shownTop, ...shownRest, ...shownGroups.flatMap((g) => g.labels)];
                 if (only.length === 1) {
                   toggle(only[0]!.name);
                   setQuery('');
@@ -199,11 +251,17 @@ export function LabelPicker({
               onTouchMove={phoneModalScrollProps.onTouchMove}
               className={cn(phoneModalScrollProps.className, 'px-2 pt-2 pb-2')}
             >
-              {shownTop.map(row)}
-              {shownTop.length > 0 && shownRest.length > 0 && (
+              {shownTop.map((l) => row(l))}
+              {shownTop.length > 0 && shownRest.length + shownGroups.length > 0 && (
                 <div role="separator" className="-mx-2 my-1 h-px bg-border" />
               )}
-              {shownRest.map(row)}
+              {shownRest.map((l) => row(l))}
+              {shownGroups.map(({ group, labels: inside }) => (
+                <div key={group.name} role="group" aria-label={group.name}>
+                  <p className="px-3 pt-3 pb-1 text-sm text-muted-foreground">{group.name}</p>
+                  {inside.map((l) => row(l, false))}
+                </div>
+              ))}
               {canCreate && (
                 <Button
                   type="button"
@@ -215,7 +273,7 @@ export function LabelPicker({
                   <span className="min-w-0 flex-1 truncate text-left">Create label “{typed}”</span>
                 </Button>
               )}
-              {!canCreate && !shownTop.length && !shownRest.length && (
+              {!canCreate && !shownTop.length && !shownRest.length && !shownGroups.length && (
                 <p className="px-3 py-3 text-lg text-muted-foreground">
                   Type a name to create a label.
                 </p>
@@ -227,16 +285,16 @@ export function LabelPicker({
     );
   }
 
-  const item = (l: LabelLike) => (
+  const item = (l: LabelLike, showGroup = true) => (
     <CommandItem
       key={l.name}
       value={`label:${l.name}`}
-      keywords={[l.name]}
+      keywords={[l.group ?? '', l.name]}
       data-checked={has(l.name)}
       onSelect={() => toggle(l.name)}
     >
       <LabelDot color={l.color} className="size-2" />
-      <span className="min-w-0 flex-1 truncate">{l.name}</span>
+      <LabelName label={showGroup ? l : { ...l, group: undefined }} />
     </CommandItem>
   );
   return (
@@ -256,9 +314,14 @@ export function LabelPicker({
         >
           <CommandInput value={query} onValueChange={setQuery} placeholder="Add labels…" />
           <CommandList>
-            {top.length > 0 && <CommandGroup>{top.map(item)}</CommandGroup>}
-            {top.length > 0 && rest.length > 0 && <CommandSeparator />}
-            {rest.length > 0 && <CommandGroup>{rest.map(item)}</CommandGroup>}
+            {top.length > 0 && <CommandGroup>{top.map((l) => item(l))}</CommandGroup>}
+            {top.length > 0 && rest.length + grouped.length > 0 && <CommandSeparator />}
+            {rest.length > 0 && <CommandGroup>{rest.map((l) => item(l))}</CommandGroup>}
+            {grouped.map(({ group, labels: inside }) => (
+              <CommandGroup key={group.name} heading={group.name}>
+                {inside.map((l) => item(l, false))}
+              </CommandGroup>
+            ))}
             {canCreate && (
               <CommandGroup forceMount>
                 <CommandItem value="create" onSelect={create}>
@@ -370,7 +433,7 @@ export function LabelsField({
             className="max-w-full rounded-full px-2 font-normal"
           >
             <LabelDot color={l.color} className="size-2" />
-            <span className="truncate">{l.name}</span>
+            <LabelName label={l} />
           </Button>
         </LabelPicker>
       ))}

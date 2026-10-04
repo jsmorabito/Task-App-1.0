@@ -9,6 +9,7 @@ import { Loading } from '../components/Loading';
 import { PhoneHeader } from '../components/PhoneHeader';
 import { ParentTeamField } from '../components/ParentTeamPicker';
 import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
+import { TeamLabels } from '../components/TeamLabels';
 import { TeamStatuses } from '../components/TeamStatuses';
 import { useTabTitle } from '../lib/tabs';
 import { toast } from '../lib/toast';
@@ -149,6 +150,13 @@ export function TeamSettingsPage() {
           The statuses this team's issues move through. Drag to reorder within a group.
         </p>
         <TeamStatuses teamId={team.id} phone={phone} />
+
+        <h2 className="mt-10 text-sm font-medium">Labels</h2>
+        <p className="mt-1 mb-3 text-sm text-muted-foreground">
+          This team's labels; its sub-teams can use them too. An issue takes at most one label of a
+          group.
+        </p>
+        <TeamLabels teamId={team.id} phone={phone} />
       </div>
     </div>
   );

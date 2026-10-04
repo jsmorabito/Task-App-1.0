@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { db } from '../../db';
-import { listLabelsFor } from '../../services/labels';
+import {
+  createLabel,
+  deleteLabel,
+  listLabelsFor,
+  listTeamLabels,
+  updateLabel,
+} from '../../services/labels';
 import { createTeam, listTeams, updateTeam } from '../../services/teams';
 import {
   createState,
@@ -65,4 +71,34 @@ export const labelRouter = router({
   list: procedure
     .input(z.object({ teamId: z.uuid() }))
     .query(({ input }) => listLabelsFor(db, input.teamId)),
+  // Team settings: the team's own labels and groups, with issue counts.
+  forTeam: procedure
+    .input(z.object({ teamId: z.uuid() }))
+    .query(({ input }) => listTeamLabels(input.teamId)),
+  create: procedure
+    .input(
+      z.object({
+        teamId: z.uuid(),
+        name: z.string(),
+        color: z.string().optional(),
+        description: z.string().nullish(),
+        isGroup: z.boolean().optional(),
+        parentId: z.uuid().nullish(),
+      }),
+    )
+    .mutation(({ input }) => createLabel(input)),
+  update: procedure
+    .input(
+      z.object({
+        id: z.uuid(),
+        name: z.string().optional(),
+        color: z.string().optional(),
+        description: z.string().nullish(),
+        parentId: z.uuid().nullable().optional(),
+      }),
+    )
+    .mutation(({ input }) => updateLabel(input)),
+  delete: procedure
+    .input(z.object({ id: z.uuid() }))
+    .mutation(({ input }) => deleteLabel(input.id)),
 });

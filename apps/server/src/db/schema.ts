@@ -227,8 +227,14 @@ export const labels = pgTable(
       .references(() => teams.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     color: text('color').notNull().default('#7c86ff'),
+    description: text('description'),
+    // Linear's label groups: a group is a label that is never applied itself; its labels (one
+    // level, same team) are mutually exclusive on an issue. Names share the team's namespace.
+    isGroup: boolean('is_group').notNull().default(false),
+    parentId: uuid('parent_id').references((): AnyPgColumn => labels.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
   },
-  (t) => [unique().on(t.teamId, t.name)],
+  (t) => [unique().on(t.teamId, t.name), index('labels_parent_idx').on(t.parentId)],
 );
 
 export const issues = pgTable(

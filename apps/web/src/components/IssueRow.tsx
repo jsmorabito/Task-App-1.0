@@ -1,10 +1,13 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatFuzzy } from '@task-app/shared/fuzzy-date';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
-import type { IssueListItem } from '../lib/trpc';
+import { useTRPC, type IssueListItem } from '../lib/trpc';
 import type { useListNavigation } from '../lib/useListNavigation';
-import { IssueContextMenu } from './IssueContextMenu';
+import { IssueContextMenu, queueLabels } from './IssueContextMenu';
+import { LabelDot, LabelPicker } from './Labels';
 import { PriorityPicker, StatusPicker } from './IssuePickers';
 
 type Patch = { stateId?: string; priority?: number };
@@ -70,12 +73,10 @@ export function IssueRow({
         />
         <Link to={to} className="flex h-full min-w-0 flex-1 items-center gap-3 pl-1.5">
           <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-          {issue.labels.map((label) => (
-            <Badge key={label.id} variant="outline" className="text-muted-foreground">
-              {label.name}
-            </Badge>
-          ))}
-          {due && (
+        </Link>
+        <RowLabels issue={issue} {...nav.pickerProps(issue.id, 'labels')} />
+        {due && (
+          <Link to={to} className="flex h-full shrink-0 items-center pl-3">
             <span
               className={`${showTime ? 'w-16' : 'w-12'} shrink-0 text-right text-xs tabular-nums text-muted-foreground`}
               title={
@@ -88,9 +89,76 @@ export function IssueRow({
             >
               {due}
             </span>
-          )}
-        </Link>
+          </Link>
+        )}
       </div>
     </IssueContextMenu>
+  );
+}
+
+/**
+ * The row's labels, which are also the trigger of its label picker (click, or L on the selected
+ * row). Toggles show at once and are written one at a time (`queueLabels`), each building on the
+ * last rather than on the row, which only catches up on the refetch.
+ */
+function RowLabels({
+  issue,
+  open,
+  onOpenChange,
+}: {
+  issue: IssueListItem;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const update = useMutation(
+    trpc.issue.update.mutationOptions({
+      meta: { errorToast: "Couldn't update labels" },
+      onSuccess: () => queryClient.invalidateQueries(trpc.issue.pathFilter()),
+    }),
+  );
+  // Toggles show at once from `local`; it gives way to the row once the picker is closed and
+  // every write has settled (its refetch included, or a failure has toasted).
+  const [local, setLocal] = useState<string[] | null>(null);
+  const pending = useRef(0);
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    if (!open && pending.current === 0) setLocal(null);
+  }, [open]);
+  const names = local ?? issue.labels.map((l) => l.name);
+  const labels = names.map(
+    (name) => issue.labels.find((l) => l.name.toLowerCase() === name.toLowerCase()) ?? { name },
+  );
+
+  return (
+    <LabelPicker
+      scope={{ teamId: issue.teamId }}
+      labels={labels}
+      align="end"
+      open={open}
+      onOpenChange={onOpenChange}
+      onChange={(next) => {
+        setLocal(next);
+        pending.current++;
+        queueLabels(issue.id, () =>
+          update.mutateAsync({ ref: issue.id, patch: { labels: next } }).finally(() => {
+            if (--pending.current === 0 && !openRef.current) setLocal(null);
+          }),
+        );
+      }}
+    >
+      <span
+        className={`flex h-full shrink-0 cursor-pointer items-center gap-1.5 ${labels.length ? 'pl-2' : ''}`}
+      >
+        {labels.map((label) => (
+          <Badge key={label.name} variant="outline" className="gap-1.5 text-muted-foreground">
+            <LabelDot color={'color' in label ? label.color : undefined} className="size-2" />
+            {label.name}
+          </Badge>
+        ))}
+      </span>
+    </LabelPicker>
   );
 }

@@ -335,7 +335,8 @@ that role. Week-board cards have status/priority pickers too: the card's title `
 in its popover, whose events bubble through the portal) never reaches the card's drag sensors.
 
 **Keyboard navigation** (`lib/useListNavigation.ts`, used by `IssueListPage` and the week board): one row is _selected_ — `j`/`↓`,
-`k`/`↑` move it, `Enter`/`o` open it, `s` / `p` open its status / priority picker, `Esc` clears it. The pointer moves the
+`k`/`↑` move it, `Enter`/`o` open it, `s` / `p` / `l` open its status / priority / labels picker (`l` only in
+lists: on a board it moves right; a list row's label pills are the labels picker's trigger), `Esc` clears it. The pointer moves the
 same selection (hover = select), so there is one highlight; rows carry `data-row-id` / `data-selected` via `rowProps`,
 and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invariants:
 

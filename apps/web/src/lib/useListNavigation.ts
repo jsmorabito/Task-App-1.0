@@ -10,7 +10,7 @@ import {
 import { useLocation } from 'react-router';
 import { shortcutsSuspended } from './shortcuts';
 
-export type RowPicker = 'status' | 'priority';
+export type RowPicker = 'status' | 'priority' | 'labels';
 
 /**
  * What to bring back when the user returns to a list with Back/Forward, keyed by history entry
@@ -47,7 +47,8 @@ const scrollContainer = () => document.querySelector<HTMLElement>('[data-scroll-
 
 /**
  * Keyboard navigation for a list of rows, Linear-style. One row is "selected":
- * `j`/`↓` and `k`/`↑` move it, `Enter`/`o` open it, `s` and `p` open its status / priority picker,
+ * `j`/`↓` and `k`/`↑` move it, `Enter`/`o` open it, `s`, `p` and `l` open its status / priority /
+ * labels picker (`l` only in a list: on a board it moves right),
  * `Esc` clears it. Moving the mouse selects the row under it, so there is one highlight, not two.
  * Going Back to the list restores the selection and the scroll position.
  *
@@ -203,9 +204,17 @@ export function useListNavigation({
           if (col !== -1) moveInColumn(-1);
           else if (ids.length) move(index === -1 ? 0 : index - 1);
           break;
+        case 'l':
+          if (!columns) {
+            if (selected === null || e.repeat) break;
+            e.preventDefault();
+            follow();
+            setPicker({ id: selected, kind: 'labels' });
+            break;
+          }
+        // falls through: on a board `l` moves right
         case 'h':
         case 'ArrowLeft':
-        case 'l':
         case 'ArrowRight':
           if (!columns) break;
           if (col === -1) move(0);

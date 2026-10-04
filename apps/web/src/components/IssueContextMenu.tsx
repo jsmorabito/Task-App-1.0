@@ -94,7 +94,7 @@ function nextMonday(today: string) {
  * commit out of order and the older set would win; queued, the last toggle is the last write.
  */
 const labelQueue = new Map<string, Promise<unknown>>();
-function queueLabels(issueId: string, write: () => Promise<unknown>) {
+export function queueLabels(issueId: string, write: () => Promise<unknown>) {
   const next = (labelQueue.get(issueId) ?? Promise.resolve())
     // A failed write has already toasted (the mutation's meta); the next one still goes.
     .then(write)

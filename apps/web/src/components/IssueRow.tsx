@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 import type { useListNavigation } from '../lib/useListNavigation';
+import { useIsPhone } from '../lib/useViewport';
 import { IssueContextMenu, queueLabels } from './IssueContextMenu';
 import { LabelDot, LabelPicker } from './Labels';
 import { PriorityPicker, StatusPicker } from './IssuePickers';
@@ -34,6 +35,8 @@ export function IssueRow({
   /** With no due date, show the target instead (Upcoming's Overdue: a missed target). */
   showTarget?: boolean;
 }) {
+  // Like Linear's iOS list, phone rows leave the labels out so the title gets the width.
+  const phone = useIsPhone();
   const to = `/issue/${issue.identifier}`;
   const due = showTime
     ? issue.dueTime && formatTime(issue.dueTime)
@@ -74,7 +77,7 @@ export function IssueRow({
         <Link to={to} className="flex h-full min-w-0 flex-1 items-center gap-3 pl-1.5">
           <span className="min-w-0 flex-1 truncate">{issue.title}</span>
         </Link>
-        <RowLabels issue={issue} {...nav.pickerProps(issue.id, 'labels')} />
+        {!phone && <RowLabels issue={issue} {...nav.pickerProps(issue.id, 'labels')} />}
         {due && (
           <Link to={to} className="flex h-full shrink-0 items-center pl-3">
             <span

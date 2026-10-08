@@ -8,6 +8,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
+import { isInternalPath, mentionChipRenderer } from './mentions';
 import { toggleTaskMarker } from './taskToggle';
 
 /** Renders a hidden bullet/ordered marker as a plain glyph. Ordered numbers show the literal
@@ -25,6 +26,36 @@ class BulletWidget extends WidgetType {
     span.className = 'cm-md-bullet';
     span.textContent = /\d/.test(this.text) ? this.text : '•';
     return span;
+  }
+}
+
+/** A mention link drawn as a chip (status icon, identifier, title) by the app's renderer. */
+class MentionWidget extends WidgetType {
+  private cleanup?: () => void;
+  constructor(
+    private readonly href: string,
+    private readonly label: string,
+  ) {
+    super();
+  }
+  override eq(other: MentionWidget) {
+    return other.href === this.href && other.label === this.label;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement('span');
+    el.className = 'cm-md-mention';
+    el.dataset.href = this.href;
+    const [, kind, ref] = /^\/(issue|project|initiative)\/(.+)$/.exec(this.href)!;
+    const render = view.state.facet(mentionChipRenderer);
+    if (render) this.cleanup = render(el, kind as 'issue', decodeURIComponent(ref!), this.label);
+    else el.textContent = this.label;
+    return el;
+  }
+  override destroy() {
+    this.cleanup?.();
+  }
+  override ignoreEvent() {
+    return false;
   }
 }
 
@@ -138,6 +169,31 @@ function build(view: EditorView): DecorationSet {
             }
           }
           return;
+        }
+
+        if (node.type.name === 'Link') {
+          const url = node.node.getChild('URL');
+          if (!url || !isInternalPath(doc.sliceString(url.from, url.to))) return;
+          // A mention of an issue/project/initiative: a chip showing only its label, until the
+          // cursor is on the line (then the raw `[TSK-1](/issue/TSK-1)` can be edited).
+          const open = node.node.firstChild;
+          const close = node.node.getChild('URL')?.prevSibling?.prevSibling;
+          if (isActive || !open || !close) {
+            decorations.push(
+              Decoration.mark({ class: 'cm-md-mention-raw' }).range(node.from, node.to),
+            );
+            return;
+          }
+          const href = doc.sliceString(url.from, url.to);
+          decorations.push(
+            Decoration.replace({
+              widget: new MentionWidget(
+                href,
+                doc.sliceString(open.to, close.from).replace(/\\([[\]\\])/g, '$1'),
+              ),
+            }).range(node.from, node.to),
+          );
+          return false;
         }
 
         if (node.type.name === 'ListMark') {

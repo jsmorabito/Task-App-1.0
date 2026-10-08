@@ -5,6 +5,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { Strikethrough, TaskList } from '@lezer/markdown';
 import { markdownFormatKeymap, markdownListKeymap } from './keymap';
 import { markdownLiveDecorations } from './liveDecorations';
+import { mentionExtension, type MentionItem, type RenderChip } from './mentions';
 import { markdownEditorHighlightStyle, markdownEditorTheme } from './theme';
 
 /**
@@ -13,7 +14,11 @@ import { markdownEditorHighlightStyle, markdownEditorTheme } from './theme';
  * `ProjectActivity`'s composer switches wording with its Comment/Update tabs), so `MarkdownEditor`
  * holds those in their own `Compartment`s instead of baking them into this fixed extension set.
  */
-export function markdownExtensions(): Extension[] {
+export function markdownExtensions(mentions?: {
+  load: () => Promise<MentionItem[]>;
+  navigate: (path: string) => void;
+  renderChip?: RenderChip;
+}): Extension[] {
   return [
     markdown({ extensions: [Strikethrough, TaskList] }),
     history(),
@@ -21,6 +26,7 @@ export function markdownExtensions(): Extension[] {
     markdownListKeymap,
     markdownFormatKeymap,
     markdownLiveDecorations,
+    mentions ? mentionExtension(mentions.load, mentions.navigate, mentions.renderChip) : [],
     markdownEditorTheme,
     markdownEditorHighlightStyle,
     EditorView.lineWrapping,

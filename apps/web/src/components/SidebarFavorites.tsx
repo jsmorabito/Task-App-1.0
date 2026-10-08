@@ -23,6 +23,7 @@ import {
   FolderOutput,
   FolderPlus,
   Pencil,
+  X,
   StarOff,
   Trash2,
 } from 'lucide-react';
@@ -338,6 +339,7 @@ export function SidebarFavorites() {
                 // The dragged row shows where it would land: indented when it would go in a folder.
                 depth={row.id === drag?.activeId && projected ? projected.depth : row.depth}
                 justDragged={justDragged}
+                onRemove={() => remove.mutate({ kind: favorite.kind, id: favorite.targetId })}
                 menu={
                   <>
                     {moveMenu(favorite)}
@@ -375,7 +377,9 @@ function FavoriteRow({
   depth,
   justDragged,
   menu,
+  onRemove,
 }: {
+  onRemove: () => void;
   favorite: FavoriteItem;
   depth: number;
   justDragged: { current: boolean };
@@ -389,33 +393,51 @@ function FavoriteRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <Link
+        <div
           ref={setNodeRef}
-          to={path}
           {...attributes}
           {...listeners}
-          // `attributes` makes it a "button" for dnd-kit; it is still a link.
-          role="link"
-          onClick={(e) => {
-            if (justDragged.current) e.preventDefault();
-          }}
-          style={{ ...sortableStyle(transform, transition), paddingLeft: 8 + depth * INDENT }}
-          aria-current={isActive ? 'page' : undefined}
-          // A string, not NavLink's function: `ContextMenuTrigger asChild` merges class names as
-          // strings, and would stringify the function.
-          className={cn(
-            sidebarRowCls({ isActive }),
-            'relative',
-            isDragging && 'z-10 bg-raised shadow-sm',
-          )}
+          // `attributes` makes it a "button" for dnd-kit; the link inside is what's focusable.
+          role="presentation"
+          tabIndex={-1}
+          style={sortableStyle(transform, transition)}
+          className={cn('group/favorite relative', isDragging && 'z-10 shadow-sm')}
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="flex size-3.5 shrink-0 items-center justify-center">
-              <FavoriteIcon favorite={f} />
+          <Link
+            to={path}
+            onClick={(e) => {
+              if (justDragged.current) e.preventDefault();
+            }}
+            style={{ paddingLeft: 8 + depth * INDENT }}
+            aria-current={isActive ? 'page' : undefined}
+            className={cn(sidebarRowCls({ isActive }), 'pr-7', isDragging && 'bg-raised')}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="flex size-3.5 shrink-0 items-center justify-center">
+                <FavoriteIcon favorite={f} />
+              </span>
+              <span className="truncate">{f.name}</span>
             </span>
-            <span className="truncate">{f.name}</span>
-          </span>
-        </Link>
+          </Link>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Remove from favorites"
+                onClick={onRemove}
+                // A press here must not start a drag.
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+                className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground opacity-0 group-focus-within/favorite:opacity-100 group-hover/favorite:opacity-100 focus-visible:opacity-100"
+              >
+                <X />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Remove from favorites</TooltipContent>
+          </Tooltip>
+        </div>
       </ContextMenuTrigger>
       <ContextMenuContent>{menu}</ContextMenuContent>
     </ContextMenu>

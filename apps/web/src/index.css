@@ -308,7 +308,8 @@
     [data-slot='context-menu-content'],
     [data-slot='context-menu-sub-content'],
     [data-slot='dialog-content'],
-    [data-sonner-toast]
+    [data-sonner-toast],
+    .cm-mention-menu
   ) {
   border: 2px solid var(--ink-line);
   box-shadow: 4px 4px 0 var(--ink-shadow);

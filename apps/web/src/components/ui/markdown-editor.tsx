@@ -1,13 +1,19 @@
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, placeholder as placeholderExt } from '@codemirror/view';
 import { cn } from 'cn';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useImperativeHandle, useRef } from 'react';
+import { useNavigate } from 'react-router';
+import { createRoot } from 'react-dom/client';
+import { MentionChip } from '@/components/MentionChip';
 import {
   forgetEditor,
   type ToolbarPlacement,
   trackActiveEditor,
 } from '@/lib/markdown/activeEditor';
 import { markdownExtensions } from '@/lib/markdown/extensions';
+import type { MentionItem } from '@/lib/markdown/mentions';
+import { useTRPC } from '@/lib/trpc';
 
 export type MarkdownEditorHandle = { focus: () => void };
 
@@ -43,6 +49,16 @@ export type MarkdownEditorProps = {
  * stored text. Styled like `ui/textarea.tsx` by default; `InlineMarkdownEditor` in
  * `InlineField.tsx` strips the chrome for the borderless "big field" look.
  */
+function issueItem(i: { identifier: string; title: string; state: { type: string } }): MentionItem {
+  return {
+    kind: 'issue',
+    ref: i.identifier,
+    label: i.identifier,
+    detail: i.title,
+    status: i.state.type,
+  };
+}
+
 function MarkdownEditor({
   defaultValue,
   onBlur,
@@ -66,6 +82,49 @@ function MarkdownEditor({
   const lastEmitted = useRef(value ?? defaultValue ?? '');
   const onChangeRef = useRef(onChange);
   const onBlurRef = useRef(onBlur);
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  // The `@` menu's items: from the query cache (the palette and lists share these keys), fetched
+  // when a menu first opens. One in-flight/recent load is shared by every chip in this editor.
+  const mentionItems = useRef<{ at: number; load: Promise<MentionItem[]> } | null>(null);
+  const loadMentions = useRef((): Promise<MentionItem[]> => {
+    const cached = mentionItems.current;
+    if (cached && Date.now() - cached.at < 30_000) return cached.load;
+    const load = (async (): Promise<MentionItem[]> => {
+      const [issues, projects, initiatives] = await Promise.all([
+        queryClient.fetchQuery({
+          ...trpc.issue.list.queryOptions({ limit: 500 }),
+          staleTime: 30_000,
+        }),
+        queryClient.fetchQuery({ ...trpc.project.list.queryOptions(), staleTime: 30_000 }),
+        queryClient.fetchQuery({ ...trpc.initiative.list.queryOptions(), staleTime: 30_000 }),
+      ]);
+      return [
+        ...issues.map((i) => issueItem(i)),
+        ...projects.map((p) => ({
+          kind: 'project' as const,
+          ref: p.id,
+          label: p.name,
+          status: p.status,
+        })),
+        ...initiatives.map((i) => ({
+          kind: 'initiative' as const,
+          ref: i.id,
+          label: i.name,
+          status: i.status,
+        })),
+      ];
+    })();
+    mentionItems.current = { at: Date.now(), load };
+    // A failed load isn't kept: the next menu or chip tries again.
+    load.catch(() => {
+      if (mentionItems.current?.load === load) mentionItems.current = null;
+    });
+    return load;
+  });
   onChangeRef.current = onChange;
   onBlurRef.current = onBlur;
 
@@ -75,7 +134,40 @@ function MarkdownEditor({
     const state = EditorState.create({
       doc: lastEmitted.current,
       extensions: [
-        markdownExtensions(),
+        markdownExtensions({
+          load: loadMentions.current,
+          navigate: (path) => navigateRef.current(path),
+          renderChip: (el, kind, ref, label) => {
+            const root = createRoot(el);
+            const draw = (item?: MentionItem) =>
+              root.render(<MentionChip item={item} fallback={label} />);
+            draw();
+            let live = true;
+            void (async () => {
+              let item: MentionItem | undefined;
+              try {
+                item = (await loadMentions.current()).find((i) => i.kind === kind && i.ref === ref);
+                // An issue past the list's 500, or not in it: ask for that one.
+                if (!item && kind === 'issue') {
+                  item = issueItem(
+                    await queryClient.fetchQuery({
+                      ...trpc.issue.get.queryOptions({ ref }),
+                      staleTime: 30_000,
+                    }),
+                  );
+                }
+              } catch {
+                // Not found (trashed) or offline: the plain label stays.
+              }
+              if (live && item) draw(item);
+            })();
+            return () => {
+              live = false;
+              // Unmounting during a CodeMirror update would be a nested React render.
+              queueMicrotask(() => root.unmount());
+            };
+          },
+        }),
         toolbar ? trackActiveEditor(toolbar) : [],
         // Keep the line being typed clear of the floating toolbar when it scrolls into view.
         toolbar === 'floating' ? EditorView.scrollMargins.of(() => ({ bottom: 72 })) : [],

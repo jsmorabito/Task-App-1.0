@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { cn } from 'cn';
 import { Input } from '@/components/ui/input';
 import { MarkdownEditor, type MarkdownEditorProps } from '@/components/ui/markdown-editor';
@@ -31,6 +32,54 @@ export function InlineTextarea({
       // arbitrary-property class here loses the cascade to the base class's named utility
       // (`field-sizing-content` compiles after it regardless of class-string order); an inline
       // style always wins, so that's used instead.
+      style={{ fieldSizing: 'fixed', ...style }}
+      {...props}
+    />
+  );
+}
+
+/**
+ * A single-line title that wraps instead of scrolling sideways, like Linear's create modal: a
+ * one-row textarea that grows with its text. Newlines are never kept (a paste's become spaces), and
+ * Enter calls `onEnter` — by default it submits the enclosing form, as Enter in an `<input>` would.
+ * Height is set from `scrollHeight` rather than `field-sizing: content`, which Safari lacks.
+ */
+export function InlineTitle({
+  className,
+  style,
+  value,
+  onChange,
+  onKeyDown,
+  onEnter,
+  ...props
+}: Omit<React.ComponentProps<typeof Textarea>, 'value' | 'onChange'> & {
+  value: string;
+  onChange: (value: string) => void;
+  onEnter?: () => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <Textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\r?\n/g, ' '))}
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        if (e.defaultPrevented || e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        // ⌘/Ctrl+Enter is left to the form's own submit chord.
+        if (e.metaKey || e.ctrlKey) return;
+        if (onEnter) onEnter();
+        else e.currentTarget.form?.requestSubmit();
+      }}
+      className={cn(inlineCls, 'resize-none overflow-hidden break-words', className)}
       style={{ fieldSizing: 'fixed', ...style }}
       {...props}
     />

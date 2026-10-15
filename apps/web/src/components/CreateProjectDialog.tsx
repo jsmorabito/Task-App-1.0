@@ -8,7 +8,7 @@ import { isSubmitChord } from '../lib/shortcuts';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 import { FuzzyDateField } from './FuzzyDateFields';
-import { InlineInput, InlineMarkdownEditor } from './InlineField';
+import { InlineMarkdownEditor, InlineTitle } from './InlineField';
 import { ProjectStatusPicker } from './IssuePickers';
 
 export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
@@ -64,10 +64,10 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
             if (isSubmitChord(e)) submit();
           }}
         >
-          <InlineInput
+          <InlineTitle
             autoFocus
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={setName}
             placeholder="Project name"
             className="text-base"
           />

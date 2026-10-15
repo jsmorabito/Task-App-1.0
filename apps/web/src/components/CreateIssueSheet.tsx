@@ -12,7 +12,7 @@ import { Chip, DateChip, TimeChip } from './Chip';
 import { FuzzyDateChip } from './FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from './FuzzyDatePicker';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
-import { InlineInput, InlineMarkdownEditor } from './InlineField';
+import { InlineMarkdownEditor, InlineTitle } from './InlineField';
 import { LabelsChip } from './Labels';
 import { MarkdownToolbar } from './MarkdownToolbar';
 import { Picker, PickerField, type PickerOption } from './Picker';
@@ -147,18 +147,14 @@ export function CreateIssueSheet({
             </header>
 
             <div className="flex min-h-0 flex-1 flex-col px-5 pt-2">
-              <InlineInput
+              <InlineTitle
                 autoFocus
                 value={f.title.value}
-                onChange={(e) => f.title.onChange(e.target.value)}
+                onChange={f.title.onChange}
                 placeholder="Issue title"
                 enterKeyHint="next"
                 // Return moves on to the description, like Linear; the send button creates.
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                  e.preventDefault();
-                  descriptionRef.current?.focus();
-                }}
+                onEnter={() => descriptionRef.current?.focus()}
                 className="text-2xl font-semibold md:text-2xl"
               />
               <InlineMarkdownEditor

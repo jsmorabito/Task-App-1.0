@@ -7,7 +7,7 @@ import type { InitiativeStatus } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
 import { useTRPC } from '../lib/trpc';
 import { FuzzyDateField } from './FuzzyDateFields';
-import { InlineInput, InlineMarkdownEditor } from './InlineField';
+import { InlineMarkdownEditor, InlineTitle } from './InlineField';
 import { InitiativeStatusPicker, PriorityPicker, TeamPicker } from './IssuePickers';
 
 /** Opens the new initiative's page on create (projects and labels are added there). */
@@ -64,10 +64,10 @@ export function CreateInitiativeDialog({ onClose }: { onClose: () => void }) {
             if (isSubmitChord(e)) submit();
           }}
         >
-          <InlineInput
+          <InlineTitle
             autoFocus
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={setName}
             placeholder="Initiative name"
             className="text-base"
           />

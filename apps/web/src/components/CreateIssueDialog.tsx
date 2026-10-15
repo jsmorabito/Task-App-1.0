@@ -14,7 +14,7 @@ import { ISSUE_TARGET_RESOLUTIONS } from './FuzzyDatePicker';
 import { CreateIssueSheet } from './CreateIssueSheet';
 import { toastIssueCreated } from './IssueCreatedToast';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
-import { InlineInput, InlineMarkdownEditor } from './InlineField';
+import { InlineMarkdownEditor, InlineTitle } from './InlineField';
 import { LabelsField } from './Labels';
 import { PriorityPicker } from './IssuePickers';
 import { PickerField, type PickerOption } from './Picker';
@@ -262,10 +262,10 @@ export function CreateIssueDialog({
             if (isSubmitChord(e)) submit();
           }}
         >
-          <InlineInput
+          <InlineTitle
             autoFocus
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={setTitle}
             placeholder="Issue title"
             className="text-base"
           />

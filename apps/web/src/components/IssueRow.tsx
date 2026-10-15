@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
+import { endIssueDrag, startIssueDrag } from '../lib/issueDrag';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 import type { useListNavigation } from '../lib/useListNavigation';
 import { useIsPhone } from '../lib/useViewport';
@@ -47,6 +48,10 @@ export function IssueRow({
     <IssueContextMenu issue={issue}>
       <div
         {...nav.rowProps(issue.id)}
+        // Drag a row onto a sidebar team to move it there (`SidebarTeamLink`).
+        draggable={!phone}
+        onDragStart={(e) => startIssueDrag(e, issue)}
+        onDragEnd={endIssueDrag}
         // The highlight is the keyboard/pointer selection, so there is no separate :hover.
         // scroll-mt clears the sticky page header (40px); a group's first row also clears
         // the group header (32px), so scrolling up to it doesn't hide the header.

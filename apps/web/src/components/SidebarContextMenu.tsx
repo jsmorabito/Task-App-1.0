@@ -8,7 +8,7 @@ import {
   Star,
   StarOff,
 } from 'lucide-react';
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type DragEvent, type ReactNode } from 'react';
 import { Link, useMatch } from 'react-router';
 import {
   ContextMenu,
@@ -18,6 +18,8 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { useFavoriteToggle } from '../lib/favorites';
+import { draggedIssue, isIssueDrag, readIssueDrag } from '../lib/issueDrag';
+import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useTabs } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { sidebarRowCls } from './SidebarSection';
@@ -56,13 +58,17 @@ function SidebarMenuLink({
   end = false,
   menu,
   children,
+  dropTarget = false,
+  ...linkProps
 }: {
   to: string;
   end?: boolean;
   /** `afterClose(fn)` runs `fn` once the menu has closed — for items that open a dialog. */
   menu: (afterClose: (fn: () => void) => void) => ReactNode;
   children: ReactNode;
-}) {
+  /** Something droppable is over the row: highlight it. */
+  dropTarget?: boolean;
+} & Pick<ComponentProps<'a'>, 'onDragOver' | 'onDragLeave' | 'onDrop'>) {
   const isActive = !!useMatch({ path: to, end });
   // A dialog opened from an item waits for the menu's `onCloseAutoFocus`: the menu's focus return
   // would otherwise pull focus straight back out of it.
@@ -72,8 +78,13 @@ function SidebarMenuLink({
       <ContextMenuTrigger asChild>
         <Link
           to={to}
+          {...linkProps}
           aria-current={isActive ? 'page' : undefined}
-          className={sidebarRowCls({ isActive })}
+          className={
+            dropTarget
+              ? `${sidebarRowCls({ isActive: true })} ring-1 ring-primary ring-inset`
+              : sidebarRowCls({ isActive })
+          }
         >
           {children}
         </Link>
@@ -121,7 +132,8 @@ type SidebarTeam = {
 
 /**
  * A team row, with Linear's team menu: new issue in the team, favorite, its views, open in a new
- * tab, copy link, all teams. Not `end`: the team's week board lights it up too.
+ * tab, copy link, all teams. Not `end`: the team's week board lights it up too. An issue row
+ * dropped on it moves the issue to the team (`lib/issueDrag.ts`).
  */
 export function SidebarTeamLink({
   team,
@@ -131,9 +143,31 @@ export function SidebarTeamLink({
   onNewIssue: (teamKey: string) => void;
 }) {
   const path = `/team/${team.key}`;
+  const moveToTeam = useMoveToTeam();
+  const [over, setOver] = useState(false);
+  // Its own team refuses the drop (no highlight, a "no" cursor).
+  const accepts = (e: DragEvent) => isIssueDrag(e) && draggedIssue()?.teamId !== team.id;
   return (
     <SidebarMenuLink
       to={path}
+      dropTarget={over}
+      onDragOver={(e) => {
+        if (!accepts(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        // Leaving for one of the row's own children isn't leaving the row.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(e) => {
+        setOver(false);
+        const issue = readIssueDrag(e);
+        if (!issue || issue.teamId === team.id) return;
+        e.preventDefault();
+        moveToTeam(issue, team.id);
+      }}
       menu={(afterClose) => (
         <TeamMenuItems team={team} onNewIssue={() => afterClose(() => onNewIssue(team.key))} />
       )}

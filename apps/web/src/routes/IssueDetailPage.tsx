@@ -3,6 +3,7 @@ import {
   AlarmClock,
   ChevronRight,
   ExternalLink,
+  Flag,
   Link2,
   MoreHorizontal,
   Trash2,
@@ -19,6 +20,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -27,6 +31,12 @@ import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { FavoriteButton } from '../components/FavoriteButton';
 import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
+import {
+  IssueRelations,
+  openRelationDialog,
+  RELATION_KINDS,
+  type RelationKind,
+} from '../components/IssueRelations';
 import { FuzzyDateField } from '../components/FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { IssueActivity } from '../components/IssueActivity';
@@ -93,6 +103,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const linkNext = useRef(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const teamNext = useRef(false);
+  const relationNext = useRef<RelationKind | null>(null);
   const openLink = useCallback(() => setLinkOpen(true), []);
   useAddLinkHotkey(openLink, !issue.deletedAt && !isPhone);
   useTabTitle(`${issue.identifier} ${issue.title}`);
@@ -146,7 +157,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   // Esc goes back only on the issue's own page; in the inbox's preview it closes the preview.
   const ownPage = !!useMatch('/issue/:ref');
   const on = { enabled: keys };
-  useIssueShortcuts(keys ? issue : null);
+  useIssueShortcuts(keys ? issue : null, { onPage: true });
   useShortcut(SHORTCUTS.changeStatus, () => setPicker('status'), on);
   useShortcut(SHORTCUTS.changePriority, () => setPicker('priority'), on);
   useShortcut(SHORTCUTS.changeLabels, () => setPicker('labels'), on);
@@ -248,6 +259,11 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                         teamNext.current = false;
                         setTeamOpen(true);
                       }
+                      if (relationNext.current) {
+                        e.preventDefault();
+                        openRelationDialog(issue, relationNext.current, { announce: false });
+                        relationNext.current = null;
+                      }
                       if (!remindNext.current) return;
                       e.preventDefault();
                       remindNext.current = false;
@@ -266,6 +282,22 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                       <Users /> Move to team…
                       <ShortcutKeys shortcut={SHORTCUTS.moveToTeam} />
                     </DropdownMenuItem>
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <Flag /> Mark as
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="min-w-48">
+                        {RELATION_KINDS.map(({ kind, label, Icon, shortcut }) => (
+                          <DropdownMenuItem
+                            key={kind}
+                            onSelect={() => (relationNext.current = kind)}
+                          >
+                            <Icon /> {label}
+                            <ShortcutKeys shortcut={shortcut} />
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                       <Trash2 /> Delete issue
@@ -461,6 +493,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               {...pickerProps('labels')}
             />
           </Field>
+
+          <IssueRelations issue={issue} />
 
           {issue.links.length > 0 && (
             <Field label="Linked from">

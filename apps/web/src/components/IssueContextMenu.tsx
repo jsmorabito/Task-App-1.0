@@ -5,13 +5,14 @@ import {
   CalendarDays,
   Copy,
   ExternalLink,
+  Flag,
   Star,
   StarOff,
   Tag,
   Trash2,
   Users,
 } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -35,7 +36,9 @@ import { toast } from '../lib/toast';
 import { useTRPC, useTRPCClient, type IssueListItem, type RouterInputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 import { PriorityIcon, StatusIcon } from './Icons';
+import { openRelationDialog, RELATION_KINDS, type RelationKind } from './IssueRelations';
 import { LabelDot } from './Labels';
+import { ShortcutKeys } from './ShortcutKeys';
 import { TeamIcon } from './TeamIcon';
 
 type Patch = RouterInputs['issue']['update']['patch'];
@@ -61,6 +64,8 @@ export function IssueContextMenu({
   children: ReactElement;
 }) {
   const phone = useIsPhone();
+  // "Mark as …" opens its dialog once the menu has closed (its focus return would dismiss it).
+  const relationNext = useRef<RelationKind | null>(null);
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -76,8 +81,14 @@ export function IssueContextMenu({
       <ContextMenuContent
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
+        onCloseAutoFocus={(e) => {
+          if (!relationNext.current) return;
+          e.preventDefault();
+          openRelationDialog(issue, relationNext.current, { announce: true });
+          relationNext.current = null;
+        }}
       >
-        <IssueMenuItems issue={issue} />
+        <IssueMenuItems issue={issue} onMarkAs={(kind) => (relationNext.current = kind)} />
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -105,7 +116,13 @@ export function queueLabels(issueId: string, write: () => Promise<unknown>) {
   labelQueue.set(issueId, next);
 }
 
-function IssueMenuItems({ issue }: { issue: IssueListItem }) {
+function IssueMenuItems({
+  issue,
+  onMarkAs,
+}: {
+  issue: IssueListItem;
+  onMarkAs: (kind: RelationKind) => void;
+}) {
   const trpc = useTRPC();
   const client = useTRPCClient();
   const queryClient = useQueryClient();
@@ -342,6 +359,20 @@ function IssueMenuItems({ issue }: { issue: IssueListItem }) {
               </ContextMenuRadioItem>
             ))}
           </ContextMenuRadioGroup>
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>
+          <Flag /> Mark as
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent>
+          {RELATION_KINDS.map(({ kind, label, Icon, shortcut }) => (
+            <ContextMenuItem key={kind} onSelect={() => onMarkAs(kind)}>
+              <Icon /> {label}
+              <ShortcutKeys shortcut={shortcut} className="pl-4" />
+            </ContextMenuItem>
+          ))}
         </ContextMenuSubContent>
       </ContextMenuSub>
 

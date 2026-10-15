@@ -90,10 +90,10 @@ Ours, not Linear's: **G then U** → Upcoming.
 | Restore issue                 | #        | Bound (trashed issue page)          |
 | Subscribe to issue            | ⇧S       | Skip (single user)                  |
 | Manage issue subscribers      | ⌘⇧S      | Skip                                |
-| Mark as blocked               | M then B | Later (relations UI)                |
-| Mark as blocking              | M then X | Later (relations UI)                |
-| Reference related issue       | M then R | Later (relations UI)                |
-| Mark as duplicate             | M then M | Later (relations UI)                |
+| Mark as blocked               | M then B | Bound (issue page, selected row)    |
+| Mark as blocking              | M then X | Bound (issue page, selected row)    |
+| Reference related issue       | M then R | Bound (issue page, selected row)    |
+| Mark as duplicate             | M then M | Bound (issue page, selected row)    |
 | Link any URL to issue…        | Ctrl L   | Bound                               |
 | Copy issue id                 | ⌘.       | Bound                               |
 | Copy git branch name          | ⌘⇧.      | Bound                               |

@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
+import { listRelations } from './relations';
 import { presentDates, targetColumns } from './fuzzy-columns';
 import {
   recordChanges,
@@ -209,6 +210,10 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
   const id = await resolveIssueId(db, ref, { includeDeleted });
   const row = await db.query.issues.findFirst({ where: eq(issues.id, id), with: detailWith });
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
+  const [reminder, relations] = await Promise.all([
+    pendingReminder(db, row.id),
+    listRelations(db, row.id),
+  ]);
   // A trashed parent or sub-issue keeps its link (restoring it brings the link back) but is hidden.
   return {
     ...present(row),
@@ -223,7 +228,8 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
     history: row.history.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     resources: row.resources.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     purgeAt: purgeDate(row.deletedAt),
-    reminder: await pendingReminder(db, row.id),
+    reminder,
+    relations,
   };
 }
 
@@ -359,86 +365,94 @@ export async function createIssue(input: CreateIssueInput, source = 'user') {
 }
 
 export async function updateIssue(ref: string, patch: UpdateIssueInput, source = 'user') {
-  const id = await db.transaction(async (tx) => {
-    const issueId = await resolveIssueId(tx, ref);
-    const [current] = await tx.select().from(issues).where(eq(issues.id, issueId));
-    const before = await snapshotIssue(tx, issueId);
-
-    const set: Partial<typeof issues.$inferInsert> = { updatedAt: new Date() };
-    if (patch.title !== undefined) set.title = patch.title;
-    if (patch.description !== undefined) set.description = patch.description;
-    if (patch.priority !== undefined) set.priority = patch.priority;
-    if (patch.projectId !== undefined)
-      set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
-    if (patch.milestoneId) {
-      set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
-      set.milestoneId = patch.milestoneId;
-    } else if (patch.milestoneId === null) {
-      set.milestoneId = null;
-    } else if (patch.projectId !== undefined && patch.projectId !== current!.projectId) {
-      // Moved to another project (or none): the old project's milestone no longer applies.
-      set.milestoneId = null;
-    }
-    if (patch.dueDate !== undefined) {
-      set.dueDate = patch.dueDate;
-      // Rescheduled outside the week board: drop to the bottom of the new day rather than
-      // carrying a position that only meant something in the old column.
-      if (patch.dueDate !== current!.dueDate) set.sortOrder = 0;
-      // A time only means something alongside a date.
-      if (patch.dueDate === null) set.dueTime = null;
-    }
-    if (patch.dueTime !== undefined) {
-      const dueDateAfter = patch.dueDate !== undefined ? patch.dueDate : current!.dueDate;
-      if (patch.dueTime !== null && !dueDateAfter) {
-        throw new BadRequestError('Set a due date before a due time');
-      }
-      set.dueTime = patch.dueTime;
-    }
-    if (patch.targetDate !== undefined) Object.assign(set, issueTarget(patch.targetDate));
-    if (patch.estimate !== undefined) set.estimate = patch.estimate;
-
-    let teamId = current!.teamId;
-    let state: typeof workflowStates.$inferSelect | undefined;
-    // Only a team move's own mapping (Done → the new team's Done) keeps when it was completed; a
-    // status picked by hand restamps it, even between two states of one type.
-    let mapped = false;
-    if (patch.teamId || patch.teamKey) {
-      const move = await moveToTeam(tx, current!, patch);
-      if (move) {
-        Object.assign(set, move.set);
-        teamId = move.set.teamId;
-        state = move.state;
-        mapped = true;
-      }
-    }
-    if (patch.stateId || patch.state) {
-      state = await resolveState(tx, teamId, patch);
-      mapped = false;
-    }
-    if (state && state.id !== current!.stateId) {
-      set.stateId = state.id;
-      if (!mapped || state.type !== before.status.type) {
-        const now = new Date();
-        set.completedAt = state.type === 'completed' ? now : null;
-        set.canceledAt = state.type === 'canceled' ? now : null;
-      }
-    }
-
-    await tx.update(issues).set(set).where(eq(issues.id, issueId));
-    if (patch.labels) {
-      const groups = strictLabels(source) ? 'refuse' : 'skip';
-      await setIssueLabels(tx, issueId, teamId, patch.labels, groups);
-    }
-    // Moved: the same names, as the new team's labels (`labelIdsFor` reuses or copies them). A
-    // name that is a group there is dropped rather than blocking the move.
-    else if (teamId !== current!.teamId) {
-      await setIssueLabels(tx, issueId, teamId, before.labels, 'skip');
-    }
-    await recordChanges(tx, issueId, before, source);
-    await notifyIssue(tx, { type: 'upsert', id: issueId });
-    return issueId;
-  });
+  const id = await db.transaction((tx) => updateIssueTx(tx, ref, patch, source));
   return getIssue(id);
+}
+
+/** `updateIssue` inside a caller's transaction (marking a duplicate cancels it); returns its id. */
+export async function updateIssueTx(
+  tx: Executor,
+  ref: string,
+  patch: UpdateIssueInput,
+  source: string,
+) {
+  const issueId = await resolveIssueId(tx, ref);
+  const [current] = await tx.select().from(issues).where(eq(issues.id, issueId));
+  const before = await snapshotIssue(tx, issueId);
+
+  const set: Partial<typeof issues.$inferInsert> = { updatedAt: new Date() };
+  if (patch.title !== undefined) set.title = patch.title;
+  if (patch.description !== undefined) set.description = patch.description;
+  if (patch.priority !== undefined) set.priority = patch.priority;
+  if (patch.projectId !== undefined)
+    set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
+  if (patch.milestoneId) {
+    set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
+    set.milestoneId = patch.milestoneId;
+  } else if (patch.milestoneId === null) {
+    set.milestoneId = null;
+  } else if (patch.projectId !== undefined && patch.projectId !== current!.projectId) {
+    // Moved to another project (or none): the old project's milestone no longer applies.
+    set.milestoneId = null;
+  }
+  if (patch.dueDate !== undefined) {
+    set.dueDate = patch.dueDate;
+    // Rescheduled outside the week board: drop to the bottom of the new day rather than
+    // carrying a position that only meant something in the old column.
+    if (patch.dueDate !== current!.dueDate) set.sortOrder = 0;
+    // A time only means something alongside a date.
+    if (patch.dueDate === null) set.dueTime = null;
+  }
+  if (patch.dueTime !== undefined) {
+    const dueDateAfter = patch.dueDate !== undefined ? patch.dueDate : current!.dueDate;
+    if (patch.dueTime !== null && !dueDateAfter) {
+      throw new BadRequestError('Set a due date before a due time');
+    }
+    set.dueTime = patch.dueTime;
+  }
+  if (patch.targetDate !== undefined) Object.assign(set, issueTarget(patch.targetDate));
+  if (patch.estimate !== undefined) set.estimate = patch.estimate;
+
+  let teamId = current!.teamId;
+  let state: typeof workflowStates.$inferSelect | undefined;
+  // Only a team move's own mapping (Done → the new team's Done) keeps when it was completed; a
+  // status picked by hand restamps it, even between two states of one type.
+  let mapped = false;
+  if (patch.teamId || patch.teamKey) {
+    const move = await moveToTeam(tx, current!, patch);
+    if (move) {
+      Object.assign(set, move.set);
+      teamId = move.set.teamId;
+      state = move.state;
+      mapped = true;
+    }
+  }
+  if (patch.stateId || patch.state) {
+    state = await resolveState(tx, teamId, patch);
+    mapped = false;
+  }
+  if (state && state.id !== current!.stateId) {
+    set.stateId = state.id;
+    if (!mapped || state.type !== before.status.type) {
+      const now = new Date();
+      set.completedAt = state.type === 'completed' ? now : null;
+      set.canceledAt = state.type === 'canceled' ? now : null;
+    }
+  }
+
+  await tx.update(issues).set(set).where(eq(issues.id, issueId));
+  if (patch.labels) {
+    const groups = strictLabels(source) ? 'refuse' : 'skip';
+    await setIssueLabels(tx, issueId, teamId, patch.labels, groups);
+  }
+  // Moved: the same names, as the new team's labels (`labelIdsFor` reuses or copies them). A
+  // name that is a group there is dropped rather than blocking the move.
+  else if (teamId !== current!.teamId) {
+    await setIssueLabels(tx, issueId, teamId, before.labels, 'skip');
+  }
+  await recordChanges(tx, issueId, before, source);
+  await notifyIssue(tx, { type: 'upsert', id: issueId });
+  return issueId;
 }
 
 /**

@@ -41,6 +41,7 @@ import {
   type Appearance,
   type ThemeName,
 } from '../lib/theme';
+import { IDENTIFIER, issueValue, rank } from '../lib/issueSearch';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useFavorites } from '../lib/favorites';
@@ -94,33 +95,6 @@ const THEMES: { value: ThemeName; label: string; Icon: LucideIcon }[] = [
   { value: 'humongous', label: 'Humongous', Icon: Gamepad2 },
   { value: 'console', label: 'Console', Icon: Tv },
 ];
-
-// A complete issue identifier: team key, dash, number (e.g. TSK-812).
-const IDENTIFIER = /^[a-z][a-z0-9]*-\d+$/i;
-
-// Issue rows carry `"<IDENTIFIER> <title>"` as their cmdk value; see `rank`.
-const ISSUE_VALUE = /^([a-z][a-z0-9]*-\d+) /i;
-
-/**
- * cmdk's default scoring is fuzzy: it matches any string containing the query's letters in order,
- * so "sett" would list half the commands and "tsk-99" would put TSK-191 first. Rank in tiers
- * instead, and treat anything that isn't a plain text match as no match: exact issue identifier,
- * identifier prefix, label prefix, the query anywhere, then every word of the query somewhere.
- */
-function rank(value: string, search: string, keywords: string[] = []): number {
-  if (value.startsWith('Go to ')) return 1; // only rendered when the query is an identifier
-  const query = search.trim().toLowerCase();
-  const text = value.toLowerCase();
-
-  const id = ISSUE_VALUE.exec(value)?.[1]?.toLowerCase();
-  if (id === query) return 1;
-  if (id?.startsWith(query)) return 0.9;
-  if (text.startsWith(query)) return 0.9;
-
-  const haystack = [text, ...keywords.map((k) => k.toLowerCase())].join(' ');
-  if (haystack.includes(query)) return 0.7;
-  return query.split(/\s+/).every((word) => haystack.includes(word)) ? 0.5 : 0;
-}
 
 export function CommandPalette({
   open,
@@ -387,7 +361,7 @@ export function CommandPalette({
   const renderIssue = (issue: NonNullable<typeof issues.data>[number]) => (
     <CommandItem
       key={issue.id}
-      value={`${issue.identifier} ${issue.title}`}
+      value={issueValue(issue)}
       onSelect={() => go(`/issue/${issue.identifier}`)}
     >
       <StatusIcon type={issue.state.type} />

@@ -295,3 +295,16 @@ export const updateIssueResourceInput = z.object({
   title: z.string().max(200).nullable(),
 });
 export type UpdateIssueResourceInput = z.infer<typeof updateIssueResourceInput>;
+
+/** Linear's "Mark as": `kind` reads from `ref`'s side ("`ref` is blocked by `otherRef`"). */
+export const relationKind = z.enum(['blockedBy', 'blocking', 'related', 'duplicateOf']);
+export const addRelationInput = z.object({
+  ref: issueRef,
+  kind: relationKind,
+  otherRef: issueRef,
+});
+export type AddRelationInput = z.infer<typeof addRelationInput>;
+
+/** Two issues have at most one relation, so the pair names it. */
+export const removeRelationInput = z.object({ ref: issueRef, otherRef: issueRef });
+export type RemoveRelationInput = z.infer<typeof removeRelationInput>;

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRelationShortcuts } from '../components/IssueRelations';
 import { useFavoriteToggle } from './favorites';
 import { SHORTCUTS } from './shortcuts';
 import { toast } from './toast';
@@ -43,11 +44,15 @@ export function issueMarkdown(issue: ShortcutIssue) {
 
 /**
  * The shortcuts that act on one issue wherever it is — its page, or the selected row of a list or
- * board: copy (⌘. ⌘⇧. ⌘⇧, ⌘⇧' ⌘⌥C), favorite (⌥F), remove the due date (⌘⇧D) and delete (⌘⌫,
- * with an Undo toast). `issue` null (nothing selected) binds nothing. Status / priority and the
+ * board: copy (⌘. ⌘⇧. ⌘⇧, ⌘⇧' ⌘⌥C), favorite (⌥F), remove the due date (⌘⇧D), delete (⌘⌫,
+ * with an Undo toast) and "Mark as" (M then B / X / R / M). `issue` null (nothing selected) binds nothing. Status / priority and the
  * rest of the page's own shortcuts are bound by the page (`useListNavigation` for rows).
  */
-export function useIssueShortcuts(issue: ShortcutIssue | null | undefined) {
+export function useIssueShortcuts(
+  issue: ShortcutIssue | null | undefined,
+  /** The issue's own page: results show there, so nothing is announced in a toast. */
+  { onPage = false }: { onPage?: boolean } = {},
+) {
   const trpc = useTRPC();
   const client = useTRPCClient();
   const queryClient = useQueryClient();
@@ -108,4 +113,5 @@ export function useIssueShortcuts(issue: ShortcutIssue | null | undefined) {
     on,
   );
   useShortcut(SHORTCUTS.deleteIssue, () => issue && remove.mutate({ ref: issue.identifier }), on);
+  useRelationShortcuts(issue, { announce: !onPage });
 }

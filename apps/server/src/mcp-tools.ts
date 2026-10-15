@@ -13,6 +13,7 @@ import {
 } from './services/initiatives';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
 import { addIssueResource, removeIssueResource } from './services/issue-resources';
+import { addRelation, listRelations, removeRelation } from './services/relations';
 import { clearReminder, setReminder } from './services/reminders';
 import {
   createMilestone,
@@ -35,6 +36,7 @@ import {
 import {
   addIssueResourceInput,
   addProjectCommentInput,
+  addRelationInput,
   createInitiativeInput,
   createIssueInput,
   createMilestoneInput,
@@ -48,6 +50,7 @@ import {
   milestoneRef,
   postProjectUpdateInput,
   projectRef,
+  removeRelationInput,
   reorderMilestonesInput,
   setReminderInput,
   updateInitiativeInput,
@@ -179,6 +182,26 @@ export function createMcpServer() {
       await removeIssueResource(id, 'mcp');
       return json({ ok: true });
     },
+  );
+
+  server.registerTool(
+    'add_relation',
+    {
+      description:
+        "Relate two issues, like Linear's \"Mark as\". `kind` reads from `ref`'s side: blockedBy = `ref` can't proceed until `otherRef` is done; blocking = `ref` holds up `otherRef`; related; duplicateOf = `ref` duplicates `otherRef` (an open `ref` is then canceled). Two issues have at most one relation: a new kind replaces the old. Returns `ref`'s relations (also in get_issue as `relations`).",
+      inputSchema: addRelationInput.shape,
+    },
+    async (input) => json(await listRelations(db, await addRelation(input, 'mcp'))),
+  );
+
+  server.registerTool(
+    'remove_relation',
+    {
+      description:
+        "Remove the relation between two issues (whatever its kind). Returns `ref`'s remaining relations.",
+      inputSchema: removeRelationInput.shape,
+    },
+    async (input) => json(await listRelations(db, await removeRelation(input, 'mcp'))),
   );
 
   server.registerTool(

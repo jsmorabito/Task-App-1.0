@@ -1,5 +1,5 @@
 import { formatFuzzy, isFuzzyToken } from '@task-app/shared/fuzzy-date';
-import { Link2 } from 'lucide-react';
+import { ArrowLeftRight, Copy, Link2, OctagonAlert, OctagonX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
@@ -116,17 +116,38 @@ const B = ({ children }: { children: ReactNode }) => (
 const isStateType = (t: unknown): t is StateType =>
   typeof t === 'string' && (STATE_TYPE_ORDER as readonly string[]).includes(t);
 
-export function historyIcon(row: Pick<HistoryRow, 'field' | 'to'>): ReactNode {
+export function historyIcon(row: Pick<HistoryRow, 'field' | 'from' | 'to'>): ReactNode {
   if (row.field === 'status') {
     const type = (row.to as { type?: unknown } | null)?.type;
     return isStateType(type) ? <StatusIcon type={type} /> : null;
   }
   if (row.field === 'link') return <Link2 className="size-3.5 text-muted-foreground" />;
+  if (row.field === 'relation') {
+    const kind = ((row.to ?? row.from) as RelationValue | null)?.kind;
+    const Icon =
+      kind === 'blockedBy'
+        ? OctagonX
+        : kind === 'blocking'
+          ? OctagonAlert
+          : kind === 'related'
+            ? ArrowLeftRight
+            : kind
+              ? Copy
+              : null;
+    return Icon && <Icon className="size-3.5 text-muted-foreground" />;
+  }
   if (row.field === 'priority' && typeof row.to === 'number') {
     return <PriorityIcon priority={row.to} />;
   }
   return null;
 }
+
+/** A `relation` row's value, from this issue's side (`services/history-diff.ts`). */
+type RelationValue = {
+  kind: 'blockedBy' | 'blocking' | 'related' | 'duplicateOf' | 'duplicates';
+  identifier: string;
+  title: string;
+};
 
 const nameOf = (v: unknown) =>
   v && typeof v === 'object' && 'name' in v ? String((v as { name: unknown }).name) : null;
@@ -279,6 +300,35 @@ export function describe({
         </B>
       );
       return to ? <>linked {name}</> : <>removed the link {name}</>;
+    }
+    case 'relation': {
+      const r = (to ?? from) as RelationValue;
+      const other = (
+        <>
+          <B>{r.identifier}</B> {r.title}
+        </>
+      );
+      // Added / removed, per kind, read from this issue's side.
+      const phrases: Record<RelationValue['kind'], [ReactNode, ReactNode]> = {
+        blockedBy: [
+          <>marked this as blocked by {other}</>,
+          <>marked this as no longer blocked by {other}</>,
+        ],
+        blocking: [
+          <>marked this as blocking {other}</>,
+          <>marked this as no longer blocking {other}</>,
+        ],
+        related: [<>marked this as related to {other}</>, <>removed the relation to {other}</>],
+        duplicateOf: [
+          <>marked this as a duplicate of {other}</>,
+          <>marked this as no longer a duplicate of {other}</>,
+        ],
+        duplicates: [
+          <>marked {other} as a duplicate of this issue</>,
+          <>marked {other} as no longer a duplicate of this issue</>,
+        ],
+      };
+      return phrases[r.kind][to ? 0 : 1];
     }
     case 'deleted':
       return 'moved the issue to the trash';

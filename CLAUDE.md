@@ -479,6 +479,22 @@ http(s), `obsidian:` and `mailto:`, so a stored link is safe in an `href`. Uniqu
 `link` history row (`recordLink`, `{ url, title, iconUrl }` ↔ null); removing one you just added erases it, like a
 restore. Renames aren't recorded. MCP: `add_link` / `remove_link`. Behavior spec: the OpenSpec capability `issue-links`.
 
+### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
+
+Linear's "Mark as": blocked by / blocking / related / duplicate of, in `issue_relations`. **One row per relationship,
+in a canonical direction** (the pure, tested `relations-group.ts`): "A blocked by B" is B's `blocks` row, `related`
+is stored in uuid order, `duplicate` from the duplicate. A pair has at most one row: `addRelation` takes an advisory
+lock on the pair and replaces whatever was there. Input `kind` reads from `ref`'s side (`blockedBy | blocking | related
+| duplicateOf`); `getIssue().relations` groups from the issue's side, plus `duplicates`, hiding trashed issues (the rows
+stay, so a restore brings them back; a purge cascades). Each add/removal writes a `relation` history row on **both**
+issues (`recordRelation`, snapshot `{ kind, issueId, identifier, title }` from that issue's side); removing a relation
+the same source just added erases the add if it is still that issue's newest row. Marking an open issue a duplicate
+moves it to its team's first canceled status through `updateIssueTx` (`updateIssue`'s body, for a caller's
+transaction). Web: one app-wide dialog (`RelationDialogHost` in `Layout`, opened by `openRelationDialog`) so the "…"
+menu (desktop and phone), the right-click menu and `M then B/X/R/M` (in `useIssueShortcuts`, so selected rows too) all
+share it; menus open it from `onCloseAutoFocus`. tRPC `issue.addRelation` / `removeRelation`; MCP `add_relation` /
+`remove_relation`. Obsidian ignores relations. Behavior spec: the OpenSpec capability `issue-relations`.
+
 ### Trash (`issues.deletedAt`, `routes/TrashPage.tsx`, `components/TrashedBanner.tsx`)
 
 Deleting an issue is a soft delete: `deleteIssue()` sets `deletedAt`, records a `deleted` history row and sends the
@@ -746,7 +762,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 ## Not built yet (planned)
 
 Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
-same connector running on the Mac against the hosted API) · cycles & relations UI ·
+same connector running on the Mac against the hosted API) · cycles UI · relation indicators on list rows ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
 Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.

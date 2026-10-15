@@ -6,6 +6,7 @@ import {
   type HistoryEntry,
   type IssueSnapshot,
   type LinkSnapshot,
+  type RelationSnapshot,
 } from './history-diff';
 import { tokenOf } from './fuzzy-columns';
 
@@ -119,6 +120,45 @@ export async function recordLink(
   await ex
     .insert(issueHistory)
     .values({ issueId, field: 'link', from: change.from, to: change.to, source, createdAt: now });
+}
+
+/**
+ * A relation added (`from` null) or removed (`to` null), from `issueId`'s side; written once for each
+ * of the two issues. Removing a relation one just added erases the "added" entry instead.
+ */
+export async function recordRelation(
+  ex: Executor,
+  issueId: string,
+  change: { from: RelationSnapshot | null; to: RelationSnapshot | null },
+  source: string,
+) {
+  const now = new Date();
+  if (change.from && !change.to) {
+    const [last] = await ex
+      .select()
+      .from(issueHistory)
+      .where(eq(issueHistory.issueId, issueId))
+      .orderBy(desc(issueHistory.createdAt))
+      .limit(1);
+    if (
+      last?.field === 'relation' &&
+      last.source === source &&
+      !last.from &&
+      (last.to as RelationSnapshot | null)?.issueId === change.from.issueId &&
+      now.getTime() - last.createdAt.getTime() < COALESCE_MS
+    ) {
+      await ex.delete(issueHistory).where(eq(issueHistory.id, last.id));
+      return;
+    }
+  }
+  await ex.insert(issueHistory).values({
+    issueId,
+    field: 'relation',
+    from: change.from,
+    to: change.to,
+    source,
+    createdAt: now,
+  });
 }
 
 async function record(ex: Executor, issueId: string, entry: HistoryEntry, source: string) {

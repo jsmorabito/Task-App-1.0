@@ -362,8 +362,17 @@ export const issueRelations = pgTable(
       .notNull()
       .references(() => issues.id, { onDelete: 'cascade' }),
     type: relationType('type').notNull(),
+    // Who: 'user', 'mcp' — like `comments.source`.
+    source: text('source').notNull().default('user'),
+    createdAt: createdAt(),
   },
-  (t) => [unique().on(t.issueId, t.relatedIssueId, t.type)],
+  // One row per relationship, in a canonical direction (`services/relations.ts`): `blocks` = the
+  // issue blocks the related one, `duplicate` = the issue is a duplicate of it, `related` = the
+  // pair in uuid order. A pair has at most one row; the service enforces it.
+  (t) => [
+    unique().on(t.issueId, t.relatedIssueId, t.type),
+    index('issue_relations_related_idx').on(t.relatedIssueId),
+  ],
 );
 
 export const comments = pgTable(
@@ -436,7 +445,8 @@ export const issueHistory = pgTable(
       .references(() => issues.id, { onDelete: 'cascade' }),
     // 'created', 'title', 'description', 'status', 'priority', 'dueDate', 'dueTime', 'project',
     // 'milestone', 'labels', 'deleted' (moved to the trash), 'restored', 'link' (a resource added
-    // or removed: null → { url, title } or back).
+    // or removed: null → { url, title } or back), 'relation' (null → { kind, issueId, identifier,
+    // title } or back, `kind` from this issue's side).
     field: text('field').notNull(),
     from: jsonb('from'),
     to: jsonb('to'),

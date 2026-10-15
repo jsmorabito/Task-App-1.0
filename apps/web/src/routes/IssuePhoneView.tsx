@@ -5,6 +5,7 @@ import {
   Box,
   Copy,
   ExternalLink,
+  Flag,
   Link2,
   MoreHorizontal,
   Plus,
@@ -20,6 +21,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -31,6 +35,12 @@ import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import {
+  IssueRelations,
+  openRelationDialog,
+  RELATION_KINDS,
+  type RelationKind,
+} from '../components/IssueRelations';
 import { IssueResources, LinkDialog } from '../components/IssueResources';
 import {
   MilestonePicker,
@@ -82,6 +92,9 @@ export function IssuePhoneView({
           onRemind={trashed ? undefined : () => setRemindOpen(true)}
           onAddLink={trashed ? undefined : () => setLinkOpen(true)}
           onMoveToTeam={trashed ? undefined : () => setTeamOpen(true)}
+          onMarkAs={
+            trashed ? undefined : (kind) => openRelationDialog(issue, kind, { announce: false })
+          }
           onDelete={trashed ? undefined : onDelete}
         />
       </PhoneHeader>
@@ -201,6 +214,12 @@ export function IssuePhoneView({
             </div>
           )}
 
+          {Object.values(issue.relations).some((g) => g.length > 0) && (
+            <div className="mt-5 flex flex-col gap-4">
+              <IssueRelations issue={issue} phone />
+            </div>
+          )}
+
           <IssueResources issue={issue} onAdd={() => setLinkOpen(true)} phone />
 
           {issue.links.length > 0 && (
@@ -241,7 +260,7 @@ export function IssuePhoneView({
 
 /**
  * The "…" menu, after Linear iOS's: share and copy, then the actions, then delete. Items that open
- * a modal (add link, remind me, move to team) open it once the menu has closed: opened earlier,
+ * a modal (add link, remind me, move to team, mark as) open it once the menu has closed: opened earlier,
  * the menu's focus return would dismiss it at once.
  */
 function IssueMenu({
@@ -249,12 +268,14 @@ function IssueMenu({
   onRemind,
   onAddLink,
   onMoveToTeam,
+  onMarkAs,
   onDelete,
 }: {
   issue: IssueDetail;
   onRemind?: () => void;
   onAddLink?: () => void;
   onMoveToTeam?: () => void;
+  onMarkAs?: (kind: RelationKind) => void;
   onDelete?: () => void;
 }) {
   const navigate = useNavigate();
@@ -313,6 +334,20 @@ function IssueMenu({
           <DropdownMenuItem onSelect={later(onMoveToTeam)}>
             <Users /> Move to team…
           </DropdownMenuItem>
+        )}
+        {onMarkAs && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Flag /> Mark as
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="min-w-44">
+              {RELATION_KINDS.map(({ kind, label, Icon }) => (
+                <DropdownMenuItem key={kind} onSelect={later(() => onMarkAs(kind))}>
+                  <Icon /> {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
         )}
         {issue.projectId && (
           <DropdownMenuItem onSelect={() => navigate(`/project/${issue.projectId}`)}>

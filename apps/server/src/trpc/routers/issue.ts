@@ -16,12 +16,15 @@ import {
   removeIssueResource,
   updateIssueResource,
 } from '../../services/issue-resources';
+import { addRelation, removeRelation } from '../../services/relations';
 import {
   addIssueResourceInput,
+  addRelationInput,
   createIssueInput,
   issueRef,
   listIssuesInput,
   placeIssuesInput,
+  removeRelationInput,
   updateIssueInput,
   updateIssueResourceInput,
 } from '../../services/schemas';
@@ -58,4 +61,10 @@ export const issueRouter = router({
   removeLink: procedure
     .input(z.object({ id: z.uuid() }))
     .mutation(({ input }) => removeIssueResource(input.id)),
+  addRelation: procedure.input(addRelationInput).mutation(async ({ input }) => {
+    await addRelation(input);
+  }),
+  removeRelation: procedure.input(removeRelationInput).mutation(async ({ input }) => {
+    await removeRelation(input);
+  }),
 });

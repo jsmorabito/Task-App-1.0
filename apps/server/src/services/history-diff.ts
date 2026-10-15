@@ -16,10 +16,19 @@
  *   old one (`TSK-12`) still find the issue after a move (`resolveIssueId`)
  * - `created`: null → null
  * - `link` (written by `recordLink`, not diffed): null → { url, title, iconUrl } (linked) or back (removed)
+ * - `relation` (written by `recordRelation`, not diffed): null → { kind, issueId, identifier, title }
+ *   (added) or back (removed); `kind` reads from this issue's side ('blockedBy' on the blocked one)
  */
 
 export type StateSnapshot = { name: string; type: string };
 export type NamedSnapshot = { name: string } | null;
+
+export type RelationSnapshot = {
+  kind: 'blockedBy' | 'blocking' | 'related' | 'duplicateOf' | 'duplicates';
+  issueId: string;
+  identifier: string;
+  title: string;
+};
 
 export type TeamSnapshot = { key: string; name: string; identifier: string };
 

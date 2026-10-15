@@ -32,6 +32,7 @@ import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
+import { RelationDialogHost } from '../components/IssueRelations';
 import { SidebarNavLink, SidebarTeamLink } from '../components/SidebarContextMenu';
 import { SidebarFavorites } from '../components/SidebarFavorites';
 import { SidebarSection } from '../components/SidebarSection';
@@ -530,6 +531,7 @@ export function Layout() {
       />
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <RelationDialogHost />
 
       {creating && (
         <CreateIssueDialog

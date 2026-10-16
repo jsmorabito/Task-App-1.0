@@ -44,4 +44,14 @@ describe('foldTeams', () => {
     assert.deepEqual(rows(['l1', 'l3']), ['l1+', 'eng+', 'web']);
     assert.deepEqual(rows(['eng']), ['l1+', 'l2+', 'l3+', 'l4', 'eng+']);
   });
+
+  it('marks the folded row that hides the current team', () => {
+    const holding = (folded: string[], current: string) =>
+      foldTeams(teams, new Set(folded), current)
+        .filter((r) => r.holdsCurrent)
+        .map((r) => r.team.id);
+    assert.deepEqual(holding(['l1', 'l3'], 'l4'), ['l1']);
+    assert.deepEqual(holding(['l2'], 'l2'), []);
+    assert.deepEqual(holding([], 'l4'), []);
+  });
 });

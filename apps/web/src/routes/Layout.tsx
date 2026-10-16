@@ -18,6 +18,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -70,8 +71,12 @@ function NavIcon({ icon: Icon, pixel }: { icon: LucideIcon; pixel: NavIconName }
 
 const FOLDED_TEAMS_KEY = 'sidebar-teams-folded';
 
-/** Teams whose sub-teams are folded away in the sidebar, per browser (like the sections). */
-function useFoldedTeams() {
+/**
+ * Teams whose sub-teams are folded away in the sidebar, per browser (like the sections). Ids of
+ * teams that are gone or no longer have sub-teams are dropped, so a team that gains one later
+ * doesn't open folded.
+ */
+function useFoldedTeams(teams: { id: string; parentId: string | null }[] | undefined) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
     try {
       return new Set(JSON.parse(localStorage.getItem(FOLDED_TEAMS_KEY) ?? '[]') as string[]);
@@ -87,6 +92,15 @@ function useFoldedTeams() {
       // Unavailable (private mode): teams just won't stay folded across reloads.
     }
   }, [folded]);
+  useEffect(() => {
+    if (!teams) return;
+    const parents = new Set(teams.map((t) => t.parentId));
+    setFolded((prev) =>
+      [...prev].every((id) => parents.has(id))
+        ? prev
+        : new Set([...prev].filter((id) => parents.has(id))),
+    );
+  }, [teams]);
   const toggle = (id: string) =>
     setFolded((prev) => {
       const next = new Set(prev);
@@ -99,8 +113,13 @@ function useFoldedTeams() {
 export function Layout() {
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
-  const [foldedTeams, toggleTeamFold] = useFoldedTeams();
+  const [foldedTeams, toggleTeamFold] = useFoldedTeams(teams);
   const { teamKey } = useParams();
+  const currentTeamId = teams?.find((t) => t.key === teamKey)?.id;
+  const teamRows = useMemo(
+    () => foldTeams(teams ?? [], foldedTeams, currentTeamId),
+    [teams, foldedTeams, currentTeamId],
+  );
   const unread = useInboxUnreadCount();
   const [creating, setCreating] = useState(false);
   // The team a team row's "New issue" picked; otherwise the dialog defaults to the current team.
@@ -235,9 +254,9 @@ export function Layout() {
   useShortcut(SHORTCUTS.goInitiatives, () => navigate('/initiatives'));
   useShortcut(SHORTCUTS.goSettings, () => navigate('/settings'));
   useShortcut(SHORTCUTS.goTrash, () => navigate('/trash'));
-  // Ctrl+Shift+1…9: the sidebar's teams, in order.
+  // Ctrl+Shift+1…9: the sidebar's teams, in order (the rows shown, so folded ones don't count).
   useShortcut(SHORTCUTS.goToTeam, (e) => {
-    const team = teams?.[(digitOf(e) ?? 0) - 1];
+    const team = teamRows[(digitOf(e) ?? 0) - 1]?.team;
     if (team) navigate(`/team/${team.key}`);
   });
   useShortcut(SHORTCUTS.copyPageUrl, () =>
@@ -405,10 +424,11 @@ export function Layout() {
             </>
           }
         >
-          {foldTeams(teams ?? [], foldedTeams).map(({ team, hasChildren }) => (
+          {teamRows.map(({ team, hasChildren, holdsCurrent }) => (
             <SidebarTeamLink
               key={team.id}
               team={team}
+              holdsCurrent={holdsCurrent}
               fold={
                 hasChildren
                   ? { open: !foldedTeams.has(team.id), toggle: () => toggleTeamFold(team.id) }

@@ -30,15 +30,23 @@ export function eligibleParents<T extends Node>(teams: T[], id?: string): T[] {
 
 /**
  * The sidebar's team rows with folded teams' sub-teams left out (`teams` in tree order).
- * `hasChildren` says whether a row gets a fold toggle.
+ * `hasChildren` says whether a row gets a fold toggle; `holdsCurrent` marks the folded row that
+ * hides `currentId`, so the sidebar can still show where you are.
  */
-export function foldTeams<T extends Node>(teams: T[], folded: ReadonlySet<string>) {
-  const rows: { team: T; hasChildren: boolean }[] = [];
-  let hideBelow = Infinity; // Rows deeper than this are inside a folded team.
+export function foldTeams<T extends Node>(
+  teams: T[],
+  folded: ReadonlySet<string>,
+  currentId?: string,
+) {
+  const rows: { team: T; hasChildren: boolean; holdsCurrent: boolean }[] = [];
+  let hideBelow = Infinity; // Rows deeper than this are inside a folded team (the last row).
   teams.forEach((team, i) => {
-    if (team.depth > hideBelow) return;
+    if (team.depth > hideBelow) {
+      if (team.id === currentId) rows[rows.length - 1].holdsCurrent = true;
+      return;
+    }
     hideBelow = folded.has(team.id) ? team.depth : Infinity;
-    rows.push({ team, hasChildren: (teams[i + 1]?.depth ?? 0) > team.depth });
+    rows.push({ team, hasChildren: (teams[i + 1]?.depth ?? 0) > team.depth, holdsCurrent: false });
   });
   return rows;
 }

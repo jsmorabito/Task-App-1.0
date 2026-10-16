@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { eligibleParents } from './teamTree';
+import { eligibleParents, foldTeams } from './teamTree';
 
 const t = (id: string, parentId: string | null, depth: number) => ({ id, parentId, depth });
 
@@ -28,5 +28,20 @@ describe('eligibleParents', () => {
   it('counts the moved subtree toward the five-level cap', () => {
     // eng > web is two levels: it fits under l3 (3 + 2 = 5), not under l4.
     assert.deepEqual(ids(eligibleParents(teams, 'eng')), ['l1', 'l2', 'l3']);
+  });
+});
+
+describe('foldTeams', () => {
+  const rows = (folded: string[]) =>
+    foldTeams(teams, new Set(folded)).map((r) => `${r.team.id}${r.hasChildren ? '+' : ''}`);
+
+  it('marks teams with sub-teams', () => {
+    assert.deepEqual(rows([]), ['l1+', 'l2+', 'l3+', 'l4', 'eng+', 'web']);
+  });
+
+  it("hides a folded team's whole subtree, not its siblings", () => {
+    assert.deepEqual(rows(['l2']), ['l1+', 'l2+', 'eng+', 'web']);
+    assert.deepEqual(rows(['l1', 'l3']), ['l1+', 'eng+', 'web']);
+    assert.deepEqual(rows(['eng']), ['l1+', 'l2+', 'l3+', 'l4', 'eng+']);
   });
 });

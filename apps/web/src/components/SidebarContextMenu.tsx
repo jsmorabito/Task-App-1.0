@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  ChevronDown,
   ExternalLink,
   Link2,
   List,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState, type ComponentProps, type DragEvent, type ReactNode } from 'react';
 import { Link, useMatch } from 'react-router';
+import { cn } from 'cn';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -17,6 +19,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { Button } from '@/components/ui/button';
 import { useFavoriteToggle } from '../lib/favorites';
 import { draggedIssue, isIssueDrag, readIssueDrag } from '../lib/issueDrag';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
@@ -59,6 +62,7 @@ function SidebarMenuLink({
   menu,
   children,
   dropTarget = false,
+  className,
   ...linkProps
 }: {
   to: string;
@@ -68,7 +72,7 @@ function SidebarMenuLink({
   children: ReactNode;
   /** Something droppable is over the row: highlight it. */
   dropTarget?: boolean;
-} & Pick<ComponentProps<'a'>, 'onDragOver' | 'onDragLeave' | 'onDrop'>) {
+} & Pick<ComponentProps<'a'>, 'onDragOver' | 'onDragLeave' | 'onDrop' | 'className'>) {
   const isActive = !!useMatch({ path: to, end });
   // A dialog opened from an item waits for the menu's `onCloseAutoFocus`: the menu's focus return
   // would otherwise pull focus straight back out of it.
@@ -80,11 +84,11 @@ function SidebarMenuLink({
           to={to}
           {...linkProps}
           aria-current={isActive ? 'page' : undefined}
-          className={
-            dropTarget
-              ? `${sidebarRowCls({ isActive: true })} ring-1 ring-primary ring-inset`
-              : sidebarRowCls({ isActive })
-          }
+          className={cn(
+            sidebarRowCls({ isActive: isActive || dropTarget }),
+            dropTarget && 'ring-1 ring-primary ring-inset',
+            className,
+          )}
         >
           {children}
         </Link>
@@ -133,23 +137,28 @@ type SidebarTeam = {
 /**
  * A team row, with Linear's team menu: new issue in the team, favorite, its views, open in a new
  * tab, copy link, all teams. Not `end`: the team's week board lights it up too. An issue row
- * dropped on it moves the issue to the team (`lib/issueDrag.ts`).
+ * dropped on it moves the issue to the team (`lib/issueDrag.ts`). A team with sub-teams gets a
+ * chevron at the row's end that folds them away (`fold`); it sits beside the link, not in it,
+ * since a button can't nest inside a link.
  */
 export function SidebarTeamLink({
   team,
   onNewIssue,
+  fold,
 }: {
   team: SidebarTeam;
   onNewIssue: (teamKey: string) => void;
+  fold?: { open: boolean; toggle: () => void };
 }) {
   const path = `/team/${team.key}`;
   const moveToTeam = useMoveToTeam();
   const [over, setOver] = useState(false);
   // Its own team refuses the drop (no highlight, a "no" cursor).
   const accepts = (e: DragEvent) => isIssueDrag(e) && draggedIssue()?.teamId !== team.id;
-  return (
+  const link = (
     <SidebarMenuLink
       to={path}
+      className={fold && 'pr-7'}
       dropTarget={over}
       onDragOver={(e) => {
         if (!accepts(e)) return;
@@ -178,6 +187,27 @@ export function SidebarTeamLink({
         <span className="truncate">{team.name}</span>
       </span>
     </SidebarMenuLink>
+  );
+  if (!fold) return link;
+  return (
+    <div className="group/team relative">
+      {link}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-expanded={fold.open}
+        aria-label={fold.open ? `Fold ${team.name}'s sub-teams` : `Show ${team.name}'s sub-teams`}
+        onClick={fold.toggle}
+        // Shown on hover like the section actions, and always while folded (teams are hidden).
+        className={cn(
+          'absolute top-1 right-1 size-5 text-muted-foreground hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground',
+          fold.open &&
+            'opacity-0 group-hover/team:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+        )}
+      >
+        <ChevronDown className={cn('size-3 transition-transform', !fold.open && '-rotate-90')} />
+      </Button>
+    </div>
   );
 }
 

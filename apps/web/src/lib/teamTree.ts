@@ -27,3 +27,18 @@ export function eligibleParents<T extends Node>(teams: T[], id?: string): T[] {
     : 1;
   return teams.filter((t) => !subtree.includes(t.id) && t.depth + 1 + levels <= MAX_TEAM_DEPTH);
 }
+
+/**
+ * The sidebar's team rows with folded teams' sub-teams left out (`teams` in tree order).
+ * `hasChildren` says whether a row gets a fold toggle.
+ */
+export function foldTeams<T extends Node>(teams: T[], folded: ReadonlySet<string>) {
+  const rows: { team: T; hasChildren: boolean }[] = [];
+  let hideBelow = Infinity; // Rows deeper than this are inside a folded team.
+  teams.forEach((team, i) => {
+    if (team.depth > hideBelow) return;
+    hideBelow = folded.has(team.id) ? team.depth : Infinity;
+    rows.push({ team, hasChildren: (teams[i + 1]?.depth ?? 0) > team.depth });
+  });
+  return rows;
+}

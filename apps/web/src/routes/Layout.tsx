@@ -15,7 +15,14 @@ import {
   Target,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -44,6 +51,7 @@ import { useTRPC } from '../lib/trpc';
 import { SHORTCUTS } from '../lib/shortcuts';
 import { digitOf, modKeyLabel, useShortcut } from '../lib/useShortcut';
 import { useSidebarCollapsed } from '../lib/useSidebarCollapsed';
+import { foldTeams } from '../lib/teamTree';
 import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
@@ -60,9 +68,38 @@ function NavIcon({ icon: Icon, pixel }: { icon: LucideIcon; pixel: NavIconName }
   return usePixelArt() ? <PixelSprite sprite={NAV_SPRITES[pixel]} /> : <Icon size={13} />;
 }
 
+const FOLDED_TEAMS_KEY = 'sidebar-teams-folded';
+
+/** Teams whose sub-teams are folded away in the sidebar, per browser (like the sections). */
+function useFoldedTeams() {
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(FOLDED_TEAMS_KEY) ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  useEffect(() => {
+    try {
+      if (folded.size) localStorage.setItem(FOLDED_TEAMS_KEY, JSON.stringify([...folded]));
+      else localStorage.removeItem(FOLDED_TEAMS_KEY);
+    } catch {
+      // Unavailable (private mode): teams just won't stay folded across reloads.
+    }
+  }, [folded]);
+  const toggle = (id: string) =>
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  return [folded, toggle] as const;
+}
+
 export function Layout() {
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
+  const [foldedTeams, toggleTeamFold] = useFoldedTeams();
   const { teamKey } = useParams();
   const unread = useInboxUnreadCount();
   const [creating, setCreating] = useState(false);
@@ -368,10 +405,15 @@ export function Layout() {
             </>
           }
         >
-          {teams?.map((team) => (
+          {foldTeams(teams ?? [], foldedTeams).map(({ team, hasChildren }) => (
             <SidebarTeamLink
               key={team.id}
               team={team}
+              fold={
+                hasChildren
+                  ? { open: !foldedTeams.has(team.id), toggle: () => toggleTeamFold(team.id) }
+                  : undefined
+              }
               onNewIssue={(key) => {
                 setCreateTeamKey(key);
                 setCreating(true);

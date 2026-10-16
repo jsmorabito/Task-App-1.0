@@ -67,3 +67,33 @@ export function groupRelations<T>(
   for (const row of rows) groups[kindFor(self, row).kind].push(row.other);
   return groups;
 }
+
+/** A blocker in a done or canceled status no longer blocks (Linear's rule for the row chips). */
+export const CLOSED_STATE_TYPES = ['completed', 'canceled'] as const;
+
+export type BlockSummary<T> = { blockedBy: T[]; blocking: T[] };
+
+/**
+ * Each issue's blocked-by / blocking lists from `blocks` rows (`blocker` blocks `blocked`), in row
+ * order. `open` holds the issues that count (open, untrashed); a row with either end missing from
+ * it is skipped, so it shows on neither side.
+ */
+export function pairBlocks<T>(
+  rows: { blocker: string; blocked: string }[],
+  open: Map<string, T>,
+): Map<string, BlockSummary<T>> {
+  const result = new Map<string, BlockSummary<T>>();
+  const entry = (id: string) => {
+    let summary = result.get(id);
+    if (!summary) result.set(id, (summary = { blockedBy: [], blocking: [] }));
+    return summary;
+  };
+  for (const { blocker, blocked } of rows) {
+    const a = open.get(blocker);
+    const b = open.get(blocked);
+    if (!a || !b) continue;
+    entry(blocker).blocking.push(b);
+    entry(blocked).blockedBy.push(a);
+  }
+  return result;
+}

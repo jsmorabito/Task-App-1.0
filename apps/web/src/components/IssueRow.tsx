@@ -11,12 +11,13 @@ import { useIsPhone } from '../lib/useViewport';
 import { IssueContextMenu, queueLabels } from './IssueContextMenu';
 import { LabelDot, LabelPicker } from './Labels';
 import { PriorityPicker, StatusPicker } from './IssuePickers';
+import { RowBlocks } from './RowBlocks';
 
 type Patch = { stateId?: string; priority?: number };
 
 /**
- * An issue list row: priority, identifier, status, title, labels and the due date (or, with
- * `showTime`, only the due time — for lists already grouped by day). Not one big <Link>: the
+ * An issue list row: priority, identifier, status, title, blocked / blocking chips, labels and
+ * the due date (or, with `showTime`, only the due time — for lists already grouped by day). Not one big <Link>: the
  * pickers are buttons, and those can't nest inside a link.
  */
 export function IssueRow({
@@ -36,7 +37,8 @@ export function IssueRow({
   /** With no due date, show the target instead (Upcoming's Overdue: a missed target). */
   showTarget?: boolean;
 }) {
-  // Like Linear's iOS list, phone rows leave the labels out so the title gets the width.
+  // Like Linear's iOS list, phone rows leave the labels (and blocked / blocking chips) out so the
+  // title gets the width.
   const phone = useIsPhone();
   const to = `/issue/${issue.identifier}`;
   const due = showTime
@@ -82,6 +84,7 @@ export function IssueRow({
         <Link to={to} className="flex h-full min-w-0 flex-1 items-center gap-3 pl-1.5">
           <span className="min-w-0 flex-1 truncate">{issue.title}</span>
         </Link>
+        {!phone && <RowBlocks issue={issue} to={to} />}
         {!phone && <RowLabels issue={issue} {...nav.pickerProps(issue.id, 'labels')} />}
         {due && (
           <Link to={to} className="flex h-full shrink-0 items-center pl-3">

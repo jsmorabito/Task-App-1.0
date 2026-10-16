@@ -5,7 +5,7 @@ import {
   deleteIssue,
   getIssue,
   listDeletedIssues,
-  listIssues,
+  listIssuesWithBlocks,
   placeIssues,
   purgeIssue,
   restoreIssue,
@@ -31,7 +31,7 @@ import {
 import { procedure, router } from '../trpc';
 
 export const issueRouter = router({
-  list: procedure.input(listIssuesInput).query(({ input }) => listIssues(input)),
+  list: procedure.input(listIssuesInput).query(({ input }) => listIssuesWithBlocks(input)),
   // Also an issue in the trash, so its page can offer Restore (it carries `deletedAt`).
   get: procedure
     .input(z.object({ ref: issueRef }))

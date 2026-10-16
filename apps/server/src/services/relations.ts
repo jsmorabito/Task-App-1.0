@@ -1,11 +1,19 @@
-import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordRelation } from './history';
 import type { RelationSnapshot } from './history-diff';
 import { resolveIssueRef, updateIssueTx } from './issues';
-import { canonicalRow, groupRelations, kindFor, type RelationRow } from './relations-group';
+import {
+  canonicalRow,
+  CLOSED_STATE_TYPES,
+  groupRelations,
+  kindFor,
+  pairBlocks,
+  type BlockSummary,
+  type RelationRow,
+} from './relations-group';
 import type { AddRelationInput, RemoveRelationInput } from './schemas';
 
 const { issueRelations, issues, teams, workflowStates } = schema;
@@ -163,3 +171,63 @@ async function cancelDuplicate(ex: Executor, issueId: string, source: string) {
     .limit(1);
   if (canceled) await updateIssueTx(ex, issueId, { stateId: canceled.id }, source);
 }
+
+/**
+ * The blocking relations still in force for `ids` (list rows): both issues open (a blocker that is
+ * done or canceled no longer blocks, like Linear) and neither in the trash. Keyed by issue uuid; an
+ * issue with none is absent. The ids go as one array parameter, so a long list can't hit
+ * Postgres's parameter limit.
+ */
+export async function openBlocks(ex: Executor, ids: string[]) {
+  if (!ids.length) return new Map<string, BlockSummary<BlockingIssue>>();
+  const listed = sql`any(${sql.param(ids)}::uuid[])`;
+  const rows = await ex
+    .select({ blocker: issueRelations.issueId, blocked: issueRelations.relatedIssueId })
+    .from(issueRelations)
+    .where(
+      and(
+        eq(issueRelations.type, 'blocks'),
+        or(
+          sql`${issueRelations.issueId} = ${listed}`,
+          sql`${issueRelations.relatedIssueId} = ${listed}`,
+        ),
+      ),
+    )
+    .orderBy(asc(issueRelations.createdAt));
+  if (!rows.length) return new Map<string, BlockSummary<BlockingIssue>>();
+  const found = await ex.query.issues.findMany({
+    where: and(
+      inArray(issues.id, [...new Set(rows.flatMap((r) => [r.blocker, r.blocked]))]),
+      isNull(issues.deletedAt),
+      inArray(
+        issues.stateId,
+        ex
+          .select({ id: workflowStates.id })
+          .from(workflowStates)
+          .where(notInArray(workflowStates.type, [...CLOSED_STATE_TYPES])),
+      ),
+    ),
+    with: { team: true, state: true },
+  });
+  const open = new Map(
+    found.map((i): [string, BlockingIssue] => [
+      i.id,
+      {
+        id: i.id,
+        identifier: `${i.team.key}-${i.number}`,
+        title: i.title,
+        priority: i.priority,
+        state: { name: i.state.name, type: i.state.type },
+      },
+    ]),
+  );
+  return pairBlocks(rows, open);
+}
+
+export type BlockingIssue = {
+  id: string;
+  identifier: string;
+  title: string;
+  priority: number;
+  state: { name: string; type: (typeof workflowStates.$inferSelect)['type'] };
+};

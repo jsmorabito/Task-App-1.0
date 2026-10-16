@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
-import { listRelations } from './relations';
+import { listRelations, openBlocks } from './relations';
 import { presentDates, targetColumns } from './fuzzy-columns';
 import {
   recordChanges,
@@ -190,6 +190,20 @@ export async function listIssues(filter: ListIssuesInput = {}) {
     limit: filter.limit ?? 200,
   });
   return rows.map(present);
+}
+
+/** `listIssues` plus each row's open blocking relations, for the web list's blocked / blocking chips. */
+export async function listIssuesWithBlocks(filter: ListIssuesInput = {}) {
+  const rows = await listIssues(filter);
+  const blocks = await openBlocks(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((row) => ({
+    ...row,
+    blockedBy: blocks.get(row.id)?.blockedBy ?? [],
+    blocking: blocks.get(row.id)?.blocking ?? [],
+  }));
 }
 
 /** Issues by uuid, in list shape (for the inbox); missing ids are skipped. */

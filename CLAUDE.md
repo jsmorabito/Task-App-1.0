@@ -493,7 +493,10 @@ moves it to its team's first canceled status through `updateIssueTx` (`updateIss
 transaction). Web: one app-wide dialog (`RelationDialogHost` in `Layout`, opened by `openRelationDialog`) so the "…"
 menu (desktop and phone), the right-click menu and `M then B/X/R/M` (in `useIssueShortcuts`, so selected rows too) all
 share it; menus open it from `onCloseAutoFocus`. tRPC `issue.addRelation` / `removeRelation`; MCP `add_relation` /
-`remove_relation`. Obsidian ignores relations. Behavior spec: the OpenSpec capability `issue-relations`.
+`remove_relation`. List rows (`IssueRow` → `RowBlocks`) show blocked / blocking chips (count + hover card) from
+`issue.list`'s `blockedBy`/`blocking` — tRPC only (`listIssuesWithBlocks`; `listIssues` stays lean for MCP and
+connectors). `openBlocks()` counts a relation only while both issues are open and untrashed, like Linear (the pure
+pairing is `pairBlocks`, unit-tested); desktop only. Obsidian ignores relations. Behavior spec: the OpenSpec capability `issue-relations`.
 
 ### Trash (`issues.deletedAt`, `routes/TrashPage.tsx`, `components/TrashedBanner.tsx`)
 
@@ -762,7 +765,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 ## Not built yet (planned)
 
 Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
-same connector running on the Mac against the hosted API) · cycles UI · relation indicators on list rows ·
+same connector running on the Mac against the hosted API) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
 Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.

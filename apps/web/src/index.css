@@ -303,6 +303,7 @@
 :root[data-skin='humongous']
   :is(
     [data-slot='popover-content'],
+    [data-slot='hover-card-content'],
     [data-slot='dropdown-menu-content'],
     [data-slot='dropdown-menu-sub-content'],
     [data-slot='context-menu-content'],

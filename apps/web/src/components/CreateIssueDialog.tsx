@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { todayISO } from '../lib/dates';
 import { PRIORITIES, RECURRENCE_UNITS, type RecurrenceUnit } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
 import { toast } from '../lib/toast';
@@ -85,6 +86,13 @@ export function CreateIssueDialog({
   const changeDueDate = (value: string) => {
     setDueDate(value);
     if (!value) setDueTime('');
+  };
+
+  // A recurring issue needs a first due date, so start it at today. Left empty, Safari draws
+  // today's date in the field anyway, and the disabled "Create" button looks unexplained.
+  const toggleRecurring = (on: boolean) => {
+    setRecurring(on);
+    if (on && !dueDate) setDueDate(todayISO());
   };
 
   const create = useMutation(
@@ -230,7 +238,7 @@ export function CreateIssueDialog({
           milestone: { value: milestoneId, options: milestoneOptions, onChange: setMilestoneId },
           recurring: {
             enabled: recurring,
-            onToggle: setRecurring,
+            onToggle: toggleRecurring,
             firstDueDate: { value: dueDate, onChange: changeDueDate },
             intervalCount: { value: intervalCount, onChange: setIntervalCount },
             intervalUnit: { value: intervalUnit, options: UNIT_OPTIONS, onChange: setIntervalUnit },
@@ -314,7 +322,7 @@ export function CreateIssueDialog({
                   type="button"
                   variant="outline"
                   size="icon"
-                  onClick={() => setRecurring(true)}
+                  onClick={() => toggleRecurring(true)}
                   aria-label="Make recurring"
                   className="shrink-0"
                 >

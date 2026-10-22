@@ -12,13 +12,11 @@ proposal.md for motivation.
 ## Goals / Non-Goals
 
 **Goals:**
-
 - Comments and updates as first-class, separately typed rows, merged only at read time.
 - A stable progress delta on each update, independent of later deletions.
 - Route-driven tabs that fit the existing `ViewSwitch` pattern and the phone layout.
 
 **Non-Goals:**
-
 - A generic polymorphic "comments on anything" table; issue comments are untouched.
 - Live push of new entries (Claude posting over MCP shows on the next refetch / window focus, like the
   inbox's polling story; no polling added here).
@@ -30,7 +28,7 @@ proposal.md for motivation.
 `project_id → projects ON DELETE CASCADE` and an index on `(project_id, created_at)`. Updates have
 required structure a comment doesn't, and a single table with nullable columns would push that
 validation into code. The feed is a two-query merge sorted in memory (limit 200 each, merged, sliced to
-200), which is trivially cheap for a single-user app. _Alternative:_ one `project_activity` table with a
+200), which is trivially cheap for a single-user app. *Alternative:* one `project_activity` table with a
 `kind` column — rejected for the nullable columns; a `UNION` view would also fight Drizzle's typing.
 
 **Progress is snapshotted, computed in the service.** `createProjectUpdate` runs in one transaction: count
@@ -38,7 +36,7 @@ non-canceled and completed issues for the project (same join as `listMilestones`
 existing update, insert the row with `progress`, `previous_progress` and `previous_at` copied from that
 update. Copying (rather than joining to the "previous row" at read time) is what keeps the delta correct
 after the earlier update is deleted (spec scenario). `progress` is an integer 0–100, `Math.round`. No
-issue-change hooks: the number is only sampled when an update is posted. _Alternative:_ store nothing and
+issue-change hooks: the number is only sampled when an update is posted. *Alternative:* store nothing and
 recompute at read — rejected, a history of progress needs the values as they were.
 
 **Composer context is a query, not client math.** `projectActivity.composer({ projectId })` returns

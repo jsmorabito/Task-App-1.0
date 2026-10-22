@@ -17,4 +17,4 @@
 - [x] 3.1 `pnpm typecheck`.
 - [x] 3.2 `pnpm test` (`ical.test.ts`).
 - [x] 3.3 Scratch DB: open dated issue listed, undated and completed ones not; missing/wrong token → 404;
-      forwarded proto/host used in links; Settings at desktop and phone widths.
+  forwarded proto/host used in links; Settings at desktop and phone widths.

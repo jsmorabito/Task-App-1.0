@@ -25,29 +25,28 @@ proposal).
 
 ### Storage: canonical direction, one row per pair
 
-| User says (on A) | Row stored                                   |
-| ---------------- | -------------------------------------------- |
-| A blocked by B   | `(B, A, blocks)`                             |
-| A blocking B     | `(A, B, blocks)`                             |
-| A duplicate of B | `(A, B, duplicate)`                          |
-| A related to B   | `(min(A,B), max(A,B), related)` (uuid order) |
+| User says (on A)  | Row stored                                      |
+| ----------------- | ----------------------------------------------- |
+| A blocked by B    | `(B, A, blocks)`                                |
+| A blocking B      | `(A, B, blocks)`                                |
+| A duplicate of B  | `(A, B, duplicate)`                             |
+| A related to B    | `(min(A,B), max(A,B), related)` (uuid order)    |
 
 "At most one relation per pair" is enforced in the service. Inside the transaction it takes
 `pg_advisory_xact_lock` on the pair (hash of the sorted ids), then deletes any row for the pair in
 either order, then inserts. That replaces the old relation and records its removal.
-
-- _Alternative:_ a unique index on `(least(a,b), greatest(a,b))`. Postgres supports it, but Drizzle
+- *Alternative:* a unique index on `(least(a,b), greatest(a,b))`. Postgres supports it, but Drizzle
   expresses it awkwardly and it still needs the replace logic. The lock plus the service check is
   enough for a single user.
-- _Alternative:_ store both directions (two rows). Rejected: it doubles writes and can drift.
+- *Alternative:* store both directions (two rows). Rejected: it doubles writes and can drift.
 
 ### Service API (`services/relations.ts`)
 
 ```ts
 type RelationKind = 'blockedBy' | 'blocking' | 'related' | 'duplicateOf';
-addRelation({ ref, kind, otherRef }, (source = 'user'));
-removeRelation({ ref, otherRef }, (source = 'user'));
-listRelations(ex, issueId); // used by getIssue
+addRelation({ ref, kind, otherRef }, source = 'user')
+removeRelation({ ref, otherRef }, source = 'user')
+listRelations(ex, issueId)  // used by getIssue
 ```
 
 - `kind` is from the caller's side and maps to the canonical row as in the table above.
@@ -60,7 +59,7 @@ listRelations(ex, issueId); // used by getIssue
 ### History: a `relation` field on both issues
 
 `recordRelation(ex, issueId, { from, to }, source)` is a sibling of `recordLink`. The snapshot is
-`{ kind, identifier, title, issueId }`, where `kind` is from _this_ issue's point of view
+`{ kind, identifier, title, issueId }`, where `kind` is from *this* issue's point of view
 (`blockedBy` on A, `blocking` on B). Each add writes two rows, one per issue, and so does each
 removal. Erasure applies the `recordLink` rule per issue: when the newest row is a `relation` add by
 the same source for the same other `issueId` within 5 minutes, delete it rather than record a

@@ -15,7 +15,6 @@
   - `listRelations`: hides trashed issues.
 
   Add `addRelationInput` / `removeRelationInput` to `services/schemas.ts`. Verify with the db test in 2.5.
-
 - [x] 2.4 Mark as duplicate: in the same transaction, move an open issue to its team's first canceled status, through snapshot + `recordChanges` + `notifyIssue` (factor out `updateIssueTx` if it is small). Verify with the db test in 2.5.
 - [x] 2.5 Write `relations.db.test.ts` (skipped without `TEST_DATABASE_URL`) and verify it passes against a scratch DB. Cover:
   - blocked by is visible from both sides
@@ -40,7 +39,6 @@
   - `RelationDialog`: issue search, excludes self, identifier fallback.
 
   Verify in the browser that adding and removing work on the desktop issue page.
-
 - [x] 4.2 Add a "Mark as ›" submenu to the issue page's "…" menu (`IssueDetailPage`) and to `IssueContextMenu`, opening `RelationDialog` from `onCloseAutoFocus`. Verify from both menus in the browser.
 - [x] 4.3 Add `SHORTCUTS.markBlockedBy` / `markBlocking` / `markRelated` / `markDuplicate` (`m b`, `m x`, `m r`, `m m`) to the Issues group, and bind them in `useIssueShortcuts`. Verify the keys on the issue page and on a selected list row, and that they appear in the `?` sheet.
 - [x] 4.4 Add a `relation` case to `IssueActivity` (text plus an icon per kind). Verify that both issues' timelines read correctly after an add and a remove.

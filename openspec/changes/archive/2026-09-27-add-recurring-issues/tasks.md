@@ -30,7 +30,7 @@
       resume is `max(nextRunAt, today)`)
 - [x] 3.3 Implement `runDueRecurringIssues()` in the same module: selects active templates with
       `nextRunAt <= today`, and for each, in one transaction, calls `createIssue({ ...stamped, dueDate:
-  nextRunAt }, 'recurring')` then advances `nextRunAt` by one interval from its previous value (single
+    nextRunAt }, 'recurring')` then advances `nextRunAt` by one interval from its previous value (single
       catch-up step, not a loop back to today); verify with a `node:test` (or the existing
       `TEST_DATABASE_URL`-gated Postgres integration pattern from `project-activity.db.test.ts`) covering:
       due template spawns exactly one issue and advances `nextRunAt`, not-yet-due template spawns nothing,

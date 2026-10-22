@@ -38,7 +38,7 @@ export function TimeInput({
         onChange={(e) => onChange(e.target.value)}
         className={cn(
           // The native clear glyph is redundant with (and crowds out) our own × below.
-          'peer absolute inset-0 size-full cursor-pointer bg-transparent px-2.5 opacity-0 outline-none [&::-webkit-clear-button]:hidden focus:opacity-100',
+          "peer absolute inset-0 size-full cursor-pointer bg-transparent px-2.5 opacity-0 outline-none [&::-webkit-clear-button]:hidden focus:opacity-100",
           value && 'opacity-100 pr-6',
         )}
       />

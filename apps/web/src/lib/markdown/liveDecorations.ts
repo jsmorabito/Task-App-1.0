@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
-import type { Range } from '@codemirror/state';
+import { Annotation, type Range } from '@codemirror/state';
 import {
   Decoration,
   type DecorationSet,
@@ -59,6 +59,9 @@ class MentionWidget extends WidgetType {
   }
 }
 
+/** Marks a transaction that flipped a task checkbox, so the editor can persist it without focus. */
+export const taskToggled = Annotation.define<boolean>();
+
 /** Renders a hidden `[ ]`/`[x]` task marker as a real checkbox that toggles the raw text. */
 class CheckboxWidget extends WidgetType {
   constructor(
@@ -81,19 +84,15 @@ class CheckboxWidget extends WidgetType {
     input.onchange = () => {
       const line = view.state.doc.lineAt(this.from);
       const updated = toggleTaskMarker(line.text);
+      // Only the marker's character changes, and the editor is not focused: tapping a checkbox
+      // must not open the keyboard or reveal the line's raw markdown. The editor saves this edit
+      // itself (`taskToggled`), since an unfocused editor never gets a blur to save on.
       if (updated != null) {
         view.dispatch({
-          changes: { from: line.from, to: line.to, insert: updated },
-          // Without this, the model selection stays wherever it last was (often the document
-          // start, if the editor was never focused before) — moving it onto the toggled line
-          // keeps `view.focus()` below from making some unrelated, stale line "active" instead.
-          selection: { anchor: line.from + updated.length },
+          changes: { from: this.from + 1, to: this.from + 2, insert: this.checked ? ' ' : 'x' },
+          annotations: taskToggled.of(true),
         });
       }
-      // The mousedown above stops the browser from focusing the checkbox itself, but the editor
-      // needs real focus for this edit to actually get saved — the uncontrolled call sites only
-      // persist on blur, which never fires if the editor was never focused to begin with.
-      view.focus();
     };
     return input;
   }

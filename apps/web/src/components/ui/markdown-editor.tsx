@@ -12,6 +12,7 @@ import {
   trackActiveEditor,
 } from '@/lib/markdown/activeEditor';
 import { markdownExtensions } from '@/lib/markdown/extensions';
+import { taskToggled } from '@/lib/markdown/liveDecorations';
 import type { MentionItem } from '@/lib/markdown/mentions';
 import { useTRPC } from '@/lib/trpc';
 
@@ -181,6 +182,10 @@ function MarkdownEditor({
             const text = u.state.doc.toString();
             lastEmitted.current = text;
             onChangeRef.current?.(text);
+            // A checkbox tap doesn't focus the editor, so no blur will come to save it.
+            if (!u.view.hasFocus && u.transactions.some((t) => t.annotation(taskToggled))) {
+              onBlurRef.current?.(text);
+            }
           }
         }),
         EditorView.domEventHandlers({

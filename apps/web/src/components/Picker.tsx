@@ -104,7 +104,7 @@ export function Picker<V extends string | number>({
       <PopoverContent align={align} className="w-56 gap-0 p-0">
         <Command filter={filter} loop className="rounded-lg!">
           <CommandInput placeholder={placeholder} />
-          <CommandList>
+          <CommandList className="max-h-[min(26rem,60vh)]">
             <CommandEmpty className="text-muted-foreground">No results.</CommandEmpty>
             <CommandGroup>
               {options.map((option) => (

@@ -360,6 +360,20 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
   return issue!;
 }
 
+/** Resolves a new parent for `issueId`; refuses itself and any of its own descendants. */
+async function parentFor(ex: Executor, issueId: string, ref: string) {
+  const parentId = await resolveIssueId(ex, ref);
+  for (let id: string | null = parentId, hops = 0; id && hops < 100; hops++) {
+    if (id === issueId) throw new BadRequestError('An issue cannot be a sub-issue of itself');
+    const [row] = await ex
+      .select({ parentId: issues.parentId })
+      .from(issues)
+      .where(eq(issues.id, id));
+    id = row?.parentId ?? null;
+  }
+  return parentId;
+}
+
 /**
  * An issue's target columns. Checked here as well as in the zod schema, since connectors call the
  * service directly: a day is what `dueDate` is for.
@@ -408,6 +422,9 @@ export async function updateIssueTx(
   } else if (patch.projectId !== undefined && patch.projectId !== current!.projectId) {
     // Moved to another project (or none): the old project's milestone no longer applies.
     set.milestoneId = null;
+  }
+  if (patch.parentRef !== undefined) {
+    set.parentId = patch.parentRef === null ? null : await parentFor(tx, issueId, patch.parentRef);
   }
   if (patch.dueDate !== undefined) {
     set.dueDate = patch.dueDate;

@@ -79,10 +79,10 @@ editing still happens on `IssueDetailPage`. `CreateIssueDialog` gains an optiona
 **Web: project status is a static enum picker, not a new `Picker` variant.** Like `PriorityPicker`,
 `project_status` is a small fixed list with no per-team fetch, so it doesn't need `StatusPicker`'s
 lazy-fetch machinery. `PROJECT_STATUSES` (label + icon per status) lives next to the existing
-`PRIORITIES`/`STATE_TYPE_ORDER` in `lib/meta.ts`. *(Revised after code review: the two call sites —
+`PRIORITIES`/`STATE_TYPE_ORDER` in `lib/meta.ts`. _(Revised after code review: the two call sites —
 `CreateProjectDialog`, `ProjectDetailPage` — originally built the `PickerField` options inline rather than
 sharing a component; that duplication was flagged in review and extracted into `ProjectStatusPicker` in
-`IssuePickers.tsx`, mirroring `PriorityPicker`'s wrapper pattern.)*
+`IssuePickers.tsx`, mirroring `PriorityPicker`'s wrapper pattern.)_
 
 **Routing**: `/projects` (list) and `/project/:id` (detail), mirroring `/issue/:ref` (`id` not `ref`,
 since projects have no identifier scheme — see above).

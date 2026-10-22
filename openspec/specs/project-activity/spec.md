@@ -1,6 +1,7 @@
 # project-activity Specification
 
 ## Purpose
+
 Lets the owner (and Claude over MCP) record how a project is going: free-form comments and periodic project
 updates with a health call and a progress snapshot, shown as one newest-first feed on the project page.
 

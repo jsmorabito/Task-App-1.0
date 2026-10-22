@@ -66,6 +66,8 @@ export const updateIssueInput = z.object({
   // Given alone, also moves the issue into the milestone's project. Changing the project without
   // this clears a milestone that no longer fits.
   milestoneId: z.uuid().nullable().optional(),
+  // Makes the issue a sub-issue of this one (uuid or identifier); `null` detaches it.
+  parentRef: issueRef.nullable().optional(),
   dueDate: dateString.nullable().optional(),
   // Cleared automatically when dueDate is cleared. Setting it requires dueDate to be set already
   // or in the same patch — the service layer rejects a time with no date.

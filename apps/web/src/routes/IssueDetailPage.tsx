@@ -29,7 +29,6 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { MarkdownEditor } from '@/components/ui/markdown-editor';
 import { FavoriteButton } from '../components/FavoriteButton';
-import { StatusIcon } from '../components/Icons';
 import { Field } from '../components/Field';
 import {
   IssueRelations,
@@ -40,6 +39,7 @@ import {
 import { FuzzyDateField } from '../components/FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { IssueActivity } from '../components/IssueActivity';
+import { SubIssues } from '../components/SubIssues';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import {
   AddLinkShortcut,
@@ -325,6 +325,17 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             className="text-xl font-semibold tracking-tight md:text-xl"
           />
 
+          {issue.parent && (
+            <Link
+              to={`/issue/${issue.parent.identifier}`}
+              className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              Sub-issue of
+              <span className="font-mono">{issue.parent.identifier}</span>
+              <span className="truncate">{issue.parent.title}</span>
+            </Link>
+          )}
+
           <InlineMarkdownEditor
             ref={descriptionRef}
             defaultValue={issue.description ?? ''}
@@ -336,22 +347,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             className="mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel"
           />
 
-          {issue.children.length > 0 && (
-            <div className="mt-5">
-              <h2 className="mb-1.5 text-xs font-medium text-muted-foreground">Sub-issues</h2>
-              {issue.children.map((c) => (
-                <Link
-                  key={c.id}
-                  to={`/issue/${c.identifier}`}
-                  className="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-accent"
-                >
-                  <StatusIcon type={c.state.type} />
-                  <span className="font-mono text-xs text-muted-foreground">{c.identifier}</span>
-                  {c.title}
-                </Link>
-              ))}
-            </div>
-          )}
+          {!trashed && <SubIssues issue={issue} />}
 
           <IssueResources issue={issue} onAdd={openLink} />
           <LinkDialog issue={issue} open={linkOpen} onOpenChange={setLinkOpen} />

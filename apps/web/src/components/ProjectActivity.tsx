@@ -307,7 +307,7 @@ function Entry({ entry, phone }: { entry: ProjectActivityEntry; phone: boolean }
         </DropdownMenu>
       </header>
 
-      {body && <p className="mt-2 whitespace-pre-wrap">{body}</p>}
+      {body && <p className="mt-2 break-words whitespace-pre-wrap">{body}</p>}
 
       {entry.kind === 'update' && (
         <div className="mt-3 border-l-2 border-border pl-3 text-muted-foreground">

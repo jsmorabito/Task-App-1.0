@@ -61,7 +61,7 @@ function Event({ item, last }: { item: Item; last: boolean }) {
         {item.kind === 'comment' ? (
           <>
             <Meta source={item.row.source} at={item.at} />
-            <p className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 whitespace-pre-wrap md:rounded-lg md:px-3 md:py-2">
+            <p className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 break-words whitespace-pre-wrap md:rounded-lg md:px-3 md:py-2">
               {item.row.body}
             </p>
           </>

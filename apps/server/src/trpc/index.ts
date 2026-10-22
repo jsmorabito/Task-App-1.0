@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { parseQuickAdd } from '../llm';
 import { calendarFeed } from '../services/calendar';
+import { apiAccessRouter } from './routers/api-access';
 import { connectorRouter } from './routers/connector';
 import { favoriteRouter } from './routers/favorite';
 import { inboxRouter } from './routers/inbox';
@@ -30,6 +31,7 @@ export const appRouter = router({
   favorite: favoriteRouter,
   connector: connectorRouter,
   oauth: oauthRouter,
+  apiAccess: apiAccessRouter,
   /** Settings shows the subscribe URL; the session guards it like everything else. */
   calendar: router({ feed: procedure.query(() => calendarFeed()) }),
   ai: router({

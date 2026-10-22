@@ -7,7 +7,7 @@ import { trpcServer } from '@hono/trpc-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
-import { isAuthenticated } from './auth';
+import { hasApiToken, isAuthenticated } from './auth';
 import { runMigrations } from './db/migrate';
 import { env, isProduction } from './env';
 import { authRoutes } from './routes/auth';
@@ -37,7 +37,7 @@ app.use(
   trpcServer({
     router: appRouter,
     endpoint: '/trpc',
-    createContext: (_opts, c) => ({ authed: isAuthenticated(c) }),
+    createContext: (_opts, c) => ({ authed: isAuthenticated(c) || hasApiToken(c) }),
   }),
 );
 app.route('/', connectorRoutes); // /webhooks/:id, /connectors — bearer API_TOKEN

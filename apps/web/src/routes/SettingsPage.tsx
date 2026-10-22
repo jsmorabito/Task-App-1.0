@@ -80,6 +80,7 @@ export function SettingsPage() {
       <AppearanceSection />
       <ThemeSection />
       <IntegrationsSection />
+      <ObsidianPluginSection />
       <ClaudeSection />
       <LabelsSection />
       <RecurringSection />
@@ -457,6 +458,87 @@ function ClaudeSection() {
           )}
         </>
       )}
+    </section>
+  );
+}
+
+/** Connects the Canvas Plus Obsidian plugin: one click (an obsidian:// link the plugin confirms), or copy the values. */
+function ObsidianPluginSection() {
+  const trpc = useTRPC();
+  const { data, error } = useQuery(trpc.apiAccess.get.queryOptions());
+  const [copied, setCopied] = useState<'url' | 'token' | null>(null);
+  const url = window.location.origin;
+
+  const copy = async (what: 'url' | 'token', text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopied(what);
+    setTimeout(() => setCopied(null), 1500);
+  };
+
+  if (!data) {
+    return error ? (
+      <section className="mt-10">
+        <h2 className="text-sm font-medium">Obsidian canvas plugin</h2>
+        <p className="mt-1 text-sm text-destructive">Couldn't load: {error.message}</p>
+      </section>
+    ) : null;
+  }
+
+  const link = `obsidian://canvas-plus-taskapp?${new URLSearchParams({
+    url,
+    ...(data.token ? { token: data.token } : {}),
+  })}`;
+
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Obsidian canvas plugin</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Show these tasks on Obsidian canvases with the Canvas Plus plugin (separate from the note
+        sync above). Connect opens Obsidian, which asks you to confirm before it saves this address
+        {data.token ? ' and the API token' : ''}.
+      </p>
+      <Button asChild>
+        <a href={link}>Connect Obsidian</a>
+      </Button>
+
+      <p className="mb-2 mt-4 text-xs text-muted-foreground">
+        Or enter them in the plugin's settings:
+      </p>
+      <div className="flex flex-col gap-2">
+        <div className="flex gap-2">
+          <Input
+            readOnly
+            value={url}
+            aria-label="Server address"
+            className="font-mono md:text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <Button variant="outline" onClick={() => copy('url', url)}>
+            {copied === 'url' ? <Check /> : <Copy />}
+            {copied === 'url' ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+        {data.token ? (
+          <div className="flex gap-2">
+            <Input
+              readOnly
+              type="password"
+              value={data.token}
+              aria-label="API token"
+              className="font-mono md:text-xs"
+            />
+            <Button variant="outline" onClick={() => copy('token', data.token!)}>
+              {copied === 'token' ? <Check /> : <Copy />}
+              {copied === 'token' ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            No <code className="font-mono">API_TOKEN</code> is set, so no token is needed here. Set
+            one before exposing the server beyond this computer.
+          </p>
+        )}
+      </div>
     </section>
   );
 }

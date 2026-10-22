@@ -2,6 +2,7 @@ import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { authEnabled, env } from './env';
+import { safeEqual } from './services/oauth-core';
 
 // Single-owner authentication: one password (stored only as a scrypt hash) and a signed,
 // stateless session cookie. No user table, no third-party service. If this ever needs more than
@@ -77,6 +78,19 @@ export function isAuthenticated(c: Context): boolean {
   if (!authEnabled) return true;
   return verifySessionToken(env.SESSION_SECRET!, getCookie(c, SESSION_COOKIE));
 }
+
+/** Whether an `Authorization` header carries `Bearer <token>` for exactly this token. */
+export function bearerMatches(header: string | undefined, token: string | undefined): boolean {
+  if (!token || !header) return false;
+  const [scheme, given] = header.split(' ');
+  return scheme?.toLowerCase() === 'bearer' && !!given && safeEqual(given, token);
+}
+
+/**
+ * True when the request carries `Authorization: Bearer <API_TOKEN>`: the way another app (the Obsidian
+ * plugin) uses the API without a browser session. Off when API_TOKEN is unset, like /mcp and /webhooks.
+ */
+export const hasApiToken = (c: Context) => bearerMatches(c.req.header('authorization'), env.API_TOKEN);
 
 export const checkPassword = (password: string) =>
   verifyPassword(password, env.OWNER_PASSWORD_HASH!);

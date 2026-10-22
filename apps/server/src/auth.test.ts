@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  bearerMatches,
   clearLoginFailures,
   createSessionToken,
   hashPassword,
@@ -85,5 +86,21 @@ describe('login rate limit', () => {
     assert.equal(loginRetryAfter('someone-else', now), 0);
     clearLoginFailures(key);
     assert.equal(loginRetryAfter(key, now), 0);
+  });
+});
+
+describe('bearer tokens', () => {
+  it('accepts only the exact token', () => {
+    assert.equal(bearerMatches('Bearer secret-token', 'secret-token'), true);
+    assert.equal(bearerMatches('bearer secret-token', 'secret-token'), true);
+    assert.equal(bearerMatches('Bearer secret-toke', 'secret-token'), false);
+    assert.equal(bearerMatches('Basic secret-token', 'secret-token'), false);
+    assert.equal(bearerMatches('Bearer', 'secret-token'), false);
+    assert.equal(bearerMatches(undefined, 'secret-token'), false);
+  });
+
+  it('is off when no token is configured', () => {
+    assert.equal(bearerMatches('Bearer ', undefined), false);
+    assert.equal(bearerMatches('Bearer anything', undefined), false);
   });
 });

@@ -223,7 +223,7 @@ function InboxList({
       {items?.length === 0 && (
         <div className="flex flex-col items-center gap-2 px-4 py-16 text-center text-muted-foreground">
           <EmptyArt />
-          <p className="text-base font-medium text-foreground md:text-sm">You're all caught up</p>
+          <p className="text-base font-medium text-foreground desk:text-sm">You're all caught up</p>
           <p className="max-w-72 text-sm">
             Issues that Claude or an integration creates, changes or comments on show up here, and
             so do your reminders.
@@ -244,7 +244,7 @@ function InboxList({
       ))}
 
       {items && items.length > 0 && (
-        <p className="hidden px-4 py-3 text-xs text-muted-foreground md:block">
+        <p className="hidden px-4 py-3 text-xs text-muted-foreground desk:block">
           <Kbd>E</Kbd> archive · <Kbd>U</Kbd> mark read / unread
         </p>
       )}
@@ -296,7 +296,7 @@ function InboxRow({
     <div
       {...rowProps}
       className={cn(
-        'group flex scroll-mt-11 items-center gap-2 border-b border-border/60 pr-2 pl-3 data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] md:pr-4',
+        'group flex scroll-mt-11 items-center gap-2 border-b border-border/60 pr-2 pl-3 data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] desk:pr-4',
         open ? 'bg-accent' : 'data-[selected=true]:bg-accent/60',
       )}
     >
@@ -312,12 +312,12 @@ function InboxRow({
           e.preventDefault();
           onOpen();
         }}
-        className="flex min-w-0 flex-1 items-start gap-2.5 py-2.5 md:py-2"
+        className="flex min-w-0 flex-1 items-start gap-2.5 py-2.5 desk:py-2"
       >
-        <span className="flex h-6 items-center md:h-5">
+        <span className="flex h-6 items-center desk:h-5">
           <StatusIcon type={issue.state.type} />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col text-base md:text-sm">
+        <span className="flex min-w-0 flex-1 flex-col text-base desk:text-sm">
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 font-mono text-xs text-muted-foreground">
               {issue.identifier}
@@ -348,13 +348,13 @@ function InboxRow({
             )}
           </span>
         </span>
-        <span className="flex h-6 shrink-0 items-center text-xs text-muted-foreground md:h-5">
+        <span className="flex h-6 shrink-0 items-center text-xs text-muted-foreground desk:h-5">
           <When at={latest.createdAt} />
         </span>
       </Link>
-      <div className="flex shrink-0 items-center md:opacity-0 md:group-hover:opacity-100 md:group-data-[selected=true]:opacity-100 md:has-focus-visible:opacity-100">
+      <div className="flex shrink-0 items-center desk:opacity-0 desk:group-hover:opacity-100 desk:group-data-[selected=true]:opacity-100 desk:has-focus-visible:opacity-100">
         <RowAction
-          className="hidden md:inline-flex"
+          className="hidden desk:inline-flex"
           label={item.unread ? 'Mark as read' : 'Mark as unread'}
           shortcut="U"
           onClick={onToggleRead}

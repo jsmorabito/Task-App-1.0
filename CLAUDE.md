@@ -263,6 +263,7 @@ are sentence case, not uppercase. Dates in lists are short (`Sep 21`, full ISO i
 Prefer these over hand-rolled markup — there is no longer a raw `<button>`, `<select>`, pill `<span>`, `title=`
 tooltip, or peer-checked native radio anywhere in the app:
 
+- **Layout breakpoints are `desk:` / `phone:`, never `md:` / `max-md:`** (`@custom-variant` in `index.css`, same rule as `useIsPhone()`): phone = narrow _and_ touch, so a desktop browser zoomed to 400% keeps the desktop layout. After `shadcn add`, rewrite `md:` → `desk:` and `max-md:` → `phone:` in the new files.
 - `Button` (`variant`, `size`), `Input`, `Textarea`, `Dialog`, `Popover`, `Command*`, `Badge`, `Tabs*`, `Tooltip*`,
   `RadioGroup*`, `Kbd`/`KbdGroup`. There are no native `<select>`s: use a picker.
 - **Toasts** are sonner (`ui/sonner.tsx`, hand-written from shadcn's because its registry may be unreachable; theme from
@@ -660,7 +661,7 @@ inside one gets the function's source as its class — compute the class yoursel
 
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 
-Below `md` the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,
+Below `md` (30rem — deliberately small so a zoomed desktop browser stays desktop) the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,
 icon-only pill copied from Trainer's: Inbox, All issues (lucide `Copy`), New issue, Projects, and a Menu
 (`DropdownMenu`: Search → the palette, All teams → `/teams`, each team, Settings). All issues opens on the list (`/`); the list and the week
 board are one tab, switched by the header's `ViewSwitch`. Tabs light up by path pattern (`/`, `/week`, `/team/:key`

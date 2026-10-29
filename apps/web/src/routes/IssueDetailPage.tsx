@@ -322,7 +322,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               const title = e.target.value.trim();
               if (title && title !== issue.title) patch({ title });
             }}
-            className="text-xl font-semibold tracking-tight md:text-xl"
+            className="text-xl font-semibold tracking-tight desk:text-xl"
           />
 
           {issue.parent && (

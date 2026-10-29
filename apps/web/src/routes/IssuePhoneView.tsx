@@ -122,7 +122,7 @@ export function IssuePhoneView({
             }}
             enterKeyHint="done"
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-            className="mt-1 text-2xl font-semibold tracking-tight md:text-2xl"
+            className="mt-1 text-2xl font-semibold tracking-tight desk:text-2xl"
           />
         </div>
 
@@ -194,7 +194,7 @@ export function IssuePhoneView({
             toolbar="floating"
             // Grows with its content, like a document, instead of scrolling inside the page.
             autoGrow
-            className="mt-4 resize-none text-base leading-relaxed md:text-base"
+            className="mt-4 resize-none text-base leading-relaxed desk:text-base"
           />
 
           {issue.children.length > 0 && (
@@ -411,7 +411,7 @@ function CommentComposer({
           : 'calc(0.5rem + env(safe-area-inset-bottom))',
       }}
       className={cn(
-        'fixed inset-x-4 z-40 mx-auto flex max-w-[420px] items-end gap-1 rounded-3xl border border-border bg-background/70 p-1.5 shadow-lg backdrop-blur-xl backdrop-saturate-150 transition-[translate,opacity] duration-200 md:hidden print:hidden',
+        'fixed inset-x-4 z-40 mx-auto flex max-w-[420px] items-end gap-1 rounded-3xl border border-border bg-background/70 p-1.5 shadow-lg backdrop-blur-xl backdrop-saturate-150 transition-[translate,opacity] duration-200 desk:hidden print:hidden',
         away && 'pointer-events-none translate-y-4 opacity-0',
       )}
     >
@@ -426,7 +426,7 @@ function CommentComposer({
         aria-label="Comment"
         autoGrow
         toolbar="inline"
-        className="max-h-40 min-h-10 flex-1 overflow-y-auto border-none bg-transparent px-0 py-2 text-base shadow-none focus-within:ring-0 md:text-base dark:bg-transparent"
+        className="max-h-40 min-h-10 flex-1 overflow-y-auto border-none bg-transparent px-0 py-2 text-base shadow-none focus-within:ring-0 desk:text-base dark:bg-transparent"
       />
       <Button
         type="submit"

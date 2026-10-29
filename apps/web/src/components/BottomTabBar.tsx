@@ -96,7 +96,7 @@ export function BottomTabBar({
     <nav
       aria-label="Primary"
       className={cn(
-        'fixed inset-x-4 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-[420px] items-center gap-1 rounded-full border border-border bg-background/60 p-1.5 shadow-lg backdrop-blur-xl backdrop-saturate-150 transition-[translate,opacity] duration-200 md:hidden print:hidden',
+        'fixed inset-x-4 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-[420px] items-center gap-1 rounded-full border border-border bg-background/60 p-1.5 shadow-lg backdrop-blur-xl backdrop-saturate-150 transition-[translate,opacity] duration-200 desk:hidden print:hidden',
         keyboardVisible && 'pointer-events-none translate-y-[calc(100%+1rem)] opacity-0',
       )}
     >

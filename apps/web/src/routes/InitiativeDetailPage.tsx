@@ -154,8 +154,8 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
       onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
       className={
         phone
-          ? 'mt-1 text-2xl font-semibold tracking-tight md:text-2xl'
-          : 'text-xl font-semibold tracking-tight md:text-xl'
+          ? 'mt-1 text-2xl font-semibold tracking-tight desk:text-2xl'
+          : 'text-xl font-semibold tracking-tight desk:text-xl'
       }
     />
   );
@@ -171,7 +171,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
       toolbar={phone ? 'floating' : undefined}
       className={
         phone
-          ? 'mt-4 resize-none text-base leading-relaxed md:text-base'
+          ? 'mt-4 resize-none text-base leading-relaxed desk:text-base'
           : 'mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel'
       }
     />

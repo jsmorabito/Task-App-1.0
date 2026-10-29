@@ -155,7 +155,7 @@ export function CreateIssueSheet({
                 enterKeyHint="next"
                 // Return moves on to the description, like Linear; the send button creates.
                 onEnter={() => descriptionRef.current?.focus()}
-                className="text-2xl font-semibold md:text-2xl"
+                className="text-2xl font-semibold desk:text-2xl"
               />
               <InlineMarkdownEditor
                 ref={descriptionRef}
@@ -165,7 +165,7 @@ export function CreateIssueSheet({
                 toolbar="inline"
                 autoGrow={false}
                 // Fills the sheet, so a tap anywhere below the title lands in it.
-                className="mt-2 min-h-0 flex-1 resize-none text-base md:text-base"
+                className="mt-2 min-h-0 flex-1 resize-none text-base desk:text-base"
               />
             </div>
 

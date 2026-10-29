@@ -559,7 +559,7 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
         else if (e.key === 'Escape') finish(initial);
       }}
       maxLength={100}
-      className="h-6 min-w-0 flex-1 px-1.5 md:text-sm"
+      className="h-6 min-w-0 flex-1 px-1.5 desk:text-sm"
     />
   );
 }

@@ -82,7 +82,7 @@ export function TeamSettingsPage() {
   return (
     <div>
       {back}
-      <div className="mx-auto max-w-2xl px-4 pt-4 pb-12 md:pt-8">
+      <div className="mx-auto max-w-2xl px-4 pt-4 pb-12 desk:pt-8">
         <div className="mb-8 flex items-end justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             <TeamIcon icon={team.icon} teamKey={team.key} className="size-6 text-sm" />
@@ -133,7 +133,7 @@ export function TeamSettingsPage() {
             />
           </Row>
           <Row label="Parent team" hint="Its views include this team's issues">
-            <div className="w-full md:w-56">
+            <div className="w-full desk:w-56">
               <ParentTeamField
                 teams={teams ?? []}
                 teamId={team.id}
@@ -176,14 +176,14 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-2 px-4 py-3 desk:flex-row desk:items-center desk:justify-between">
       <div className="min-w-0">
         <label htmlFor={htmlFor} className="text-sm font-medium">
           {label}
         </label>
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </div>
-      <div className="flex w-full items-center gap-2 md:w-auto md:shrink-0">{children}</div>
+      <div className="flex w-full items-center gap-2 desk:w-auto desk:shrink-0">{children}</div>
     </div>
   );
 }
@@ -210,7 +210,7 @@ function KeyInput({
   const valid = KEY.test(draft);
   return (
     <>
-      <div className="flex w-full items-center gap-2 md:w-56">
+      <div className="flex w-full items-center gap-2 desk:w-56">
         <Input
           id="team-settings-key"
           aria-label="Identifier"
@@ -285,7 +285,7 @@ function NameInput({
           requestAnimationFrame(() => input.blur());
         }
       }}
-      className="w-full md:w-56"
+      className="w-full desk:w-56"
     />
   );
 }

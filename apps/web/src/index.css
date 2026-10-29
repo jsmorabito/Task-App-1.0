@@ -7,6 +7,11 @@
 
 /* shadcn's `dark:` variant follows our `data-theme` attribute instead of a `.dark` class. */
 @custom-variant dark (&:is([data-theme='dark'] *));
+/* Layout variants. `phone:` is a touch screen narrower than 48rem; `desk:` is everything else, so a
+   desktop browser zoomed to 400% (narrow in CSS px, but still a mouse) keeps the desktop layout. Use
+   these instead of `md:` / `max-md:` (keep in sync with PHONE_QUERY in lib/useViewport.ts). */
+@custom-variant desk (@media not ((width < 48rem) and (pointer: coarse) and (hover: none)));
+@custom-variant phone (@media (width < 48rem) and (pointer: coarse) and (hover: none));
 
 /* Theme tokens, named the way shadcn/ui names them so `shadcn add` output works unedited.
    `data-theme` on <html> is set before first paint (see index.html) and kept in sync by
@@ -332,7 +337,7 @@
 :root[data-skin='humongous'] [data-sidebar] {
   --muted-foreground: var(--foreground);
 }
-@media (width >= 48rem) {
+@media not all and (width < 48rem) and (pointer: coarse) and (hover: none) {
   :root[data-skin='humongous'] [data-sidebar='floating'] {
     border: 2px solid var(--ink-line);
     box-shadow: 3px 3px 0 var(--ink-shadow);
@@ -443,7 +448,7 @@
 :root[data-skin='humongous'][data-theme='dark'] [data-properties]::before {
   background: color-mix(in srgb, white 20%, transparent);
 }
-@media (width >= 48rem) {
+@media not all and (width < 48rem) and (pointer: coarse) and (hover: none) {
   :root[data-skin='humongous'] [data-main-panel] {
     overflow: visible;
     border: 0;

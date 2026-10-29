@@ -170,7 +170,7 @@ function Composer({ project, phone }: { project: ProjectDetail; phone: boolean }
         placeholder={mode === 'comment' ? 'Leave a comment…' : 'Write a project update…'}
         rows={3}
         toolbar="floating"
-        className="mt-2 resize-none text-base md:text-sm"
+        className="mt-2 resize-none text-base desk:text-sm"
       />
 
       {mode === 'update' && context && (

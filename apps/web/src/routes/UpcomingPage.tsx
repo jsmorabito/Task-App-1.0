@@ -705,7 +705,7 @@ function PhoneDayCell({
     >
       <span
         className={cn(
-          'flex size-7 items-center justify-center rounded-full text-base tabular-nums md:text-sm',
+          'flex size-7 items-center justify-center rounded-full text-base tabular-nums desk:text-sm',
           selected
             ? isToday
               ? 'bg-primary font-semibold text-primary-foreground'

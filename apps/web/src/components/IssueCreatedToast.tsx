@@ -60,7 +60,7 @@ function IssueCreatedToast({ toastId, issue }: { toastId: string | number; issue
 
   return (
     <div className="group/toast relative w-(--width) rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
-      <div className="pointer-events-none absolute top-1/2 right-full mr-2 hidden -translate-y-1/2 items-center gap-2 rounded-md border border-border bg-popover px-2 py-1 text-xs whitespace-nowrap opacity-0 shadow-md transition-opacity group-hover/toast:opacity-100 md:flex">
+      <div className="pointer-events-none absolute top-1/2 right-full mr-2 hidden -translate-y-1/2 items-center gap-2 rounded-md border border-border bg-popover px-2 py-1 text-xs whitespace-nowrap opacity-0 shadow-md transition-opacity group-hover/toast:opacity-100 desk:flex">
         Open toast link
         <KbdGroup>
           <Kbd>{modKeyLabel()}</Kbd>
@@ -91,7 +91,7 @@ function IssueCreatedToast({ toastId, issue }: { toastId: string | number; issue
         <Button variant="link" size="xs" className="-ml-2 px-2" onClick={open}>
           View issue
         </Button>
-        <div className="ml-auto flex gap-0.5 opacity-0 transition-opacity group-focus-within/toast:opacity-100 group-hover/toast:opacity-100 max-md:opacity-100">
+        <div className="ml-auto flex gap-0.5 opacity-0 transition-opacity group-focus-within/toast:opacity-100 group-hover/toast:opacity-100 phone:opacity-100">
           <ToastAction
             label="Copy link"
             onClick={() => copy(new URL(path, window.location.origin).href, 'link')}

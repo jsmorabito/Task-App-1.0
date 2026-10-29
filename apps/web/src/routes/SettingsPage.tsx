@@ -419,7 +419,7 @@ function ClaudeSection() {
               readOnly
               value={url}
               aria-label="Connector URL"
-              className="font-mono md:text-xs"
+              className="font-mono desk:text-xs"
               onFocus={(e) => e.currentTarget.select()}
             />
             <Button variant="outline" onClick={copy}>
@@ -510,7 +510,7 @@ function ObsidianPluginSection() {
             readOnly
             value={url}
             aria-label="Server address"
-            className="font-mono md:text-xs"
+            className="font-mono desk:text-xs"
             onFocus={(e) => e.currentTarget.select()}
           />
           <Button variant="outline" onClick={() => copy('url', url)}>
@@ -525,7 +525,7 @@ function ObsidianPluginSection() {
               type="password"
               value={data.token}
               aria-label="API token"
-              className="font-mono md:text-xs"
+              className="font-mono desk:text-xs"
             />
             <Button variant="outline" onClick={() => copy('token', data.token!)}>
               {copied === 'token' ? <Check /> : <Copy />}
@@ -684,7 +684,7 @@ function CalendarSection() {
               readOnly
               value={url.href}
               aria-label="Calendar feed URL"
-              className="font-mono md:text-xs"
+              className="font-mono desk:text-xs"
               onFocus={(e) => e.currentTarget.select()}
             />
             <div className="flex gap-2">

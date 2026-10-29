@@ -272,7 +272,7 @@ function MarkdownEditor({
       ref={hostRef}
       data-slot="markdown-editor"
       className={cn(
-        'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 md:text-sm',
+        'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 desk:text-sm',
         disabled && 'cursor-not-allowed opacity-50',
         className,
       )}

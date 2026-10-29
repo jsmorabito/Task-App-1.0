@@ -226,8 +226,8 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
       className={
         phone
-          ? 'mt-1 text-2xl font-semibold tracking-tight md:text-2xl'
-          : 'text-xl font-semibold tracking-tight md:text-xl'
+          ? 'mt-1 text-2xl font-semibold tracking-tight desk:text-2xl'
+          : 'text-xl font-semibold tracking-tight desk:text-xl'
       }
     />
   );
@@ -418,7 +418,7 @@ export function ProjectOverviewTab() {
       toolbar={phone ? 'floating' : undefined}
       className={
         phone
-          ? 'mt-4 resize-none text-base leading-relaxed md:text-base'
+          ? 'mt-4 resize-none text-base leading-relaxed desk:text-base'
           : 'mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel'
       }
     />
@@ -1006,7 +1006,7 @@ function MilestoneRow({
         }}
         enterKeyHint={phone ? 'done' : undefined}
         onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
-        className={cn('min-w-0 flex-1', phone ? 'h-9 text-base md:text-base' : 'h-7 text-sm')}
+        className={cn('min-w-0 flex-1', phone ? 'h-9 text-base desk:text-base' : 'h-7 text-sm')}
       />
       <span
         className={cn('shrink-0 tabular-nums text-muted-foreground', phone ? 'text-sm' : 'text-xs')}

@@ -73,7 +73,7 @@ const compare: Record<SortKey, (a: Label, b: Label) => number> = {
 };
 
 /** Desktop columns: name, description, issues, last applied, created, actions. */
-const COLUMNS = 'md:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_4.5rem_7.5rem_5.5rem_3.5rem]';
+const COLUMNS = 'desk:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_4.5rem_7.5rem_5.5rem_3.5rem]';
 
 /**
  * `/settings/labels?team=KEY`, after Linear's "Issue labels" settings page: one team's own labels
@@ -226,7 +226,7 @@ export function LabelSettingsPage() {
           </Button>
         </div>
       )}
-      <div className="mx-auto max-w-5xl px-4 pt-4 pb-12 md:pt-8">
+      <div className="mx-auto max-w-5xl px-4 pt-4 pb-12 desk:pt-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-tight">Issue labels</h1>
           <div className="flex items-center gap-2">
@@ -404,7 +404,7 @@ function LabelRow({
     <div
       role="row"
       className={cn(
-        'group flex items-center gap-3 rounded-md px-2 hover:bg-accent/50 md:grid',
+        'group flex items-center gap-3 rounded-md px-2 hover:bg-accent/50 desk:grid',
         COLUMNS,
         phone ? 'h-11' : 'h-9',
       )}
@@ -445,7 +445,7 @@ function LabelRow({
           }}
           onKeyDown={blurOnEnter(label.name)}
           enterKeyHint={phone ? 'done' : undefined}
-          className={cn('min-w-0 flex-1', phone ? 'h-9 text-base md:text-base' : 'h-7 text-sm')}
+          className={cn('min-w-0 flex-1', phone ? 'h-9 text-base desk:text-base' : 'h-7 text-sm')}
         />
       </div>
       {!phone && (

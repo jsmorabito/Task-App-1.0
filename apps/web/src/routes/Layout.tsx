@@ -461,7 +461,7 @@ export function Layout() {
     // frame (and no sidebar), so there's no sky either.
     <div
       data-app-frame
-      className={`relative isolate flex h-full md:gap-2 md:bg-panel md:p-2 ${
+      className={`relative isolate flex h-full desk:gap-2 desk:bg-panel desk:p-2 ${
         dragWidth !== null ? 'cursor-col-resize select-none' : ''
       }`}
     >
@@ -470,14 +470,14 @@ export function Layout() {
           key={collapsed ? 'collapsed' : 'pinned'}
           clear="[data-sidebar='pinned'] [data-sky-clear]"
           scenery="[data-sidebar='pinned']"
-          className="hidden md:block"
+          className="hidden desk:block"
         />
       )}
       {!collapsed && (
         <aside
           data-sidebar="pinned"
           style={{ width: dragWidth ?? width }}
-          className="relative hidden shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 md:flex"
+          className="relative hidden shrink-0 flex-col gap-3 overflow-hidden bg-panel p-2 desk:flex"
         >
           {renderSidebarContent(false)}
         </aside>
@@ -503,7 +503,7 @@ export function Layout() {
           // padding, which the sidebar (an ordinary flex child) sits inside of — so this needs to
           // add that padding back to land on the sidebar's actual right edge.
           style={{ left: (dragWidth ?? width) + 2 }}
-          className="group absolute inset-y-2 z-20 hidden w-4 cursor-col-resize touch-none md:block"
+          className="group absolute inset-y-2 z-20 hidden w-4 cursor-col-resize touch-none desk:block"
         >
           <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent group-hover:bg-border group-focus-visible:bg-primary" />
         </div>
@@ -516,7 +516,7 @@ export function Layout() {
           <div
             aria-hidden
             onClick={() => setPeeking(false)}
-            className={`absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-300 ease-out md:block ${
+            className={`absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-300 ease-out desk:block ${
               peeking ? 'opacity-100' : 'pointer-events-none opacity-0'
             }`}
           />
@@ -527,7 +527,7 @@ export function Layout() {
               the touch/no-hover equivalent. The sidebar stays mounted as a child so leaving it for
               the strip (or vice versa) doesn't fire this element's onMouseLeave. */}
           <div
-            className="absolute inset-y-2 left-0 z-20 hidden md:block"
+            className="absolute inset-y-2 left-0 z-20 hidden desk:block"
             style={{ width: 8 }}
             onMouseEnter={() => setPeeking(true)}
             onMouseLeave={() => setPeeking(false)}
@@ -554,9 +554,9 @@ export function Layout() {
 
       <div
         data-main-panel
-        className="flex min-w-0 flex-1 flex-col md:overflow-hidden md:rounded-lg md:border md:border-border md:bg-background"
+        className="flex min-w-0 flex-1 flex-col desk:overflow-hidden desk:rounded-lg desk:border desk:border-border desk:bg-background"
       >
-        <div className="hidden md:contents">
+        <div className="hidden desk:contents">
           <TabBar
             sidebarCollapsed={collapsed}
             onExpandSidebar={() => {
@@ -571,7 +571,7 @@ export function Layout() {
           {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}
           <main
             data-scroll-container
-            className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"
+            className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] desk:pb-0"
           >
             <Outlet />
           </main>

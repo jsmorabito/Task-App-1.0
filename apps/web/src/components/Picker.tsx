@@ -253,7 +253,7 @@ export function PhoneModalSearch({
         }}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-12 rounded-full border-0 bg-muted pl-12 text-lg focus-visible:ring-0 md:text-lg dark:bg-muted"
+        className="h-12 rounded-full border-0 bg-muted pl-12 text-lg focus-visible:ring-0 desk:text-lg dark:bg-muted"
       />
     </div>
   );

@@ -116,7 +116,7 @@ export function FloatingMarkdownToolbar() {
           ? `${hidden + 8}px`
           : 'calc(0.5rem + env(safe-area-inset-bottom))',
       }}
-      className="fixed inset-x-4 z-40 mx-auto max-w-[420px] md:hidden print:hidden"
+      className="fixed inset-x-4 z-40 mx-auto max-w-[420px] desk:hidden print:hidden"
     >
       <MarkdownToolbar editor={editor} />
     </div>

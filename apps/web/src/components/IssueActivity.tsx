@@ -38,7 +38,7 @@ export function IssueActivity({ issue }: { issue: IssueDetail }) {
   items.sort((a, b) => a.at.getTime() - b.at.getTime());
 
   return (
-    <ol className="flex flex-col text-base md:text-sm">
+    <ol className="flex flex-col text-base desk:text-sm">
       {items.map((item, i) => (
         <Event key={item.id} item={item} last={i === items.length - 1} />
       ))}
@@ -49,19 +49,19 @@ export function IssueActivity({ issue }: { issue: IssueDetail }) {
 function Event({ item, last }: { item: Item; last: boolean }) {
   const icon = item.kind === 'history' ? historyIcon(item.row) : null;
   return (
-    <li className="relative flex gap-3 pb-4 md:gap-2.5 md:pb-3">
+    <li className="relative flex gap-3 pb-4 desk:gap-2.5 desk:pb-3">
       {/* The line down to the next event, behind the icon. */}
-      {!last && <span className="absolute top-6 bottom-0 left-[6.5px] w-px bg-border md:top-5" />}
-      <span className="flex h-6 w-3.5 shrink-0 items-center justify-center md:h-5">
+      {!last && <span className="absolute top-6 bottom-0 left-[6.5px] w-px bg-border desk:top-5" />}
+      <span className="flex h-6 w-3.5 shrink-0 items-center justify-center desk:h-5">
         {icon ?? (
           <span className="size-2 rounded-full border-[1.5px] border-muted-foreground bg-background" />
         )}
       </span>
-      <div className="min-w-0 flex-1 leading-6 md:leading-5">
+      <div className="min-w-0 flex-1 leading-6 desk:leading-5">
         {item.kind === 'comment' ? (
           <>
             <Meta source={item.row.source} at={item.at} />
-            <p className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 break-words whitespace-pre-wrap md:rounded-lg md:px-3 md:py-2">
+            <p className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 break-words whitespace-pre-wrap desk:rounded-lg desk:px-3 desk:py-2">
               {item.row.body}
             </p>
           </>

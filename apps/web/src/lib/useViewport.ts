@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
-/** Below Tailwind's `md` breakpoint (48rem): the phone layout (see `BottomTabBar`). */
-const PHONE_QUERY = '(max-width: 47.99rem)';
+/** A touch screen under 48rem: the phone layout (see `BottomTabBar`). Same rule as `phone:` in `index.css`. */
+const PHONE_QUERY = '(max-width: 47.99rem) and (pointer: coarse) and (hover: none)';
 
 export function useIsPhone() {
   const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);

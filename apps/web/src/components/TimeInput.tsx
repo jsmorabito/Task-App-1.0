@@ -26,7 +26,7 @@ export function TimeInput({
     <div
       className={cn(
         // w-32: wide enough for "12:30 PM" plus the native clock icon and our own × button.
-        'relative flex h-7 w-32 items-center rounded-lg border border-input bg-transparent text-base md:text-sm',
+        'relative flex h-7 w-32 items-center rounded-lg border border-input bg-transparent text-base desk:text-sm',
         className,
       )}
     >

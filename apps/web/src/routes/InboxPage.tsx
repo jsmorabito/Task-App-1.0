@@ -296,13 +296,16 @@ function InboxRow({
     <div
       {...rowProps}
       className={cn(
-        'group flex scroll-mt-11 items-center gap-2 border-b border-border/60 pr-2 pl-3 data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] desk:pr-4',
+        'group relative scroll-mt-11 border-b border-border/60 data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]',
         open ? 'bg-accent' : 'data-[selected=true]:bg-accent/60',
       )}
     >
       <span
         aria-label={item.unread ? 'Unread' : undefined}
-        className={cn('size-2 shrink-0 rounded-full', item.unread && 'bg-primary')}
+        className={cn(
+          'absolute top-[15px] left-2 size-1.5 rounded-full desk:top-[13px]',
+          item.unread && 'bg-primary',
+        )}
       />
       {/* Not one big <Link> around the buttons: a button can't nest inside a link. */}
       <Link
@@ -312,21 +315,21 @@ function InboxRow({
           e.preventDefault();
           onOpen();
         }}
-        className="flex min-w-0 flex-1 items-start gap-2.5 py-2.5 desk:py-2"
+        className="block min-w-0 py-2 pr-3 pl-5 text-base desk:py-1.5 desk:text-sm"
       >
-        <span className="flex h-6 items-center desk:h-5">
-          <StatusIcon type={issue.state.type} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col text-base desk:text-sm">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="shrink-0 font-mono text-xs text-muted-foreground">
-              {issue.identifier}
-            </span>
-            <span className={cn('min-w-0 flex-1 truncate', item.unread && 'font-medium')}>
-              {issue.title}
-            </span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">
+            {issue.identifier}
           </span>
-          <span className="truncate text-muted-foreground">
+          <span className={cn('min-w-0 flex-1 truncate', item.unread && 'font-medium')}>
+            {issue.title}
+          </span>
+          <span className="flex shrink-0 items-center">
+            <StatusIcon type={issue.state.type} />
+          </span>
+        </span>
+        <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">
             {latest.kind === 'reminder' ? (
               <>
                 <AlarmClock className="mr-1 inline size-3.5 align-[-2px]" />
@@ -347,12 +350,13 @@ function InboxRow({
               </>
             )}
           </span>
-        </span>
-        <span className="flex h-6 shrink-0 items-center text-xs text-muted-foreground desk:h-5">
-          <When at={latest.createdAt} />
+          <span className="shrink-0 text-xs">
+            <When at={latest.createdAt} />
+          </span>
         </span>
       </Link>
-      <div className="flex shrink-0 items-center desk:opacity-0 desk:group-hover:opacity-100 desk:group-data-[selected=true]:opacity-100 desk:has-focus-visible:opacity-100">
+      {/* Over the time on hover, so the actions cost the text no width. */}
+      <div className="absolute right-1 bottom-0.5 flex items-center rounded-md bg-accent desk:opacity-0 desk:group-hover:opacity-100 desk:group-data-[selected=true]:opacity-100 desk:has-focus-visible:opacity-100">
         <RowAction
           className="hidden desk:inline-flex"
           label={item.unread ? 'Mark as read' : 'Mark as unread'}
@@ -387,7 +391,7 @@ function RowAction({
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           aria-label={label}
           onClick={onClick}
           className={cn('text-muted-foreground', className)}

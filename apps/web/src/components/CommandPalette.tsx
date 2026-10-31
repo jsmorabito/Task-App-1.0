@@ -42,6 +42,7 @@ import {
   type ThemeName,
 } from '../lib/theme';
 import { IDENTIFIER, issueValue, rank } from '../lib/issueSearch';
+import { getRecentIssueIds } from '../lib/recentIssues';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useFavorites } from '../lib/favorites';
@@ -374,6 +375,12 @@ export function CommandPalette({
   );
 
   const matches = query ? (issues.data ?? []) : [];
+  // The issue search's empty state: what was opened last, newest first (read on each open).
+  const recents = useMemo(() => {
+    if (!open) return [];
+    const byId = new Map((issues.data ?? []).map((i) => [i.id, i]));
+    return getRecentIssueIds().flatMap((id) => byId.get(id) ?? []);
+  }, [open, issues.data]);
   const knownIdentifier = (id: string) =>
     (issues.data ?? []).some((i) => i.identifier.toLowerCase() === id.toLowerCase());
   const directId = IDENTIFIER.test(query) && !knownIdentifier(query) ? query.toUpperCase() : null;
@@ -442,7 +449,14 @@ export function CommandPalette({
                     </CommandItem>
                   </CommandGroup>
                 )}
-                {!query && <Hint>Type an ID or part of a title.</Hint>}
+                {!query && recents.length > 0 && (
+                  <CommandGroup heading="Recently opened">{recents.map(renderIssue)}</CommandGroup>
+                )}
+                {!query && recents.length === 0 && (
+                  <Hint>
+                    {issues.isPending ? 'Loading issues…' : 'Type an ID or part of a title.'}
+                  </Hint>
+                )}
                 {query && issues.isPending && <Hint>Loading issues…</Hint>}
                 {matches.length > 0 && (
                   <CommandGroup heading="Issues">{matches.map(renderIssue)}</CommandGroup>

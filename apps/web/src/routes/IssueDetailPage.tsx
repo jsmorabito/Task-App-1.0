@@ -10,7 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { cn } from 'cn';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { Link, useMatch, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -60,6 +60,7 @@ import {
 import { TimeInput } from '../components/TimeInput';
 import { ShortcutKeys } from '../components/ShortcutKeys';
 import { TrashedBanner, useTrashActions } from '../components/TrashedBanner';
+import { recordRecentIssue } from '../lib/recentIssues';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
@@ -75,6 +76,10 @@ export function IssueDetailPage() {
   const trpc = useTRPC();
   const { ref = '' } = useParams();
   const { data: issue, isPending, error } = useQuery(trpc.issue.get.queryOptions({ ref }));
+  const issueId = issue && !issue.deletedAt ? issue.id : null;
+  useEffect(() => {
+    if (issueId) recordRecentIssue(issueId);
+  }, [issueId]);
 
   if (isPending) return <Loading className="p-6" />;
   if (error) {

@@ -59,7 +59,15 @@ import {
   updateMilestoneInput,
   updateProjectInput,
 } from './services/schemas';
-import { listTeams, resolveTeam, updateTeam } from './services/teams';
+import { createTeam, listTeams, resolveTeam, updateTeam } from './services/teams';
+import {
+  STATE_TYPES,
+  createState,
+  deleteState,
+  listStates,
+  reorderStates,
+  updateState,
+} from './services/workflow-states';
 
 const json = (data: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
@@ -111,6 +119,120 @@ export function createMcpServer() {
       const team = await resolveTeam(db, { teamKey });
       const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
       return json(await updateTeam({ id: team.id, parentId: parent?.id ?? null }));
+    },
+  );
+
+  server.registerTool(
+    'create_team',
+    {
+      description:
+        'Create a team with the default statuses (Backlog, Todo, In Progress, Done, Canceled). Use edit statuses tools afterwards to customize them.',
+      inputSchema: {
+        name: z.string().trim().min(1).describe('Team name, e.g. "Content inbox"'),
+        key: z.string().trim().min(1).describe('Identifier prefix, e.g. INB (unique)'),
+        icon: z.string().trim().nullable().optional().describe('A lucide icon name, e.g. "inbox"'),
+        parentKey: z.string().trim().min(1).optional().describe('Key of the parent team, if any'),
+      },
+    },
+    async ({ name, key, icon, parentKey }) => {
+      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
+      return json(await createTeam({ name, key, icon, parentId: parent?.id ?? null }));
+    },
+  );
+
+  server.registerTool(
+    'list_statuses',
+    {
+      description: "List a team's workflow statuses in order, with their ids and types.",
+      inputSchema: { teamKey: z.string().trim().min(1) },
+    },
+    async ({ teamKey }) => {
+      const team = await resolveTeam(db, { teamKey });
+      return json(await listStates(team.id));
+    },
+  );
+
+  const statusIn = async (teamKey: string, name: string) => {
+    const team = await resolveTeam(db, { teamKey });
+    const state = (await listStates(team.id)).find(
+      (s) => s.name.toLowerCase() === name.trim().toLowerCase(),
+    );
+    if (!state) throw new Error(`No status named "${name}" in team ${teamKey}`);
+    return { team, state };
+  };
+
+  server.registerTool(
+    'add_status',
+    {
+      description:
+        "Add a status to a team, at the end of its type's group. Type is one of backlog, unstarted, started, completed, canceled.",
+      inputSchema: {
+        teamKey: z.string().trim().min(1),
+        name: z.string().trim().min(1),
+        type: z.enum(STATE_TYPES),
+      },
+    },
+    async ({ teamKey, name, type }) => {
+      const team = await resolveTeam(db, { teamKey });
+      return json(await createState({ teamId: team.id, name, type }));
+    },
+  );
+
+  server.registerTool(
+    'rename_status',
+    {
+      description: 'Rename a status of a team (matched by its current name).',
+      inputSchema: {
+        teamKey: z.string().trim().min(1),
+        name: z.string().trim().min(1).describe('Current name'),
+        newName: z.string().trim().min(1),
+      },
+    },
+    async ({ teamKey, name, newName }) => {
+      const { state } = await statusIn(teamKey, name);
+      return json(await updateState({ id: state.id, name: newName }));
+    },
+  );
+
+  server.registerTool(
+    'reorder_statuses',
+    {
+      description:
+        "Reorder a team's statuses. `names` lists every status once; a status stays within its type's group (types keep workflow order).",
+      inputSchema: {
+        teamKey: z.string().trim().min(1),
+        names: z.array(z.string().trim().min(1)).min(1),
+      },
+    },
+    async ({ teamKey, names }) => {
+      const team = await resolveTeam(db, { teamKey });
+      const states = await listStates(team.id);
+      const ids = names.map((n) => {
+        const s = states.find((x) => x.name.toLowerCase() === n.toLowerCase());
+        if (!s) throw new Error(`No status named "${n}" in team ${teamKey}`);
+        return s.id;
+      });
+      await reorderStates({ teamId: team.id, ids });
+      return json(await listStates(team.id));
+    },
+  );
+
+  server.registerTool(
+    'remove_status',
+    {
+      description:
+        'Remove a status from a team. Its issues move to `replacement`, another status of the team. A team keeps at least one status of each type.',
+      inputSchema: {
+        teamKey: z.string().trim().min(1),
+        name: z.string().trim().min(1),
+        replacement: z.string().trim().min(1).describe('Name of the status its issues move to'),
+      },
+    },
+    async ({ teamKey, name, replacement }) => {
+      const { state } = await statusIn(teamKey, name);
+      const { state: repl } = await statusIn(teamKey, replacement);
+      await deleteState({ id: state.id, replacementId: repl.id }, 'mcp');
+      return json({ removed: state.name, movedTo: repl.name });
     },
   );
 

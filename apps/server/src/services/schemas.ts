@@ -19,6 +19,8 @@ export const issueTargetToken = fuzzyToken.refine(
   (t) => !isFuzzyToken(t) || fuzzyResolution(t) !== 'day',
   'An issue target is a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY); use dueDate for a day',
 );
+/** Who an issue is assigned to: "me" (the owner) or an agent's name. */
+export const assigneeName = z.string().trim().min(1).max(60);
 /** An issue uuid or its identifier, e.g. "TSK-12". */
 export const issueRef = z.string().min(1);
 const labelNames = z.array(z.string().trim().min(1));
@@ -38,6 +40,8 @@ export const createIssueInput = z.object({
   stateId: z.uuid().optional(),
   state: z.string().optional(),
   priority: priority.optional(),
+  // "me" (the owner) or an agent's name; an unknown name creates the agent.
+  assignee: assigneeName.optional(),
   projectId: z.uuid().optional(),
   // Must be a milestone of `projectId`; given alone, it also puts the issue in its project.
   milestoneId: z.uuid().optional(),
@@ -62,6 +66,8 @@ export const updateIssueInput = z.object({
   stateId: z.uuid().optional(),
   state: z.string().optional(),
   priority: priority.optional(),
+  // "me" or an agent's name; `null` unassigns.
+  assignee: assigneeName.nullable().optional(),
   projectId: z.uuid().nullable().optional(),
   // Given alone, also moves the issue into the milestone's project. Changing the project without
   // this clears a milestone that no longer fits.
@@ -96,6 +102,8 @@ export const listIssuesInput = z.object({
   stateType: z.enum(['backlog', 'unstarted', 'started', 'completed', 'canceled']).optional(),
   projectId: z.uuid().optional(),
   milestoneId: z.uuid().optional(),
+  // "me" or an agent's name; "none" = unassigned.
+  assignee: z.string().optional(),
   // Substring match on title.
   query: z.string().optional(),
   limit: z.number().int().min(1).max(500).optional(),

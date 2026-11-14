@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { parseQuickAdd } from '../llm';
 import { calendarFeed } from '../services/calendar';
+import { assigneeRouter } from './routers/assignee';
 import { apiAccessRouter } from './routers/api-access';
 import { connectorRouter } from './routers/connector';
 import { favoriteRouter } from './routers/favorite';
@@ -19,6 +20,7 @@ import { procedure, router } from './trpc';
 export const appRouter = router({
   team: teamRouter,
   state: stateRouter,
+  assignee: assigneeRouter,
   label: labelRouter,
   initiative: initiativeRouter,
   project: projectRouter,

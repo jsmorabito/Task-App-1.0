@@ -53,6 +53,7 @@ import { ReminderControl, RemindMeShortcut } from '../components/Reminders';
 import {
   MilestonePicker,
   MoveToTeamPicker,
+  AssigneePicker,
   PriorityPicker,
   ProjectPicker,
   StatusPicker,
@@ -147,7 +148,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   // Linear's issue shortcuts. Desktop only, and none while it is in the trash but Restore (#).
   const keys = !isPhone && !trashed;
   const [picker, setPicker] = useState<
-    'status' | 'priority' | 'labels' | 'project' | 'milestone'
+    'status' | 'priority' | 'assignee' | 'labels' | 'project' | 'milestone'
   >();
   const pickerProps = (kind: NonNullable<typeof picker>) => ({
     open: picker === kind,
@@ -165,6 +166,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   useIssueShortcuts(keys ? issue : null, { onPage: true });
   useShortcut(SHORTCUTS.changeStatus, () => setPicker('status'), on);
   useShortcut(SHORTCUTS.changePriority, () => setPicker('priority'), on);
+  useShortcut(SHORTCUTS.assign, () => setPicker('assignee'), on);
   useShortcut(SHORTCUTS.changeLabels, () => setPicker('labels'), on);
   useShortcut(SHORTCUTS.addToProject, () => setPicker('project'), on);
   useShortcut(SHORTCUTS.addToMilestone, () => issue.projectId && setPicker('milestone'), on);
@@ -402,6 +404,14 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               value={issue.priority}
               onChange={(priority) => patch({ priority })}
               {...pickerProps('priority')}
+            />
+          </Field>
+
+          <Field label="Assignee">
+            <AssigneePicker
+              assignee={issue.assignee}
+              onChange={(assignee) => patch({ assignee })}
+              {...pickerProps('assignee')}
             />
           </Field>
 

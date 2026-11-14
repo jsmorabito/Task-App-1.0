@@ -16,6 +16,7 @@ import {
 import { fuzzyResolution, isFuzzyToken, type Resolution } from '@task-app/shared/fuzzy-date';
 import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
+import { resolveAssignee } from './assignees';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { listRelations, openBlocks } from './relations';
@@ -55,6 +56,7 @@ const {
 const listWith = {
   team: true,
   state: true,
+  assignee: true,
   project: true,
   milestone: true,
   labels: { with: { label: true } },
@@ -177,6 +179,13 @@ export async function listIssues(filter: ListIssuesInput = {}) {
           .from(workflowStates)
           .where(eq(workflowStates.type, filter.stateType)),
       ),
+    );
+  }
+  if (filter.assignee) {
+    conditions.push(
+      filter.assignee.toLowerCase() === 'none'
+        ? isNull(issues.assigneeId)
+        : eq(issues.assigneeId, (await resolveAssignee(db, filter.assignee, { create: false }))!),
     );
   }
   if (filter.projectId) conditions.push(eq(issues.projectId, filter.projectId));
@@ -333,6 +342,7 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
       description: input.description,
       stateId: state.id,
       priority: input.priority ?? 0,
+      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee) : null,
       projectId,
       milestoneId: input.milestoneId,
       parentId,
@@ -412,6 +422,7 @@ export async function updateIssueTx(
   if (patch.title !== undefined) set.title = patch.title;
   if (patch.description !== undefined) set.description = patch.description;
   if (patch.priority !== undefined) set.priority = patch.priority;
+  if (patch.assignee !== undefined) set.assigneeId = await resolveAssignee(tx, patch.assignee);
   if (patch.projectId !== undefined)
     set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
   if (patch.milestoneId) {

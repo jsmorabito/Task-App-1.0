@@ -11,6 +11,7 @@ import {
   removeProjectFromInitiative,
   updateInitiative,
 } from './services/initiatives';
+import { createAgent, listAssignees } from './services/assignees';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
 import { addIssueResource, removeIssueResource } from './services/issue-resources';
 import { addRelation, listRelations, removeRelation } from './services/relations';
@@ -70,6 +71,7 @@ const summarize = (i: Awaited<ReturnType<typeof listIssues>>[number]) => ({
   title: i.title,
   status: i.state.name,
   priority: i.priority,
+  assignee: i.assignee?.name ?? null,
   dueDate: i.dueDate,
   dueTime: i.dueTime,
   targetDate: i.targetDate,
@@ -136,7 +138,7 @@ export function createMcpServer() {
     'create_issue',
     {
       description:
-        'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Status by name (default Todo). Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
+        'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" or an agent name. Status by name (default Todo). Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
       inputSchema: createIssueInput.shape,
     },
     async (args) => json(await createIssue(args, 'mcp')),
@@ -202,6 +204,25 @@ export function createMcpServer() {
       inputSchema: removeRelationInput.shape,
     },
     async (input) => json(await listRelations(db, await removeRelation(input, 'mcp'))),
+  );
+
+  server.registerTool(
+    'list_assignees',
+    {
+      description:
+        'List who issues can be assigned to: the owner ("Me") and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" or an agent name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
+    },
+    async () => json(await listAssignees()),
+  );
+
+  server.registerTool(
+    'create_agent',
+    {
+      description:
+        'Add an agent that issues can be assigned to (e.g. "Claude", "Local Llama"). Assigning to an unknown name in create_issue / update_issue does this too. Returns the existing one if the name is taken.',
+      inputSchema: { name: z.string().trim().min(1).max(60) },
+    },
+    async ({ name }) => json(await createAgent(name)),
   );
 
   server.registerTool(

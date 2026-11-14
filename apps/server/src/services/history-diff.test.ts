@@ -8,6 +8,7 @@ const base: IssueSnapshot = {
   description: null,
   status: { name: 'Todo', type: 'unstarted' },
   priority: 0,
+  assignee: null,
   dueDate: null,
   dueTime: null,
   target: null,
@@ -19,6 +20,19 @@ const base: IssueSnapshot = {
 describe('diffSnapshots', () => {
   it('records nothing when nothing changed', () => {
     assert.deepEqual(diffSnapshots(base, { ...base }), []);
+  });
+
+  it('records an assignee: set, swap between agents, clear', () => {
+    const claude: IssueSnapshot = { ...base, assignee: { name: 'Claude', kind: 'agent' } };
+    const me: IssueSnapshot = { ...base, assignee: { name: 'Me', kind: 'owner' } };
+    assert.deepEqual(diffSnapshots(base, claude), [
+      { field: 'assignee', from: null, to: claude.assignee },
+    ]);
+    assert.deepEqual(diffSnapshots(claude, me), [
+      { field: 'assignee', from: claude.assignee, to: me.assignee },
+    ]);
+    assert.deepEqual(diffSnapshots(me, base), [{ field: 'assignee', from: me.assignee, to: null }]);
+    assert.deepEqual(diffSnapshots(claude, { ...claude }), []);
   });
 
   it('records the target as tokens: set, change, clear', () => {

@@ -45,6 +45,7 @@ import { IssueResources, LinkDialog } from '../components/IssueResources';
 import {
   MilestonePicker,
   MoveToTeamPicker,
+  AssigneePicker,
   PriorityPicker,
   ProjectPicker,
   StatusPicker,
@@ -138,6 +139,11 @@ export function IssuePhoneView({
             variant="chip"
             value={issue.priority}
             onChange={(priority) => patch({ priority })}
+          />
+          <AssigneePicker
+            variant="chip"
+            assignee={issue.assignee}
+            onChange={(assignee) => patch({ assignee })}
           />
           <DateChip
             variant="secondary"

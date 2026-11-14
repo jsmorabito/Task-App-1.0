@@ -26,6 +26,7 @@ export async function snapshotIssue(ex: Executor, issueId: string): Promise<Issu
     with: {
       team: true,
       state: true,
+      assignee: true,
       project: true,
       milestone: true,
       labels: { with: { label: true } },
@@ -42,6 +43,7 @@ export async function snapshotIssue(ex: Executor, issueId: string): Promise<Issu
     description: row.description,
     status: { name: row.state.name, type: row.state.type },
     priority: row.priority,
+    assignee: row.assignee && { name: row.assignee.name, kind: row.assignee.kind },
     dueDate: row.dueDate,
     dueTime: row.dueTime,
     target: tokenOf(row.targetDate, row.targetResolution),

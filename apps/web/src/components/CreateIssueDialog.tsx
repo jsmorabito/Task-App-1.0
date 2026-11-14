@@ -17,7 +17,7 @@ import { toastIssueCreated } from './IssueCreatedToast';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineMarkdownEditor, InlineTitle } from './InlineField';
 import { LabelsField } from './Labels';
-import { PriorityPicker } from './IssuePickers';
+import { AssigneePicker, PriorityPicker } from './IssuePickers';
 import { PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
 import { TimeInput } from './TimeInput';
@@ -55,6 +55,11 @@ export function CreateIssueDialog({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState(0);
+  const [assignee, setAssignee] = useState<{
+    id: string;
+    name: string;
+    kind: 'owner' | 'agent';
+  } | null>(null);
   const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
   const [dueTime, setDueTime] = useState('');
   const [targetDate, setTargetDate] = useState<string | null>(null);
@@ -153,6 +158,7 @@ export function CreateIssueDialog({
       title,
       description: description || undefined,
       priority,
+      assignee: assignee ? (assignee.kind === 'owner' ? 'me' : assignee.name) : undefined,
       dueDate: dueDate || undefined,
       dueTime: (dueDate && dueTime) || undefined,
       targetDate: targetDate ?? undefined,
@@ -297,6 +303,12 @@ export function CreateIssueDialog({
               />
             )}
             <PriorityPicker value={priority} onChange={setPriority} />
+            {!recurring && (
+              <AssigneePicker
+                assignee={assignee}
+                onChange={(_name, picked) => setAssignee(picked)}
+              />
+            )}
             {recurring ? (
               <Button
                 type="button"

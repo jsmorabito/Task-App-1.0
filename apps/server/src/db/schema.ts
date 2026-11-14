@@ -237,6 +237,25 @@ export const labels = pgTable(
   (t) => [unique().on(t.teamId, t.name), index('labels_parent_idx').on(t.parentId)],
 );
 
+// Who an issue can be assigned to: the owner (one row, seeded by the migration; there is no user
+// table) or an agent — Claude, a local model, anything that works through MCP. Not a user table.
+export const assigneeKind = pgEnum('assignee_kind', ['owner', 'agent']);
+export const assignees = pgTable(
+  'assignees',
+  {
+    id: id(),
+    kind: assigneeKind('kind').notNull(),
+    name: text('name').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('assignees_name_idx').on(sql`lower(${t.name})`),
+    uniqueIndex('assignees_one_owner_idx')
+      .on(t.kind)
+      .where(sql`${t.kind} = 'owner'`),
+  ],
+);
+
 export const issues = pgTable(
   'issues',
   {
@@ -253,6 +272,7 @@ export const issues = pgTable(
       .references(() => workflowStates.id),
     // Linear's convention: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
     priority: integer('priority').notNull().default(0),
+    assigneeId: uuid('assignee_id').references(() => assignees.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
     milestoneId: uuid('milestone_id').references(() => projectMilestones.id, {
       onDelete: 'set null',
@@ -283,6 +303,7 @@ export const issues = pgTable(
   (t) => [
     unique().on(t.teamId, t.number),
     index('issues_state_idx').on(t.stateId),
+    index('issues_assignee_idx').on(t.assigneeId),
     index('issues_project_idx').on(t.projectId),
     index('issues_milestone_idx').on(t.milestoneId),
     index('issues_parent_idx').on(t.parentId),
@@ -697,6 +718,7 @@ export const projectMilestonesRelations = relations(projectMilestones, ({ one, m
 export const issuesRelations = relations(issues, ({ one, many }) => ({
   team: one(teams, { fields: [issues.teamId], references: [teams.id] }),
   state: one(workflowStates, { fields: [issues.stateId], references: [workflowStates.id] }),
+  assignee: one(assignees, { fields: [issues.assigneeId], references: [assignees.id] }),
   project: one(projects, { fields: [issues.projectId], references: [projects.id] }),
   milestone: one(projectMilestones, {
     fields: [issues.milestoneId],

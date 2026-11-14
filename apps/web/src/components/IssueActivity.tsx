@@ -5,6 +5,7 @@ import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
 import { AVATARS } from '../lib/pixelArt';
 import type { IssueDetail } from '../lib/trpc';
+import { AssigneeIcon } from './AssigneeIcon';
 import { PriorityIcon, StatusIcon } from './Icons';
 import { LinkFavicon, linkLabel } from './IssueResources';
 import { PixelSprite, usePixelArt } from './PixelSprite';
@@ -136,6 +137,10 @@ export function historyIcon(row: Pick<HistoryRow, 'field' | 'from' | 'to'>): Rea
               : null;
     return Icon && <Icon className="size-3.5 text-muted-foreground" />;
   }
+  if (row.field === 'assignee') {
+    const kind = (row.to as { kind?: unknown } | null)?.kind;
+    return <AssigneeIcon kind={kind === 'agent' || kind === 'owner' ? kind : null} size={14} />;
+  }
   if (row.field === 'priority' && typeof row.to === 'number') {
     return <PriorityIcon priority={row.to} />;
   }
@@ -179,6 +184,24 @@ export function describe({
       ) : (
         <>
           set priority to <B>{priorityLabel(to)}</B>
+        </>
+      );
+    case 'assignee':
+      if (!to)
+        return from ? (
+          <>
+            unassigned <B>{nameOf(from)}</B>
+          </>
+        ) : (
+          'removed the assignee'
+        );
+      return from ? (
+        <>
+          changed the assignee from <B>{nameOf(from)}</B> to <B>{nameOf(to)}</B>
+        </>
+      ) : (
+        <>
+          assigned the issue to <B>{nameOf(to)}</B>
         </>
       );
     case 'dueDate':

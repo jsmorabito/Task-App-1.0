@@ -7,6 +7,7 @@
  * - `description`: null → null (Linear only says "updated the description")
  * - `status`: { name, type } → { name, type }
  * - `priority`: number → number (0 none … 4 low)
+ * - `assignee`: { name, kind } | null
  * - `dueDate`: 'YYYY-MM-DD' | null
  * - `dueTime`: 'HH:mm' | null
  * - `target`: a fuzzy-date token ('2026-Q4') | null
@@ -38,6 +39,7 @@ export type IssueSnapshot = {
   description: string | null;
   status: StateSnapshot;
   priority: number;
+  assignee: { name: string; kind: 'owner' | 'agent' } | null;
   dueDate: string | null;
   dueTime: string | null;
   /** The target as a token (`2026-Q4`), so the timeline reads the same whatever is stored. */
@@ -53,6 +55,7 @@ export type HistoryField =
   | 'description'
   | 'status'
   | 'priority'
+  | 'assignee'
   | 'dueDate'
   | 'dueTime'
   | 'target'
@@ -87,6 +90,12 @@ export function diffSnapshots(before: IssueSnapshot, after: IssueSnapshot): Hist
   }
   if (before.priority !== after.priority) {
     out.push({ field: 'priority', from: before.priority, to: after.priority });
+  }
+  if (
+    before.assignee?.name !== after.assignee?.name ||
+    before.assignee?.kind !== after.assignee?.kind
+  ) {
+    out.push({ field: 'assignee', from: before.assignee, to: after.assignee });
   }
   if (before.dueDate !== after.dueDate) {
     out.push({ field: 'dueDate', from: before.dueDate, to: after.dueDate });

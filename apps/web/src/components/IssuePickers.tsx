@@ -20,6 +20,7 @@ import {
   ProjectStatusIcon,
   StatusIcon,
 } from './Icons';
+import { AssigneeIcon, type AssigneeKind } from './AssigneeIcon';
 import { Picker, PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
 
@@ -65,6 +66,86 @@ export function PriorityPicker({
       placeholder="Set priority…"
       open={open}
       onOpenChange={onOpenChange}
+      shortcut={shortcut}
+    />
+  );
+}
+
+/**
+ * Who the issue is assigned to: no one, you ("Me") or an agent. The list is app-wide and short, so
+ * it's fetched on open (like `ProjectPicker`), and `onChange` hands back the name the API takes
+ * ("me" for the owner) or null to unassign. Agents are added in Settings or by assigning to a new
+ * name over MCP.
+ */
+export function AssigneePicker({
+  assignee,
+  onChange,
+  variant = 'field',
+  open,
+  onOpenChange: onOpenChangeProp,
+  shortcut,
+}: {
+  assignee: { id: string; name: string; kind: AssigneeKind } | null;
+  onChange: (
+    assignee: string | null,
+    picked: { id: string; name: string; kind: AssigneeKind } | null,
+  ) => void;
+  variant?: Variant;
+} & OpenProps) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const listQuery = () => trpc.assignee.list.queryOptions(undefined, { staleTime: 30_000 });
+  const [list, setList] = useState(() => queryClient.getQueryData(listQuery().queryKey));
+  const [openCount, setOpenCount] = useState(0);
+
+  useEffect(() => {
+    if (!openCount && !open) return;
+    let stale = false;
+    queryClient.fetchQuery(listQuery()).then(
+      (data) => !stale && setList(data),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+  }, [openCount, open, queryClient]);
+
+  const none: PickerOption<string> = {
+    value: '',
+    label: 'No assignee',
+    icon: <AssigneeIcon kind={null} />,
+  };
+  const current: PickerOption<string> = assignee
+    ? { value: assignee.id, label: assignee.name, icon: <AssigneeIcon kind={assignee.kind} /> }
+    : none;
+  const options: PickerOption<string>[] = [
+    none,
+    ...(list ?? []).map((a) => ({
+      value: a.id,
+      label: a.name,
+      icon: <AssigneeIcon kind={a.kind} />,
+      keywords: [a.name, a.kind === 'agent' ? 'agent' : 'me owner'],
+    })),
+  ];
+
+  return (
+    <PickerField
+      variant={variant}
+      label="Assignee"
+      value={assignee?.id ?? ''}
+      options={options}
+      fallback={current}
+      onChange={(id) => {
+        const picked = (list ?? []).find((a) => a.id === id);
+        onChange(picked ? (picked.kind === 'owner' ? 'me' : picked.name) : null, picked ?? null);
+      }}
+      placeholder="Assign to…"
+      searchable
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpenCount((n) => n + 1);
+        onOpenChangeProp?.(next);
+      }}
       shortcut={shortcut}
     />
   );

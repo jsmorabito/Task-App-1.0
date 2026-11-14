@@ -34,6 +34,7 @@ import {
 } from '../lib/theme';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
+import { AssigneeIcon } from '../components/AssigneeIcon';
 import { SkyThumbnail } from '../components/SidebarSky';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -82,6 +83,8 @@ export function SettingsPage() {
       <IntegrationsSection />
       <ObsidianPluginSection />
       <ClaudeSection />
+      <ProfileSection />
+      <AgentsSection />
       <LabelsSection />
       <RecurringSection />
       <CalendarSection />
@@ -609,6 +612,131 @@ function RecurringSection() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function ProfileSection() {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const { data: assignees } = useQuery(trpc.assignee.list.queryOptions());
+  const owner = assignees?.find((a) => a.kind === 'owner');
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? owner?.name ?? '';
+  const save = useMutation(
+    trpc.assignee.setOwnerName.mutationOptions({
+      meta: { errorToast: "Couldn't save the nickname" },
+      onSuccess: () => {
+        setDraft(null);
+        // The assignee's name is embedded in issues and the picker's list.
+        queryClient.invalidateQueries({ queryKey: trpc.assignee.pathKey() });
+        queryClient.invalidateQueries({ queryKey: trpc.issue.pathKey() });
+      },
+    }),
+  );
+  const dirty = !!owner && value.trim() !== '' && value.trim() !== owner.name;
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Profile</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Your nickname shows instead of "Me" when you assign an issue to yourself.
+      </p>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (dirty && !save.isPending) save.mutate({ name: value });
+        }}
+      >
+        <Input
+          value={value}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Nickname"
+          aria-label="Nickname"
+          maxLength={60}
+          disabled={!owner}
+          className="max-w-64"
+        />
+        <Button type="submit" variant="outline" disabled={!dirty || save.isPending}>
+          Save
+        </Button>
+      </form>
+    </section>
+  );
+}
+
+function AgentsSection() {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const { data: assignees } = useQuery(trpc.assignee.list.queryOptions());
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: trpc.assignee.pathKey() });
+  const create = useMutation(
+    trpc.assignee.createAgent.mutationOptions({
+      meta: { errorToast: "Couldn't add the agent" },
+      onSuccess: () => {
+        setName('');
+        invalidate();
+      },
+    }),
+  );
+  const remove = useMutation(
+    trpc.assignee.deleteAgent.mutationOptions({
+      meta: { errorToast: "Couldn't remove the agent" },
+      onSuccess: () => {
+        invalidate();
+        queryClient.invalidateQueries({ queryKey: trpc.issue.pathKey() });
+      },
+    }),
+  );
+  const agents = (assignees ?? []).filter((a) => a.kind === 'agent');
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Agents</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Agents you can assign issues to, like Claude or a local model. Over MCP an agent finds its
+        work with <code>list_issues</code> (assignee = its name). Assigning to a new name there adds
+        it here.
+      </p>
+      {agents.length > 0 && (
+        <ul className="mb-3 divide-y divide-border rounded-md border border-border">
+          {agents.map((a) => (
+            <li key={a.id} className="flex h-9 items-center gap-2 px-3">
+              <AssigneeIcon kind="agent" />
+              <span className="flex-1 truncate">{a.name}</span>
+              <span className="text-xs text-muted-foreground">
+                {a.issueCount} {a.issueCount === 1 ? 'issue' : 'issues'}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate({ id: a.id })}
+              >
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim() && !create.isPending) create.mutate({ name });
+        }}
+      >
+        <Input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="New agent, e.g. Claude"
+          maxLength={60}
+          className="max-w-64"
+        />
+        <Button type="submit" variant="outline" disabled={!name.trim() || create.isPending}>
+          Add agent
+        </Button>
+      </form>
     </section>
   );
 }

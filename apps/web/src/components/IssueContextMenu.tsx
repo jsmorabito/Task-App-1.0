@@ -35,6 +35,7 @@ import { useTabs } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { useTRPC, useTRPCClient, type IssueListItem, type RouterInputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
+import { AssigneeIcon } from './AssigneeIcon';
 import { PriorityIcon, StatusIcon } from './Icons';
 import { openRelationDialog, RELATION_KINDS, type RelationKind } from './IssueRelations';
 import { LabelDot } from './Labels';
@@ -135,6 +136,7 @@ function IssueMenuItems({
   const labels = useQuery(
     trpc.label.list.queryOptions({ teamId: issue.teamId }, { staleTime: 60_000 }),
   );
+  const assignees = useQuery(trpc.assignee.list.queryOptions(undefined, { staleTime: 30_000 }));
   const projects = useQuery(trpc.project.list.queryOptions(undefined, { staleTime: 60_000 }));
   const teams = useQuery(trpc.team.list.queryOptions());
 
@@ -260,6 +262,31 @@ function IssueMenuItems({
             {PRIORITIES.map((p) => (
               <ContextMenuRadioItem key={p.value} value={String(p.value)}>
                 <PriorityIcon priority={p.value} /> {p.label}
+              </ContextMenuRadioItem>
+            ))}
+          </ContextMenuRadioGroup>
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>
+          <AssigneeIcon kind={issue.assignee?.kind ?? null} id={issue.assignee?.id} /> Assignee
+          <ContextMenuShortcut>A</ContextMenuShortcut>
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent>
+          <ContextMenuRadioGroup
+            value={issue.assignee?.id ?? ''}
+            onValueChange={(id) => {
+              const picked = assignees.data?.find((a) => a.id === id);
+              patch({ assignee: picked ? (picked.kind === 'owner' ? 'me' : picked.name) : null });
+            }}
+          >
+            <ContextMenuRadioItem value="">
+              <AssigneeIcon kind={null} /> No assignee
+            </ContextMenuRadioItem>
+            {(assignees.data ?? []).map((a) => (
+              <ContextMenuRadioItem key={a.id} value={a.id}>
+                <AssigneeIcon kind={a.kind} id={a.id} /> {a.name}
               </ContextMenuRadioItem>
             ))}
           </ContextMenuRadioGroup>

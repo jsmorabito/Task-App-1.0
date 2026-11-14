@@ -1,13 +1,21 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
+import { notifyIssue } from './events';
+import { recordChanges, snapshotIssue } from './history';
 
 const { assignees, issues } = schema;
 
 /** What the owner is called when typing a name (MCP, Obsidian): "me" always means the owner. */
 export const OWNER_ALIAS = 'me';
 
-/** Owner first, then agents by name — with how many open-or-not live issues each holds. */
+/**
+ * Words that mean "no assignee", so a caller (an LLM over MCP, say) that writes
+ * `assignee: "none"` unassigns instead of creating an agent called "none". Also not valid agent names.
+ */
+const UNASSIGNED = new Set(['none', 'null', 'nobody', 'unassigned', 'no assignee']);
+
+/** Owner first, then agents by name — with how many live issues each holds. */
 export async function listAssignees() {
   const rows = await db
     .select({
@@ -28,35 +36,21 @@ const cleanName = (name: string) => {
   const trimmed = name.trim().replace(/\s+/g, ' ');
   if (!trimmed) throw new BadRequestError('An agent needs a name');
   if (trimmed.length > 60) throw new BadRequestError('Agent names are at most 60 characters');
-  if (trimmed.toLowerCase() === OWNER_ALIAS) throw new BadRequestError('"Me" is you, not an agent');
+  const lower = trimmed.toLowerCase();
+  if (lower === OWNER_ALIAS) throw new BadRequestError('"Me" is you, not an agent');
+  if (UNASSIGNED.has(lower)) throw new BadRequestError(`"${trimmed}" can't be an agent's name`);
   return trimmed;
 };
 
+const byName = (name: string) => sql`lower(${assignees.name}) = ${name.toLowerCase()}`;
+
+/** Creating twice, or two creates at once, is picking the one that exists. */
 export async function createAgent(name: string, ex: Executor = db) {
   const clean = cleanName(name);
-  const [existing] = await ex
-    .select()
-    .from(assignees)
-    .where(sql`lower(${assignees.name}) = ${clean.toLowerCase()}`);
-  if (existing) return existing; // Creating twice is picking the one that exists.
-  const [row] = await ex.insert(assignees).values({ kind: 'agent', name: clean }).returning();
+  // The unique index on lower(name) decides a race: the loser inserts nothing and reads the winner.
+  await ex.insert(assignees).values({ kind: 'agent', name: clean }).onConflictDoNothing();
+  const [row] = await ex.select().from(assignees).where(byName(clean));
   return row!;
-}
-
-export async function renameAgent(id: string, name: string) {
-  const clean = cleanName(name);
-  const [clash] = await db
-    .select({ id: assignees.id })
-    .from(assignees)
-    .where(sql`lower(${assignees.name}) = ${clean.toLowerCase()} and ${assignees.id} <> ${id}`);
-  if (clash) throw new BadRequestError(`There is already an assignee called ${clean}`);
-  const [row] = await db
-    .update(assignees)
-    .set({ name: clean })
-    .where(and(eq(assignees.id, id), eq(assignees.kind, 'agent')))
-    .returning();
-  if (!row) throw new NotFoundError('Agent not found');
-  return row;
 }
 
 /**
@@ -71,7 +65,7 @@ export async function setOwnerName(name: string) {
   const [clash] = await db
     .select({ id: assignees.id })
     .from(assignees)
-    .where(sql`lower(${assignees.name}) = ${clean.toLowerCase()} and ${assignees.kind} <> 'owner'`);
+    .where(sql`${byName(clean)} and ${assignees.kind} <> 'owner'`);
   if (clash) throw new BadRequestError(`An agent is already called ${clean}`);
   const [row] = await db
     .update(assignees)
@@ -97,19 +91,39 @@ export async function setAgentImage(id: string, image: string | null) {
   if (!row) throw new NotFoundError('Agent not found');
 }
 
-/** Its issues become unassigned (the FK sets null); the owner can't be deleted. */
-export async function deleteAgent(id: string) {
-  const [row] = await db
-    .delete(assignees)
-    .where(and(eq(assignees.id, id), eq(assignees.kind, 'agent')))
-    .returning({ id: assignees.id });
-  if (!row) throw new NotFoundError('Agent not found');
+/**
+ * Deletes an agent. Each issue it held (trashed ones too) is unassigned through the history, so
+ * its timeline says so and connectors hear it; recurring templates fall back to unassigned via
+ * the foreign key.
+ */
+export async function deleteAgent(id: string, source = 'user') {
+  await db.transaction(async (tx) => {
+    const [agent] = await tx
+      .select()
+      .from(assignees)
+      .where(and(eq(assignees.id, id), eq(assignees.kind, 'agent')));
+    if (!agent) throw new NotFoundError('Agent not found');
+    const held = await tx
+      .select({ id: issues.id })
+      .from(issues)
+      .where(eq(issues.assigneeId, id));
+    for (const { id: issueId } of held) {
+      const before = await snapshotIssue(tx, issueId);
+      await tx
+        .update(issues)
+        .set({ assigneeId: null, updatedAt: new Date() })
+        .where(eq(issues.id, issueId));
+      await recordChanges(tx, issueId, before, source);
+      await notifyIssue(tx, { type: 'upsert', id: issueId });
+    }
+    await tx.delete(assignees).where(eq(assignees.id, id));
+  });
 }
 
 /**
  * A name to an assignee id: "me" is the owner, anything else an agent by name (case-insensitive).
  * An unknown name creates the agent when `create` (MCP and the picker), else is rejected.
- * `null` unassigns.
+ * `null`, an empty name, or a word like "none" unassigns.
  */
 export async function resolveAssignee(
   ex: Executor,
@@ -118,15 +132,13 @@ export async function resolveAssignee(
 ): Promise<string | null> {
   if (name === null) return null;
   const wanted = name.trim();
-  if (!wanted) return null;
+  if (!wanted || UNASSIGNED.has(wanted.toLowerCase())) return null;
   if (wanted.toLowerCase() === OWNER_ALIAS) {
     const [owner] = await ex.select().from(assignees).where(eq(assignees.kind, 'owner'));
-    return owner!.id;
+    if (!owner) throw new Error('The owner assignee is missing (migration 0024 seeds it)');
+    return owner.id;
   }
-  const [row] = await ex
-    .select()
-    .from(assignees)
-    .where(sql`lower(${assignees.name}) = ${wanted.toLowerCase()}`);
+  const [row] = await ex.select().from(assignees).where(byName(wanted));
   if (row) return row.id;
   if (!create) throw new NotFoundError(`No assignee called ${wanted}`);
   return (await createAgent(wanted, ex)).id;

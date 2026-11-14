@@ -1,6 +1,7 @@
 import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { addDays, addMonths, addWeeks, addYears, todayISO } from '../lib/dates';
+import { OWNER_ALIAS, resolveAssignee } from './assignees';
 import { NotFoundError } from './errors';
 import { presentDates } from './fuzzy-columns';
 import { createIssueTx, projectFor, projectForMilestone } from './issues';
@@ -13,10 +14,11 @@ import {
 } from './schemas';
 import { resolveTeam } from './teams';
 
-const { recurringIssues, recurringIssueLabels, labels } = schema;
+const { recurringIssues, recurringIssueLabels, labels, assignees } = schema;
 
 const listWith = {
   team: true,
+  assignee: { columns: { image: false } },
   project: true,
   milestone: true,
   labels: { with: { label: true } },
@@ -79,6 +81,7 @@ async function createRecurringIssueTx(ex: Executor, input: CreateRecurringIssueI
       title: input.title,
       description: input.description,
       priority: input.priority ?? 0,
+      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee) : null,
       projectId,
       milestoneId: input.milestoneId,
       intervalCount: input.intervalCount,
@@ -110,6 +113,7 @@ export async function updateRecurringIssue(id: string, patch: UpdateRecurringIss
     if (patch.title !== undefined) set.title = patch.title;
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.priority !== undefined) set.priority = patch.priority;
+    if (patch.assignee !== undefined) set.assigneeId = await resolveAssignee(tx, patch.assignee);
     if (patch.projectId !== undefined) {
       set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
     }
@@ -205,6 +209,10 @@ export async function runDueRecurringIssues() {
           .innerJoin(labels, eq(labels.id, recurringIssueLabels.labelId))
           .where(eq(recurringIssueLabels.recurringIssueId, template.id));
 
+        const [assignee] = template.assigneeId
+          ? await tx.select().from(assignees).where(eq(assignees.id, template.assigneeId))
+          : [];
+
         // Re-validate against the same schema every other issue-creation path goes through
         // (createIssueTx itself doesn't), so a future tightening of createIssueInput still covers
         // recurring spawns.
@@ -213,6 +221,7 @@ export async function runDueRecurringIssues() {
           title: template.title,
           description: template.description ?? undefined,
           priority: template.priority,
+          assignee: assignee && (assignee.kind === 'owner' ? OWNER_ALIAS : assignee.name),
           projectId: template.projectId ?? undefined,
           milestoneId: template.milestoneId ?? undefined,
           dueDate: template.nextRunAt,

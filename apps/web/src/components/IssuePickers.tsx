@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type DataTag, type QueryKey } from '@tanstack/react-query';
 import { Box, Target } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -71,6 +71,40 @@ export function PriorityPicker({
   );
 }
 
+type DataOf<O> = O extends { queryKey: DataTag<QueryKey, infer D, unknown> } ? D : never;
+
+/**
+ * A list fetched lazily by a picker: nothing until `want()` is called (when it opens) or `open` is
+ * true, then on every open, so a row that was created elsewhere shows up — `fetchQuery` only hits
+ * the network when the cache entry is stale or invalidated. Imperative rather than `useQuery`: a
+ * list has a picker on every row, and an observer per row would all be notified on each update.
+ * Starts from whatever another row already cached.
+ */
+function useListOnOpen<O extends { queryKey: DataTag<QueryKey, unknown, unknown> }>(
+  options: () => O,
+  open?: boolean,
+): [DataOf<O> | undefined, () => void] {
+  const queryClient = useQueryClient();
+  const [data, setData] = useState(
+    () => queryClient.getQueryData(options().queryKey) as DataOf<O> | undefined,
+  );
+  const [opens, setOpens] = useState(0);
+  useEffect(() => {
+    if (!opens && !open) return;
+    let stale = false;
+    // tRPC's options carry its own error type, which `fetchQuery`'s signature doesn't take.
+    queryClient.fetchQuery(options() as never).then(
+      (next) => !stale && setData(next as DataOf<O>),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+    // `options` is rebuilt every render and only closes over stable things.
+  }, [opens, open, queryClient]);
+  return [data, () => setOpens((n) => n + 1)];
+}
+
 /**
  * Who the issue is assigned to: no one, you ("Me") or an agent. The list is app-wide and short, so
  * it's fetched on open (like `ProjectPicker`), and `onChange` hands back the name the API takes
@@ -93,22 +127,10 @@ export function AssigneePicker({
   variant?: Variant;
 } & OpenProps) {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
-  const listQuery = () => trpc.assignee.list.queryOptions(undefined, { staleTime: 30_000 });
-  const [list, setList] = useState(() => queryClient.getQueryData(listQuery().queryKey));
-  const [openCount, setOpenCount] = useState(0);
-
-  useEffect(() => {
-    if (!openCount && !open) return;
-    let stale = false;
-    queryClient.fetchQuery(listQuery()).then(
-      (data) => !stale && setList(data),
-      () => {},
-    );
-    return () => {
-      stale = true;
-    };
-  }, [openCount, open, queryClient]);
+  const [list, wantList] = useListOnOpen(
+    () => trpc.assignee.list.queryOptions(undefined, { staleTime: 30_000 }),
+    open,
+  );
 
   const none: PickerOption<string> = {
     value: '',
@@ -147,7 +169,7 @@ export function AssigneePicker({
       searchable
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpenCount((n) => n + 1);
+        if (next) wantList();
         onOpenChangeProp?.(next);
       }}
       shortcut={shortcut}
@@ -247,28 +269,10 @@ export function ProjectPicker({
   variant?: Variant;
 } & OpenProps) {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
-  const projectsQuery = () => trpc.project.list.queryOptions(undefined, { staleTime: 60_000 });
-
-  const [projects, setProjects] = useState(() =>
-    queryClient.getQueryData(projectsQuery().queryKey),
+  const [projects, wantList] = useListOnOpen(
+    () => trpc.project.list.queryOptions(undefined, { staleTime: 60_000 }),
+    open,
   );
-  // Bumped on every open (not just the first), so a project created elsewhere while this picker
-  // was already open once still shows up next time — `fetchQuery` only hits the network if the
-  // cache entry is stale or was invalidated, so reopening within `staleTime` is still cheap.
-  const [openCount, setOpenCount] = useState(0);
-
-  useEffect(() => {
-    if (!openCount && !open) return;
-    let stale = false;
-    queryClient.fetchQuery(projectsQuery()).then(
-      (data) => !stale && setProjects(data),
-      () => {},
-    );
-    return () => {
-      stale = true;
-    };
-  }, [openCount, open, queryClient]);
 
   const current: PickerOption<string> = {
     value: projectId,
@@ -292,7 +296,7 @@ export function ProjectPicker({
       searchable
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpenCount((n) => n + 1);
+        if (next) wantList();
         onOpenChangeProp?.(next);
       }}
       shortcut={shortcut}

@@ -499,6 +499,26 @@ share it; menus open it from `onCloseAutoFocus`. tRPC `issue.addRelation` / `rem
 connectors). `openBlocks()` counts a relation only while both issues are open and untrashed, like Linear (the pure
 pairing is `pairBlocks`, unit-tested); desktop only. Obsidian ignores relations. Behavior spec: the OpenSpec capability `issue-relations`.
 
+### Assignees (`services/assignees.ts`, web `components/AssigneeIcon.tsx`, `AssigneePicker` in `IssuePickers.tsx`)
+
+Linear's assignee, for handing issues to agents. `assignees` is **not a user table**: one `owner` row (seeded by migration
+0024, renamed from "Me" by the nickname in Settings → Profile) plus `agent` rows (Claude, a local model, …), unique on
+`lower(name)`. `issues.assigneeId` (and `recurring_issues.assigneeId`, copied onto each spawned issue) is a nullable FK,
+`SET NULL`. The API/MCP speak **names**: `"me"` is the owner whatever its nickname; any other name is an agent, **created
+on first use** (`resolveAssignee`); `null`, `""`, `none`/`unassigned`/`nobody`/`null` unassign and are not valid agent
+names; `list_issues({ assignee })` filters (`"none"` = unassigned) and never creates. History field `assignee` (`{ name, kind }`)
+is diffed like any other, so every write path is covered. Deleting an agent goes through the history (`deleteAgent`) so
+timelines and connectors hear it — never delete the row directly.
+
+- **Pictures** (`assignees.image`, a ≤60k `data:image/` URL the web resizes to 64px in Settings → Agents) are **kept out of
+  issue payloads** (`columns: { image: false }` in `issues.ts`/`history.ts`/`recurring-issues.ts`): every list row would carry
+  a copy. `AssigneeIcon` reads them from the cached `assignee.list` by `id`; an agent named "Claude" without a picture gets
+  `public/agents/claude.svg` (Anthropic's press-kit icon, unaltered). Pass `id` to `AssigneeIcon` for an agent.
+- Web: `AssigneePicker` (`variant` field/chip/icon; `onChange(name, picked)`) is on the issue page (`A`), phone page, create
+  dialog/sheet, list rows, week-board cards, Next actions rows and the right-click menu. Rows keep their own mutation for it
+  (like labels) rather than widening each page's `Patch`. `useListOnOpen` is the shared lazy fetch for pickers.
+- Behavior spec: the OpenSpec capability `assignees`.
+
 ### Trash (`issues.deletedAt`, `routes/TrashPage.tsx`, `components/TrashedBanner.tsx`)
 
 Deleting an issue is a soft delete: `deleteIssue()` sets `deletedAt`, records a `deleted` history row and sends the

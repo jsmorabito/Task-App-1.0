@@ -3,7 +3,6 @@ import {
   createAgent,
   deleteAgent,
   listAssignees,
-  renameAgent,
   setAgentImage,
   setOwnerName,
 } from '../../services/assignees';
@@ -14,9 +13,6 @@ export const assigneeRouter = router({
   createAgent: procedure
     .input(z.object({ name: z.string().trim().min(1).max(60) }))
     .mutation(({ input }) => createAgent(input.name)),
-  renameAgent: procedure
-    .input(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(60) }))
-    .mutation(({ input }) => renameAgent(input.id, input.name)),
   setAgentImage: procedure
     .input(z.object({ id: z.uuid(), image: z.string().nullable() }))
     .mutation(({ input }) => setAgentImage(input.id, input.image)),

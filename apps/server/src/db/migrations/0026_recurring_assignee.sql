@@ -1,0 +1,2 @@
+ALTER TABLE "recurring_issues" ADD COLUMN "assignee_id" uuid;--> statement-breakpoint
+ALTER TABLE "recurring_issues" ADD CONSTRAINT "recurring_issues_assignee_id_assignees_id_fk" FOREIGN KEY ("assignee_id") REFERENCES "public"."assignees"("id") ON DELETE set null ON UPDATE no action;

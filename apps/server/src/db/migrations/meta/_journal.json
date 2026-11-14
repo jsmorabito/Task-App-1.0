@@ -183,6 +183,13 @@
       "when": 1794693139412,
       "tag": "0025_agent_image",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794693569010,
+      "tag": "0026_recurring_assignee",
+      "breakpoints": true
     }
   ]
 }

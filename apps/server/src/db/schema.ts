@@ -343,6 +343,7 @@ export const recurringIssues = pgTable(
     title: text('title').notNull(),
     description: text('description'),
     priority: integer('priority').notNull().default(0),
+    assigneeId: uuid('assignee_id').references(() => assignees.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
     milestoneId: uuid('milestone_id').references(() => projectMilestones.id, {
       onDelete: 'set null',
@@ -748,6 +749,7 @@ export const issueLabelsRelations = relations(issueLabels, ({ one }) => ({
 
 export const recurringIssuesRelations = relations(recurringIssues, ({ one, many }) => ({
   team: one(teams, { fields: [recurringIssues.teamId], references: [teams.id] }),
+  assignee: one(assignees, { fields: [recurringIssues.assigneeId], references: [assignees.id] }),
   project: one(projects, { fields: [recurringIssues.projectId], references: [projects.id] }),
   milestone: one(projectMilestones, {
     fields: [recurringIssues.milestoneId],

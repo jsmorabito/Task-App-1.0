@@ -11,6 +11,8 @@ import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { Chip, DateChip, TimeChip } from './Chip';
 import { FuzzyDateChip } from './FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from './FuzzyDatePicker';
+import { type AssigneeKind } from './AssigneeIcon';
+import { AssigneePicker } from './IssuePickers';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineMarkdownEditor, InlineTitle } from './InlineField';
 import { LabelsChip } from './Labels';
@@ -27,6 +29,7 @@ export type SheetFields = {
     options: (PickerOption<string> & { type: StateType })[];
   };
   priority: Field<number> & { options: PickerOption<number>[] };
+  assignee: Field<{ id: string; name: string; kind: AssigneeKind } | null>;
   dueDate: Field<string>;
   dueTime: Field<string>;
   targetDate: Field<string | null>;
@@ -197,6 +200,11 @@ export function CreateIssueSheet({
                   {f.priority.value ? priority?.label : 'Priority'}
                 </Chip>
               </Picker>
+              <AssigneePicker
+                variant="chip"
+                assignee={f.assignee.value}
+                onChange={(_name, picked) => f.assignee.onChange(picked)}
+              />
               {!f.recurring.enabled && (
                 <>
                   <DateChip value={f.dueDate.value} onChange={f.dueDate.onChange} />

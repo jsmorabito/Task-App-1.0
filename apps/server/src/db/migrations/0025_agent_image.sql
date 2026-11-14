@@ -1,0 +1,1 @@
+ALTER TABLE "assignees" ADD COLUMN "image" text;

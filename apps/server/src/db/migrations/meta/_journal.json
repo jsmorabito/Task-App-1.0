@@ -176,6 +176,13 @@
       "when": 1794691697447,
       "tag": "0024_assignees",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794693139412,
+      "tag": "0025_agent_image",
+      "breakpoints": true
     }
   ]
 }

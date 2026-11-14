@@ -10,7 +10,7 @@ import {
 import { useLocation } from 'react-router';
 import { shortcutsSuspended } from './shortcuts';
 
-export type RowPicker = 'status' | 'priority' | 'labels';
+export type RowPicker = 'status' | 'priority' | 'labels' | 'assignee';
 
 /**
  * What to bring back when the user returns to a list with Back/Forward, keyed by history entry
@@ -238,6 +238,12 @@ export function useListNavigation({
           e.preventDefault();
           follow();
           setPicker({ id: selected, kind: key === 's' ? 'status' : 'priority' });
+          break;
+        case 'a':
+          if (selected === null || e.repeat) break;
+          e.preventDefault();
+          follow();
+          setPicker({ id: selected, kind: 'assignee' });
           break;
         case 'Escape':
           if (selected !== null) setSelectedId(null);

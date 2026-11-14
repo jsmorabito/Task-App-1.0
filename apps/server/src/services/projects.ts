@@ -23,7 +23,8 @@ import type {
 } from './schemas';
 import { listTeams } from './teams';
 
-const { projects, issues, workflowStates, teams, projectMilestones, recurringIssues } = schema;
+const { projects, issues, workflowStates, teams, projectMilestones, recurringIssues, assignees } =
+  schema;
 
 export async function listProjects(filter: ListProjectsInput = {}) {
   const rows = await db.query.projects.findMany({
@@ -266,6 +267,9 @@ export async function listNextActions() {
       number: issues.number,
       title: issues.title,
       priority: issues.priority,
+      assigneeId: assignees.id,
+      assigneeName: assignees.name,
+      assigneeKind: assignees.kind,
       dueDate: issues.dueDate,
       targetDate: issues.targetDate,
       targetResolution: issues.targetResolution,
@@ -279,6 +283,7 @@ export async function listNextActions() {
     .from(issues)
     .innerJoin(workflowStates, eq(issues.stateId, workflowStates.id))
     .innerJoin(teams, eq(issues.teamId, teams.id))
+    .leftJoin(assignees, eq(issues.assigneeId, assignees.id))
     .leftJoin(projectMilestones, eq(issues.milestoneId, projectMilestones.id))
     .where(
       and(
@@ -343,6 +348,9 @@ export async function listNextActions() {
         identifier: `${next.teamKey}-${next.number}`,
         title: next.title,
         priority: next.priority,
+        assignee: next.assigneeId
+          ? { id: next.assigneeId, name: next.assigneeName!, kind: next.assigneeKind! }
+          : null,
         dueDate: next.dueDate,
         teamId: next.teamId,
         // Widened to any state type: clients put a just-completed issue in this shape optimistically.

@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { AssigneePicker, PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { ProjectGoal } from '../components/ProjectGoal';
 import { ProjectsSwitch } from '../components/ViewSwitch';
@@ -183,7 +183,7 @@ function NextActionLine({
   row: NextActionRow;
   phone: boolean;
   nav: ReturnType<typeof useListNavigation>;
-  onPatch: (patch: { stateId?: string; priority?: number }) => void;
+  onPatch: (patch: { stateId?: string; priority?: number; assignee?: string | null }) => void;
   onComplete: () => void;
 }) {
   const rowCls = `flex ${phone ? 'h-11' : 'h-9'} items-center gap-1 border-b border-border/60 pl-3 pr-2 group-data-[selected=true]:bg-accent group-data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]`;
@@ -256,6 +256,15 @@ function NextActionLine({
           </span>
         )}
       </Link>
+      {!phone && (
+        <AssigneePicker
+          variant="icon"
+          assignee={issue.assignee}
+          onChange={(assignee) => onPatch({ assignee })}
+          shortcut="A"
+          {...nav.pickerProps(row.id, 'assignee')}
+        />
+      )}
       <IconAction
         label="Mark done"
         onClick={onComplete}

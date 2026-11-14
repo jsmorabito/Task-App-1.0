@@ -246,6 +246,9 @@ export const assignees = pgTable(
     id: id(),
     kind: assigneeKind('kind').notNull(),
     name: text('name').notNull(),
+    // A small picture (a resized `data:image/...` URL), for agents. Kept out of issue payloads:
+    // the web reads it from the assignee list.
+    image: text('image'),
     createdAt: createdAt(),
   },
   (t) => [

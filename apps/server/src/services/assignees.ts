@@ -14,6 +14,7 @@ export async function listAssignees() {
       id: assignees.id,
       kind: assignees.kind,
       name: assignees.name,
+      image: assignees.image,
       issueCount: sql<number>`count(${issues.id})::int`,
     })
     .from(assignees)
@@ -78,6 +79,22 @@ export async function setOwnerName(name: string) {
     .where(eq(assignees.kind, 'owner'))
     .returning();
   return row!;
+}
+
+const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_IMAGE_CHARS = 60_000;
+
+/** An agent's picture: a small `data:image/png|jpeg|webp` URL (the web resizes it), or null to clear. */
+export async function setAgentImage(id: string, image: string | null) {
+  if (image !== null && (image.length > MAX_IMAGE_CHARS || !IMAGE.test(image))) {
+    throw new BadRequestError('The image must be a small PNG, JPEG or WebP');
+  }
+  const [row] = await db
+    .update(assignees)
+    .set({ image })
+    .where(and(eq(assignees.id, id), eq(assignees.kind, 'agent')))
+    .returning({ id: assignees.id });
+  if (!row) throw new NotFoundError('Agent not found');
 }
 
 /** Its issues become unassigned (the FK sets null); the owner can't be deleted. */

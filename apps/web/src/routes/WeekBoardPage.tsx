@@ -23,7 +23,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { PriorityIcon, StatusIcon } from '../components/Icons';
 import { IssueContextMenu } from '../components/IssueContextMenu';
-import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { AssigneeIcon } from '../components/AssigneeIcon';
+import { AssigneePicker, PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { UpcomingSwitch, ViewSwitch } from '../components/ViewSwitch';
 import { addDays, formatMonthDay, formatWeekday, isWeekend, todayISO } from '../lib/dates';
@@ -187,8 +188,10 @@ function WeekBoard({ memoryKey, upcoming }: { memoryKey: string; upcoming: boole
   useIssueShortcuts(issues?.find((i) => i.id === nav.selected));
   const cardProps = {
     nav,
-    onChange: (id: string, patch: { stateId?: string; priority?: number }) =>
-      update.mutate({ ref: id, patch }),
+    onChange: (
+      id: string,
+      patch: { stateId?: string; priority?: number; assignee?: string | null },
+    ) => update.mutate({ ref: id, patch }),
   };
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -406,7 +409,10 @@ const DropLine = () => <div className="h-0.5 shrink-0 rounded-full bg-primary" /
 
 type CardProps = {
   nav: Nav;
-  onChange: (id: string, patch: { stateId?: string; priority?: number }) => void;
+  onChange: (
+    id: string,
+    patch: { stateId?: string; priority?: number; assignee?: string | null },
+  ) => void;
 };
 
 function DraggableCard({
@@ -441,6 +447,15 @@ function DraggableCard({
               onChange={(stateId) => onChange(issue.id, { stateId })}
               shortcut="S"
               {...nav.pickerProps(issue.id, 'status')}
+            />
+          }
+          assignee={
+            <AssigneePicker
+              variant="icon"
+              assignee={issue.assignee}
+              onChange={(assignee) => onChange(issue.id, { assignee })}
+              shortcut="A"
+              {...nav.pickerProps(issue.id, 'assignee')}
             />
           }
           priority={
@@ -485,12 +500,14 @@ function CardBody({
   lifted = false,
   selected = false,
   status,
+  assignee,
   priority,
 }: {
   issue: IssueListItem;
   lifted?: boolean;
   selected?: boolean;
   status?: ReactNode;
+  assignee?: ReactNode;
   priority?: ReactNode;
 }) {
   const open = isOpen(issue);
@@ -519,7 +536,12 @@ function CardBody({
           <StatusIcon type={issue.state.type} />
         )}
         <span className="font-mono">{issue.identifier}</span>
-        <span className="ml-auto flex">
+        <span className="ml-auto flex items-center gap-1">
+          {assignee ? (
+            <CardControl>{assignee}</CardControl>
+          ) : (
+            <AssigneeIcon kind={issue.assignee?.kind ?? null} id={issue.assignee?.id} />
+          )}
           {priority ? (
             <CardControl>
               <span className="-mr-1.5 flex">{priority}</span>

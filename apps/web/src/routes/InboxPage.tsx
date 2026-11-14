@@ -126,6 +126,14 @@ function InboxList({
     },
     [items, markRead, navigate, show, split],
   );
+  // Double-click: the issue's own page in this tab, rather than the split view's preview.
+  const openFull = useCallback(
+    (id: string) => {
+      const item = items?.find((i) => i.issue.id === id);
+      if (item) navigate(`/issue/${item.issue.identifier}`);
+    },
+    [items, navigate],
+  );
 
   // Arriving on a preview some other way (a deep link, Back) marks it read too — once per issue,
   // so pressing U on it afterwards sticks.
@@ -238,6 +246,7 @@ function InboxList({
           rowProps={nav.rowProps(item.issue.id)}
           open={item.issue.id === opened?.issue.id}
           onOpen={() => open(item.issue.id)}
+          onOpenFull={() => openFull(item.issue.id)}
           onToggleRead={() => setRead(item, item.unread)}
           onArchive={() => archiveItem(item)}
         />
@@ -280,6 +289,7 @@ function InboxRow({
   open,
   rowProps,
   onOpen,
+  onOpenFull,
   onToggleRead,
   onArchive,
 }: {
@@ -288,6 +298,7 @@ function InboxRow({
   open: boolean;
   rowProps: ReturnType<ReturnType<typeof useListNavigation>['rowProps']>;
   onOpen: () => void;
+  onOpenFull: () => void;
   onToggleRead: () => void;
   onArchive: () => void;
 }) {
@@ -314,6 +325,10 @@ function InboxRow({
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
           e.preventDefault();
           onOpen();
+        }}
+        onDoubleClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          onOpenFull();
         }}
         className="block min-w-0 py-2 pr-3 pl-5 text-base desk:py-1.5 desk:text-sm"
       >

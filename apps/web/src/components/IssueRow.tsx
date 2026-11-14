@@ -10,7 +10,7 @@ import type { useListNavigation } from '../lib/useListNavigation';
 import { useIsPhone } from '../lib/useViewport';
 import { IssueContextMenu, queueLabels } from './IssueContextMenu';
 import { LabelDot, LabelPicker } from './Labels';
-import { PriorityPicker, StatusPicker } from './IssuePickers';
+import { AssigneePicker, PriorityPicker, StatusPicker } from './IssuePickers';
 import { RowBlocks } from './RowBlocks';
 
 type Patch = { stateId?: string; priority?: number };
@@ -86,6 +86,7 @@ export function IssueRow({
         </Link>
         {!phone && <RowBlocks issue={issue} to={to} />}
         {!phone && <RowLabels issue={issue} {...nav.pickerProps(issue.id, 'labels')} />}
+        {!phone && <RowAssignee issue={issue} {...nav.pickerProps(issue.id, 'assignee')} />}
         {due && (
           <Link to={to} className="flex h-full shrink-0 items-center pl-3">
             <span
@@ -104,6 +105,36 @@ export function IssueRow({
         )}
       </div>
     </IssueContextMenu>
+  );
+}
+
+/** The assignee's icon at the end of the row; click it (or press A) to reassign. */
+function RowAssignee({
+  issue,
+  open,
+  onOpenChange,
+}: {
+  issue: IssueListItem;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const update = useMutation(
+    trpc.issue.update.mutationOptions({
+      meta: { errorToast: "Couldn't change the assignee" },
+      onSuccess: () => queryClient.invalidateQueries(trpc.issue.pathFilter()),
+    }),
+  );
+  return (
+    <AssigneePicker
+      variant="icon"
+      assignee={issue.assignee}
+      onChange={(assignee) => update.mutate({ ref: issue.id, patch: { assignee } })}
+      shortcut="A"
+      open={open}
+      onOpenChange={onOpenChange}
+    />
   );
 }
 

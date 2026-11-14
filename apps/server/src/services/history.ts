@@ -26,7 +26,7 @@ export async function snapshotIssue(ex: Executor, issueId: string): Promise<Issu
     with: {
       team: true,
       state: true,
-      assignee: true,
+      assignee: { columns: { image: false } },
       project: true,
       milestone: true,
       labels: { with: { label: true } },

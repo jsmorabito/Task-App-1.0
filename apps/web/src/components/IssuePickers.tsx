@@ -116,14 +116,18 @@ export function AssigneePicker({
     icon: <AssigneeIcon kind={null} />,
   };
   const current: PickerOption<string> = assignee
-    ? { value: assignee.id, label: assignee.name, icon: <AssigneeIcon kind={assignee.kind} /> }
+    ? {
+        value: assignee.id,
+        label: assignee.name,
+        icon: <AssigneeIcon kind={assignee.kind} id={assignee.id} />,
+      }
     : none;
   const options: PickerOption<string>[] = [
     none,
     ...(list ?? []).map((a) => ({
       value: a.id,
       label: a.name,
-      icon: <AssigneeIcon kind={a.kind} />,
+      icon: <AssigneeIcon kind={a.kind} id={a.id} />,
       keywords: [a.name, a.kind === 'agent' ? 'agent' : 'me owner'],
     })),
   ];

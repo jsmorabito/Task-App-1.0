@@ -12,7 +12,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   PHOSPHORS,
@@ -41,6 +41,7 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
+import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 
 const APPEARANCES: {
@@ -665,6 +666,82 @@ function ProfileSection() {
   );
 }
 
+/** Resizes a picked picture to a 64px square (cover) PNG data URL, small enough to store inline. */
+async function toAvatar(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const side = Math.min(bitmap.width, bitmap.height);
+  ctx.drawImage(
+    bitmap,
+    (bitmap.width - side) / 2,
+    (bitmap.height - side) / 2,
+    side,
+    side,
+    0,
+    0,
+    size,
+    size,
+  );
+  return canvas.toDataURL('image/png');
+}
+
+/** An agent's picture (or the bot): click to choose one, with a small × to clear it. */
+function AgentImage({ agent }: { agent: { id: string; image: string | null } }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const save = useMutation(
+    trpc.assignee.setAgentImage.mutationOptions({
+      meta: { errorToast: "Couldn't save the picture" },
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.assignee.pathKey() }),
+    }),
+  );
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      save.mutate({ id: agent.id, image: await toAvatar(file) });
+    } catch {
+      toast("That file isn't an image the browser can read");
+    }
+  };
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          pick(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        title="Change picture"
+        aria-label="Change picture"
+        onClick={() => input.current?.click()}
+      >
+        <AssigneeIcon kind="agent" id={agent.id} size={18} />
+      </Button>
+      {agent.image && (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={save.isPending}
+          onClick={() => save.mutate({ id: agent.id, image: null })}
+        >
+          Remove picture
+        </Button>
+      )}
+    </>
+  );
+}
+
 function AgentsSection() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -702,7 +779,7 @@ function AgentsSection() {
         <ul className="mb-3 divide-y divide-border rounded-md border border-border">
           {agents.map((a) => (
             <li key={a.id} className="flex h-9 items-center gap-2 px-3">
-              <AssigneeIcon kind="agent" />
+              <AgentImage agent={a} />
               <span className="flex-1 truncate">{a.name}</span>
               <span className="text-xs text-muted-foreground">
                 {a.issueCount} {a.issueCount === 1 ? 'issue' : 'issues'}

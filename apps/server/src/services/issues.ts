@@ -53,10 +53,13 @@ const {
   issueHistory,
 } = schema;
 
+// The assignee's picture is left out: it can be KBs, and every list row would carry a copy.
+const assigneeCols = { columns: { image: false } } as const;
+
 const listWith = {
   team: true,
   state: true,
-  assignee: true,
+  assignee: assigneeCols,
   project: true,
   milestone: true,
   labels: { with: { label: true } },

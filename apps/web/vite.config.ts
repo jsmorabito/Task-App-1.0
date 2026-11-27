@@ -14,7 +14,7 @@ export default defineConfig({
     // rewritten to the API's) so URLs the API builds from it — the OAuth metadata's endpoints, the
     // consent redirect — point back here.
     proxy: Object.fromEntries(
-      ['/trpc', '/auth', '/calendar.ics', '/mcp', '/oauth', '/.well-known'].map((path) => [
+      ['/trpc', '/auth', '/calendar.ics', '/mcp', '/oauth', '/.well-known', '/agent'].map((path) => [
         path,
         { target: process.env.API_URL ?? 'http://localhost:4100', changeOrigin: false },
       ]),

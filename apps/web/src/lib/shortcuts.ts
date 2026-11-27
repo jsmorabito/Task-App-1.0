@@ -50,6 +50,7 @@ const s = (label: string, ...keys: Binding[]): Shortcut => ({ label, keys });
 export const SHORTCUTS = {
   // General
   palette: s('Open command menu', 'mod+k'),
+  agent: s('Open agent chat', 'mod+j'),
   submit: s('Save or submit', 'mod+enter'),
   sendComment: s('Send comment', 'mod+enter'),
   back: s('Back', 'esc'),
@@ -142,7 +143,16 @@ const S = SHORTCUTS;
 export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   {
     title: 'General',
-    shortcuts: [S.palette, S.submit, S.sendComment, S.back, S.search, S.shortcuts, S.logout],
+    shortcuts: [
+      S.palette,
+      S.agent,
+      S.submit,
+      S.sendComment,
+      S.back,
+      S.search,
+      S.shortcuts,
+      S.logout,
+    ],
   },
   {
     title: 'Navigation',

@@ -36,6 +36,15 @@ const schema = z.object({
   LLM_BASE_URL: z.string().default('http://localhost:11434/v1'),
   LLM_MODEL: optional,
   LLM_API_KEY: z.string().default('ollama'),
+  // The in-app agent chat (lib/agent-model.ts). `openai-compatible` reuses LLM_BASE_URL/LLM_API_KEY
+  // (AGENT_MODEL defaults to LLM_MODEL); `anthropic` needs ANTHROPIC_API_KEY and AGENT_MODEL;
+  // `claude-code` runs through Claude Code on your Claude plan (AGENT_MODEL defaults to sonnet).
+  AGENT_PROVIDER: z.preprocess(
+    (v) => v || undefined, // empty in .env = unset, like the other settings
+    z.enum(['openai-compatible', 'anthropic', 'claude-code']).default('openai-compatible'),
+  ),
+  AGENT_MODEL: optional,
+  ANTHROPIC_API_KEY: optional,
 });
 
 export const env = schema.parse(process.env);

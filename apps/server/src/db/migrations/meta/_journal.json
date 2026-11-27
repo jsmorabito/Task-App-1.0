@@ -190,6 +190,13 @@
       "when": 1794693569010,
       "tag": "0026_recurring_assignee",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795815314044,
+      "tag": "0027_agent_chats",
+      "breakpoints": true
     }
   ]
 }

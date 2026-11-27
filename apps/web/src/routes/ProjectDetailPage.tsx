@@ -19,7 +19,15 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
-import { CalendarDays, GripVertical, Link2, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import {
+  CalendarDays,
+  GripVertical,
+  Link2,
+  MoreHorizontal,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Link,
@@ -56,6 +64,7 @@ import { ProjectInitiatives } from '../components/ProjectInitiatives';
 import { ProjectGoal } from '../components/ProjectGoal';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { ProjectTrashedBanner, useRestoreProject } from '../components/ProjectTrash';
+import { agentPanel } from '../lib/agentPanel';
 import { useFavoriteToggle } from '../lib/favorites';
 import { SHORTCUTS } from '../lib/shortcuts';
 import { useTabTitle } from '../lib/tabs';
@@ -665,6 +674,9 @@ function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: bo
           onDelete();
         }}
       >
+        <DropdownMenuItem onSelect={agentPanel.open}>
+          <Sparkles /> Ask agent
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={copyLink}>
           <Link2 /> Copy link
         </DropdownMenuItem>

@@ -134,7 +134,8 @@ cookie (HttpOnly, SameSite=Lax, Secure in production, 30 days). **Opt-in:** with
 login, so local dev is unchanged; with `NODE_ENV=production` the server _refuses to start_ without
 `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `API_TOKEN` (fail closed — see `env.ts`).
 
-- **tRPC is protected by default.** `trpc/trpc.ts` exports only `procedure` (session required). Don't add an
+- **tRPC is protected by default.** `trpc/trpc.ts` exports `procedure` (session or API token) and `sessionProcedure`
+  (browser session only — the agent chat's router uses it). Don't add an
   unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why.
 - **Two credentials, two audiences.** Browser → session cookie (`/trpc`). Machines → `Authorization: Bearer API_TOKEN`
   (`/webhooks/*`, `/connectors*`, `/mcp`). A session doesn't open the webhooks and the token doesn't open `/trpc`.
@@ -154,7 +155,9 @@ there's a single origin and no CORS. Migrations run on boot. `render.yaml` is a 
 (Render's free Postgres expires after 30 days; Trainer made the same move). The image was chosen over Render's Node
 buildpack because it can be built and run locally exactly as deployed. Hosted, Obsidian sync and Ollama don't apply
 (they need the machine with the vault/model); `/mcp` is the HTTP MCP endpoint (bearer `API_TOKEN` or an OAuth token,
-stateless, only mounted when `API_TOKEN` is set). `scripts/push-db-to-cloud.sh` copies the local DB (schema + data +
+stateless, only mounted when `API_TOKEN` is set). The agent chat works hosted with `AGENT_PROVIDER=anthropic`
+(+ `AGENT_MODEL`, `ANTHROPIC_API_KEY`); `claude-code` there would need `CLAUDE_CODE_OAUTH_TOKEN` and the Agent SDK's
+linux native binary (an optional dependency) in the image — untested. `scripts/push-db-to-cloud.sh` copies the local DB (schema + data +
 migration history) to the hosted one.
 
 - **Claude connector (OAuth)** (`services/oauth.ts`, `oauth-core.ts`, `routes/oauth.ts`, web `routes/ConnectPage.tsx`):
@@ -736,6 +739,48 @@ uuid), which calendar apps subscribe to; Settings shows the URL. One-way and pul
 app's. Unset `CALENDAR_TOKEN` = an HMAC of `SESSION_SECRET` (so hosted it works with no extra setting), or no
 token at all when sign-in is off. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
 test it there. Behavior spec: the OpenSpec capability `calendar-feed`.
+
+### Agent chat (`services/agent.ts`, `tools.ts`, `routes/agent.ts`, web `components/AgentPanel.tsx`)
+
+Linear's ⌘J agent: a chat that answers questions and changes things through the same operations as MCP. Behavior
+spec: the OpenSpec capability `agent-chat`.
+
+- **One tool table** (`src/tools.ts`, `TOOLS`): every tool is `{ name, description, input, write, run(args, ctx) }`.
+  `mcp-tools.ts` registers it with `source: 'mcp'`; the agent maps it to AI SDK tools with `source: 'agent-chat'`.
+  **Add a tool there, never in `mcp-tools.ts`** — both front doors get it. `write` is false for `list_*`/`get_*`
+  (the web mirrors that rule to refetch after a write). No delete tools, on purpose.
+- **`agent-chat` is an own source**: in `OWN_SOURCES` (the owner asked, so no inbox) and strict about label groups
+  like `user`/`mcp`. The timeline shows it as "Agent" (`actorName`).
+- **Turn** (`runAgentTurn`): `POST /agent/chat` (browser session only; the API token doesn't open it) with
+  `{ chatId, message, context }` — the web sends only the new message and picks the chat id; the server creates the
+  chat, stores the message, reloads the history, and streams `streamText` (`isStepCount(20)`) as a UI message stream.
+  Page context is `{ kind, id }`; the server reads the record itself (`agent-prompt.ts` trims it). Instructions are
+  two system messages: stable rules (an Anthropic cache breakpoint covers them and the tools) and the per-turn part.
+- **The reply is stored from a tee of the stream**, not the SDK's `onEnd` — that never runs when the browser cancels
+  (Stop, closed tab), and a stopped reply must be kept (`metadata.stopped`). Stop works through the request's abort
+  signal: no tool runs after it. Tests inject a `MockLanguageModelV4` (`agent.db.test.ts`).
+- **Model** (`lib/agent-model.ts`): `AGENT_PROVIDER` = `openai-compatible` (reuses `LLM_*`; `AGENT_MODEL` defaults to
+  `LLM_MODEL`), `anthropic` (`ANTHROPIC_API_KEY` + `AGENT_MODEL`), or `claude-code` (the owner's Claude plan through
+  `ai-sdk-provider-claude-code` + the Agent SDK; `AGENT_MODEL` defaults to `sonnet`). `agent.status` never returns a key.
+- **`claude-code` runs its own loop**: the tool table goes in as an in-process MCP server (`taskapp`, tools named
+  `mcp__taskapp__<tool>` — the panel strips the prefix), the instructions as its `systemPrompt`; `streamText` gets no
+  `tools`/`instructions`. Locked down: `tools: []` (no shell/files/web), `allowedTools` = ours only,
+  `permissionPrompts: 'none'`, `settingSources: []` (none of the machine's Claude Code settings/CLAUDE.md), cwd = tmp,
+  no session persistence. Its subprocess env drops `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`, because in `-p` mode a
+  key (even an empty one from `.env`) beats the plan login. Auth: the Mac's `claude` login, or
+  `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) elsewhere; the plan login expires. `agent.status` asks
+  `claude auth status --json` (`lib/claude-login.ts`, cached 60s; no CLI = can't tell = assumed fine) and the panel
+  says to run `claude login` instead of failing on the first message.
+- **A resent message is a retry**: when `message.id` is already stored, the messages after it are deleted
+  (`deleteMessagesAfter`) before the turn runs, matching useChat's `regenerate()` on screen. The tool
+  definitions are ~10k tokens: **Ollama's default 4096 context fails** ("prompt is longer than the context length") —
+  run it with `OLLAMA_CONTEXT_LENGTH=32768` or a Modelfile `PARAMETER num_ctx 32768`. Small local models sometimes end
+  a turn after thinking without acting; the panel says so.
+- **Panel**: a fixed `section`, **not a Radix Dialog** (an open dialog suspends every bare-key shortcut, and this
+  stays open while you work). Mounted from the first open on and only hidden after, so closing/minimizing doesn't drop
+  a streaming reply. State is a module store (`lib/agentPanel.ts`) so ⌘J (`SHORTCUTS.agent`, `inFields`), the
+  sidebar's "Ask agent", the palette and the phone menu share it. The chip comes from the route
+  (`lib/useAgentContext.ts`). Replies render with `react-markdown` + `remark-gfm` (no raw HTML).
 
 ### Local LLM (`src/llm.ts`)
 

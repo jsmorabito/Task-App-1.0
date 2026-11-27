@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Target,
   Users,
   type LucideIcon,
@@ -23,6 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { agentPanel } from '../lib/agentPanel';
 import { useTRPC } from '../lib/trpc';
 import { TeamIcon, TeamIndent } from './TeamIcon';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
@@ -135,6 +137,9 @@ export function BottomTabBar({
         <DropdownMenuContent side="top" align="end" sideOffset={10} className="min-w-48">
           <DropdownMenuItem onSelect={onSearch}>
             <Search /> Search
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={agentPanel.open}>
+            <Sparkles /> Agent
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>

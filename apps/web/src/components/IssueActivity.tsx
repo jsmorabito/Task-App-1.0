@@ -87,21 +87,26 @@ function Meta({ source, at }: { source: string; at: Date }) {
   );
 }
 
-/** 'user' is the owner; others are 'mcp' (Claude) or a connector id. */
+/** Who a `source` is: 'user' is the owner, 'mcp' Claude, 'agent-chat' the in-app agent, else a connector. */
+export function actorName(source: string) {
+  if (source === 'user') return 'You';
+  if (source === 'mcp') return 'Claude';
+  if (source === 'agent-chat') return 'Agent';
+  return source.charAt(0).toUpperCase() + source.slice(1);
+}
+
 export function Actor({ source }: { source: string }) {
-  const name =
-    source === 'user'
-      ? 'You'
-      : source === 'mcp'
-        ? 'Claude'
-        : source.charAt(0).toUpperCase() + source.slice(1);
+  const name = actorName(source);
   const pixel = usePixelArt();
   if (!pixel) return <span className="font-medium text-foreground">{name}</span>;
-  // Humongous: a pixel avatar before the name (Obsidian's gem, Claude's robot, a plug for others).
+  // Humongous: a pixel avatar before the name (Obsidian's gem, a robot for Claude and the agent, a
+  // plug for others).
   const avatar =
     source === 'user' || source === 'mcp' || source === 'obsidian'
       ? AVATARS[source]
-      : AVATARS.connector;
+      : source === 'agent-chat'
+        ? AVATARS.mcp
+        : AVATARS.connector;
   return (
     <span className="font-medium text-foreground">
       <PixelSprite sprite={avatar} className="mr-1 inline-block size-3.5 align-[-2px]" />

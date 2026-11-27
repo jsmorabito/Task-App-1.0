@@ -1,0 +1,530 @@
+// The tool table: every operation Claude can perform on Task App, defined once and served by two
+// front doors — the MCP server (mcp-tools.ts: stdio locally, /mcp hosted) and the in-app agent
+// (services/agent.ts). Handlers are thin calls into services/; `ctx.source` is who is acting
+// ('mcp' or 'agent-chat'), recorded in history like any other write.
+import { z } from 'zod';
+import { db } from './db';
+import {
+  addProjectToInitiative,
+  createInitiative,
+  getInitiative,
+  listInitiatives,
+  removeProjectFromInitiative,
+  updateInitiative,
+} from './services/initiatives';
+import { createAgent, listAssignees } from './services/assignees';
+import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
+import { addIssueResource, removeIssueResource } from './services/issue-resources';
+import { addRelation, listRelations, removeRelation } from './services/relations';
+import { clearReminder, setReminder } from './services/reminders';
+import {
+  createMilestone,
+  listMilestones,
+  reorderMilestones,
+  updateMilestone,
+} from './services/milestones';
+import {
+  addProjectComment,
+  listProjectActivity,
+  postProjectUpdate,
+} from './services/project-activity';
+import {
+  createProject,
+  getProject,
+  listNextActions,
+  listProjects,
+  updateProject,
+} from './services/projects';
+import {
+  addIssueResourceInput,
+  addProjectCommentInput,
+  addRelationInput,
+  createInitiativeInput,
+  createIssueInput,
+  createMilestoneInput,
+  createProjectInput,
+  initiativeProjectInput,
+  initiativeRef,
+  issueRef,
+  listInitiativesInput,
+  listIssuesInput,
+  listProjectsInput,
+  milestoneRef,
+  postProjectUpdateInput,
+  projectRef,
+  removeRelationInput,
+  reorderMilestonesInput,
+  setReminderInput,
+  updateInitiativeInput,
+  updateIssueInput,
+  updateMilestoneInput,
+  updateProjectInput,
+} from './services/schemas';
+import { createTeam, listTeams, resolveTeam, updateTeam } from './services/teams';
+import {
+  STATE_TYPES,
+  createState,
+  deleteState,
+  listStates,
+  reorderStates,
+  updateState,
+} from './services/workflow-states';
+
+// Keep list output compact; get_issue returns the full record.
+const summarize = (i: Awaited<ReturnType<typeof listIssues>>[number]) => ({
+  identifier: i.identifier,
+  title: i.title,
+  status: i.state.name,
+  priority: i.priority,
+  assignee: i.assignee?.name ?? null,
+  dueDate: i.dueDate,
+  dueTime: i.dueTime,
+  targetDate: i.targetDate,
+  labels: i.labels.map((l) => l.name),
+  project: i.project?.name ?? null,
+  milestone: i.milestone?.name ?? null,
+});
+
+export type ToolContext = { source: string };
+
+export type ToolDef = {
+  name: string;
+  description: string;
+  /** Zod shape of the input; absent = the tool takes no arguments (MCP lists no inputSchema). */
+  input?: z.ZodRawShape;
+  /** Changes data (so the web refetches after it, and it counts as a write). */
+  write: boolean;
+  run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
+};
+
+// Typed at the definition (args inferred from the shape), erased in the table.
+function tool<S extends z.ZodRawShape = Record<never, never>>(t: {
+  name: string;
+  description: string;
+  input?: S;
+  write: boolean;
+  run: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown>;
+}): ToolDef {
+  return t as unknown as ToolDef;
+}
+
+const statusIn = async (teamKey: string, name: string) => {
+  const team = await resolveTeam(db, { teamKey });
+  const state = (await listStates(team.id)).find(
+    (s) => s.name.toLowerCase() === name.trim().toLowerCase(),
+  );
+  if (!state) throw new Error(`No status named "${name}" in team ${teamKey}`);
+  return { team, state };
+};
+
+export const TOOLS: ToolDef[] = [
+  tool({
+    name: 'list_teams',
+    write: false,
+    description:
+      'List teams and their keys (the prefix of issue identifiers, e.g. TSK), in hierarchy order. A sub-team has a `parentId`; `depth` is 0 for a top-level team.',
+    run: async () => await listTeams(),
+  }),
+
+  tool({
+    name: 'set_team_parent',
+    write: true,
+    description:
+      "Nest a team under another as its sub-team, or un-nest it (parent null). Its own sub-teams move with it. At most 5 levels deep. Labels its issues used from former ancestors become the team's own copies.",
+    input: {
+      teamKey: z.string().trim().min(1).describe('The team to move, e.g. WEB'),
+      parentKey: z
+        .string()
+        .trim()
+        .min(1)
+        .nullable()
+        .describe('The new parent team key, or null for top level'),
+    },
+    run: async ({ teamKey, parentKey }) => {
+      const team = await resolveTeam(db, { teamKey });
+      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
+      return await updateTeam({ id: team.id, parentId: parent?.id ?? null });
+    },
+  }),
+
+  tool({
+    name: 'create_team',
+    write: true,
+    description:
+      'Create a team with the default statuses (Backlog, Todo, In Progress, Done, Canceled). Use edit statuses tools afterwards to customize them.',
+    input: {
+      name: z.string().trim().min(1).describe('Team name, e.g. "Content inbox"'),
+      key: z.string().trim().min(1).describe('Identifier prefix, e.g. INB (unique)'),
+      icon: z.string().trim().nullable().optional().describe('A lucide icon name, e.g. "inbox"'),
+      parentKey: z.string().trim().min(1).optional().describe('Key of the parent team, if any'),
+    },
+    run: async ({ name, key, icon, parentKey }) => {
+      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
+      return await createTeam({ name, key, icon, parentId: parent?.id ?? null });
+    },
+  }),
+
+  tool({
+    name: 'list_statuses',
+    write: false,
+    description: "List a team's workflow statuses in order, with their ids and types.",
+    input: { teamKey: z.string().trim().min(1) },
+    run: async ({ teamKey }) => {
+      const team = await resolveTeam(db, { teamKey });
+      return await listStates(team.id);
+    },
+  }),
+
+  tool({
+    name: 'add_status',
+    write: true,
+    description:
+      "Add a status to a team, at the end of its type's group. Type is one of backlog, unstarted, started, completed, canceled.",
+    input: {
+      teamKey: z.string().trim().min(1),
+      name: z.string().trim().min(1),
+      type: z.enum(STATE_TYPES),
+    },
+    run: async ({ teamKey, name, type }) => {
+      const team = await resolveTeam(db, { teamKey });
+      return await createState({ teamId: team.id, name, type });
+    },
+  }),
+
+  tool({
+    name: 'rename_status',
+    write: true,
+    description: 'Rename a status of a team (matched by its current name).',
+    input: {
+      teamKey: z.string().trim().min(1),
+      name: z.string().trim().min(1).describe('Current name'),
+      newName: z.string().trim().min(1),
+    },
+    run: async ({ teamKey, name, newName }) => {
+      const { state } = await statusIn(teamKey, name);
+      return await updateState({ id: state.id, name: newName });
+    },
+  }),
+
+  tool({
+    name: 'reorder_statuses',
+    write: true,
+    description:
+      "Reorder a team's statuses. `names` lists every status once; a status stays within its type's group (types keep workflow order).",
+    input: {
+      teamKey: z.string().trim().min(1),
+      names: z.array(z.string().trim().min(1)).min(1),
+    },
+    run: async ({ teamKey, names }) => {
+      const team = await resolveTeam(db, { teamKey });
+      const states = await listStates(team.id);
+      const ids = names.map((n) => {
+        const s = states.find((x) => x.name.toLowerCase() === n.toLowerCase());
+        if (!s) throw new Error(`No status named "${n}" in team ${teamKey}`);
+        return s.id;
+      });
+      await reorderStates({ teamId: team.id, ids });
+      return await listStates(team.id);
+    },
+  }),
+
+  tool({
+    name: 'remove_status',
+    write: true,
+    description:
+      'Remove a status from a team. Its issues move to `replacement`, another status of the team. A team keeps at least one status of each type.',
+    input: {
+      teamKey: z.string().trim().min(1),
+      name: z.string().trim().min(1),
+      replacement: z.string().trim().min(1).describe('Name of the status its issues move to'),
+    },
+    run: async ({ teamKey, name, replacement }, ctx) => {
+      const { state } = await statusIn(teamKey, name);
+      const { state: repl } = await statusIn(teamKey, replacement);
+      await deleteState({ id: state.id, replacementId: repl.id }, ctx.source);
+      return { removed: state.name, movedTo: repl.name };
+    },
+  }),
+
+  tool({
+    name: 'list_issues',
+    write: false,
+    description:
+      "List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text. A team filter includes its sub-teams' issues unless includeSubTeams is false.",
+    input: listIssuesInput.shape,
+    run: async (args) => (await listIssues(args)).map(summarize),
+  }),
+
+  tool({
+    name: 'get_issue',
+    write: false,
+    description:
+      'Get one issue with description, comments, sub-issues, links (`resources`), and where it came from (`links`).',
+    input: { ref: issueRef.describe('Identifier like TSK-12, or the issue uuid') },
+    run: async ({ ref }) => await getIssue(ref),
+  }),
+
+  tool({
+    name: 'create_issue',
+    write: true,
+    description:
+      'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" or an agent name. Status by name (default Todo). Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
+    input: createIssueInput.shape,
+    run: async (args, ctx) => await createIssue(args, ctx.source),
+  }),
+
+  tool({
+    name: 'update_issue',
+    write: true,
+    description:
+      'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/dueTime/targetDate/estimate. targetDate is YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (never a day: that is dueDate). `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone. Clearing dueDate also clears dueTime; setting dueTime requires a dueDate (existing or in the same call). `teamKey`/`teamId` moves the issue to another team: it gets a new identifier there (the old one still resolves), the status of the same name or type, and that team\'s labels.',
+    input: { ref: issueRef, ...updateIssueInput.shape },
+    run: async ({ ref, ...patch }, ctx) => await updateIssue(ref, patch, ctx.source),
+  }),
+
+  tool({
+    name: 'add_comment',
+    write: true,
+    description: 'Add a Markdown comment to an issue.',
+    input: { ref: issueRef, body: z.string().min(1) },
+    run: async ({ ref, body }, ctx) => await addComment(ref, body, ctx.source),
+  }),
+
+  tool({
+    name: 'add_link',
+    write: true,
+    description:
+      'Attach a URL to an issue (its Resources, like Linear\'s "Add link"). The title defaults to the page\'s own. Adding a URL the issue already has returns that link. get_issue lists them as `resources`.',
+    input: addIssueResourceInput.shape,
+    run: async (input, ctx) => await addIssueResource(input, ctx.source),
+  }),
+
+  tool({
+    name: 'remove_link',
+    write: true,
+    description:
+      "Remove a link from an issue's resources, by its id (from get_issue's `resources`).",
+    input: { id: z.uuid() },
+    run: async ({ id }, ctx) => {
+      await removeIssueResource(id, ctx.source);
+      return { ok: true };
+    },
+  }),
+
+  tool({
+    name: 'add_relation',
+    write: true,
+    description:
+      "Relate two issues, like Linear's \"Mark as\". `kind` reads from `ref`'s side: blockedBy = `ref` can't proceed until `otherRef` is done; blocking = `ref` holds up `otherRef`; related; duplicateOf = `ref` duplicates `otherRef` (an open `ref` is then canceled). Two issues have at most one relation: a new kind replaces the old. Returns `ref`'s relations (also in get_issue as `relations`).",
+    input: addRelationInput.shape,
+    run: async (input, ctx) => await listRelations(db, await addRelation(input, ctx.source)),
+  }),
+
+  tool({
+    name: 'remove_relation',
+    write: true,
+    description:
+      "Remove the relation between two issues (whatever its kind). Returns `ref`'s remaining relations.",
+    input: removeRelationInput.shape,
+    run: async (input, ctx) => await listRelations(db, await removeRelation(input, ctx.source)),
+  }),
+
+  tool({
+    name: 'list_assignees',
+    write: false,
+    description:
+      'List who issues can be assigned to: the owner ("Me") and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" or an agent name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
+    run: async () => await listAssignees(),
+  }),
+
+  tool({
+    name: 'create_agent',
+    write: true,
+    description:
+      'Add an agent that issues can be assigned to (e.g. "Claude", "Local Llama"). Assigning to an unknown name in create_issue / update_issue does this too. Returns the existing one if the name is taken.',
+    input: { name: z.string().trim().min(1).max(60) },
+    run: async ({ name }) => await createAgent(name),
+  }),
+
+  tool({
+    name: 'set_reminder',
+    write: true,
+    description:
+      'Remind the owner about an issue: at `remindAt` it shows up in their inbox ("You asked to be reminded about this issue"). Replaces the issue\'s pending reminder. `remindAt` is an ISO 8601 date-time with an offset, in the future. get_issue shows the pending one as `reminder`.',
+    input: setReminderInput.shape,
+    run: async ({ ref, remindAt }, ctx) => await setReminder(ref, new Date(remindAt), ctx.source),
+  }),
+
+  tool({
+    name: 'clear_reminder',
+    write: true,
+    description: "Cancel an issue's pending reminder.",
+    input: { ref: issueRef },
+    run: async ({ ref }) => {
+      await clearReminder(ref);
+      return { ok: true };
+    },
+  }),
+
+  tool({
+    name: 'list_projects',
+    write: false,
+    description: 'List projects. Filter by status (planned, started, paused, completed, canceled).',
+    input: listProjectsInput.shape,
+    run: async (args) => await listProjects(args),
+  }),
+
+  tool({
+    name: 'get_project',
+    write: false,
+    description: 'Get one project by id.',
+    input: { id: projectRef },
+    run: async ({ id }) => await getProject(id),
+  }),
+
+  tool({
+    name: 'create_project',
+    write: true,
+    description:
+      'Create a project. Status defaults to "planned". Goal is a one-line desired outcome (max 200 chars); description is Markdown. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
+    input: createProjectInput.shape,
+    run: async (args) => await createProject(args),
+  }),
+
+  tool({
+    name: 'update_project',
+    write: true,
+    description:
+      'Update a project. Omitted fields are unchanged; null (or an empty goal) clears description/goal/startDate/targetDate. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
+    input: { id: projectRef, ...updateProjectInput.shape },
+    run: async ({ id, ...patch }) => await updateProject(id, patch),
+  }),
+
+  tool({
+    name: 'list_next_actions',
+    write: false,
+    description:
+      'List every started project with its goal and its next action: the first open issue (not backlog) — in-progress issues first, then by milestone order, priority, due date. nextAction is null when nothing is eligible (backlog counts backlog issues; parked counts unstarted issues whose targetDate period has not begun, which are not eligible until it does). Complete one with update_issue({ ref: nextAction.identifier, stateId: nextAction.doneStateId }); the next issue is promoted automatically.',
+    input: {},
+    run: async () => await listNextActions(),
+  }),
+
+  tool({
+    name: 'list_project_activity',
+    write: false,
+    description:
+      "List a project's activity feed, newest first: comments and project updates (health, body, progress). Each entry has kind ('comment' | 'update'), id, at, and row.",
+    input: { projectId: projectRef },
+    run: async ({ projectId }) => await listProjectActivity(projectId),
+  }),
+
+  tool({
+    name: 'add_project_comment',
+    write: true,
+    description: "Add a comment to a project's activity feed.",
+    input: addProjectCommentInput.shape,
+    run: async (args, ctx) => await addProjectComment(args, ctx.source),
+  }),
+
+  tool({
+    name: 'post_project_update',
+    write: true,
+    description:
+      "Post a project update: health (on_track, at_risk, off_track) and a body (may be empty). The project's progress (% of non-canceled issues completed) is recorded automatically.",
+    input: postProjectUpdateInput.shape,
+    run: async (args, ctx) => await postProjectUpdate(args, ctx.source),
+  }),
+
+  tool({
+    name: 'list_milestones',
+    write: false,
+    description:
+      "List a project's milestones in their manual order, each with progress (completed / total non-canceled issues).",
+    input: { projectId: projectRef },
+    run: async ({ projectId }) => await listMilestones(projectId),
+  }),
+
+  tool({
+    name: 'create_milestone',
+    write: true,
+    description:
+      "Create a milestone at the end of a project's milestone list. Target date is YYYY-MM-DD. Assign issues to it with update_issue({ milestoneId }).",
+    input: createMilestoneInput.shape,
+    run: async (args) => await createMilestone(args),
+  }),
+
+  tool({
+    name: 'update_milestone',
+    write: true,
+    description:
+      'Update a milestone. Omitted fields are unchanged; null clears description/targetDate.',
+    input: { id: milestoneRef, ...updateMilestoneInput.shape },
+    run: async ({ id, ...patch }) => await updateMilestone(id, patch),
+  }),
+
+  tool({
+    name: 'reorder_milestones',
+    write: true,
+    description:
+      "Set the order of a project's milestones. `ids` must list every milestone of the project exactly once, in the new order (get them from list_milestones).",
+    input: reorderMilestonesInput.shape,
+    run: async (args) => {
+      await reorderMilestones(args);
+      return await listMilestones(args.projectId);
+    },
+  }),
+
+  // Initiatives: goals above projects. No delete tool (deleting is web-only).
+  tool({
+    name: 'list_initiatives',
+    write: false,
+    description:
+      "List initiatives (goals that group projects), with each one's progress and project count. Filter by status (proposed, planned, active, completed, canceled), by team (includes sub-teams), or by projectId (the initiatives a project belongs to).",
+    input: listInitiativesInput.shape,
+    run: async (args) => await listInitiatives(args),
+  }),
+
+  tool({
+    name: 'get_initiative',
+    write: false,
+    description:
+      'Get one initiative by id, with its labels, its projects (each with progress) and its overall progress.',
+    input: { id: initiativeRef },
+    run: async ({ id }) => await getInitiative(id),
+  }),
+
+  tool({
+    name: 'create_initiative',
+    write: true,
+    description:
+      'Create an initiative. Status defaults to "planned", priority to 0 (1 urgent … 4 low). Description is Markdown. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target. Team by teamId or teamKey (optional). Labels are initiative labels by name (created if new, separate from issue labels). projectIds links existing projects.',
+    input: createInitiativeInput.shape,
+    run: async (args) => await createInitiative(args),
+  }),
+
+  tool({
+    name: 'update_initiative',
+    write: true,
+    description:
+      'Update an initiative. Omitted fields are unchanged; null clears description/startDate/targetDate/teamId; labels replaces the whole set. Use add/remove_project_to/from_initiative for projects. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
+    input: { id: initiativeRef, ...updateInitiativeInput.shape },
+    run: async ({ id, ...patch }) => await updateInitiative(id, patch),
+  }),
+
+  tool({
+    name: 'add_project_to_initiative',
+    write: true,
+    description:
+      'Add a project to an initiative (a project can be in several). Adding one that is already there changes nothing.',
+    input: initiativeProjectInput.shape,
+    run: async (args) => await addProjectToInitiative(args),
+  }),
+
+  tool({
+    name: 'remove_project_from_initiative',
+    write: true,
+    description: 'Remove a project from an initiative. The project and its issues are unchanged.',
+    input: initiativeProjectInput.shape,
+    run: async (args) => await removeProjectFromInitiative(args),
+  }),
+];

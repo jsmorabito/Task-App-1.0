@@ -3,7 +3,8 @@ import superjson from 'superjson';
 import { z, ZodError } from 'zod';
 import { BadRequestError, NotFoundError } from '../services/errors';
 
-export type Context = { authed: boolean };
+/** `authed`: a browser session or the API token. `session`: a browser session only. */
+export type Context = { authed: boolean; session: boolean };
 
 const t = initTRPC.context<Context>().create({ transformer: superjson });
 
@@ -32,5 +33,12 @@ const mapDomainErrors = t.middleware(async ({ next }) => {
   return result;
 });
 
+const requireSession = t.middleware(({ ctx, next }) => {
+  if (!ctx.session) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
+  return next();
+});
+
 export const router = t.router;
 export const procedure = t.procedure.use(requireAuth).use(mapDomainErrors);
+/** Browser session only: the API token (for machines) doesn't open these (the agent chat's history). */
+export const sessionProcedure = procedure.use(requireSession);

@@ -24,6 +24,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.110",
     "@ai-sdk/openai-compatible": "^3.0.53",
     "@hono/node-server": "^2.1.1",
     "@hono/trpc-server": "^0.4.2",
@@ -31,7 +32,8 @@
     "@task-app/connectors": "workspace:*",
     "@task-app/shared": "workspace:*",
     "@trpc/server": "^11.19.0",
-    "ai": "^7.0.107",
+    "ai": "^7.0.183",
+    "ai-sdk-provider-claude-code": "^4.4.1",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.13.8",
     "pg": "^8.23.0",

@@ -19,7 +19,7 @@ import { useTRPC, type ProjectActivityEntry, type ProjectDetail } from '../lib/t
 import { HealthIcon } from './Icons';
 import { InlineMarkdownEditor } from './InlineField';
 import { ProjectHealthPicker } from './IssuePickers';
-import { Actor, When } from './IssueActivity';
+import { Actor, When, actorName } from './IssueActivity';
 
 type Mode = 'comment' | 'update';
 
@@ -332,7 +332,7 @@ function Entry({ entry, phone }: { entry: ProjectActivityEntry; phone: boolean }
 
 /** There is no user table, so no photos: the author's initial on a tile ("Y"ou, "C"laude). */
 function Avatar({ source }: { source: string }) {
-  const name = source === 'user' ? 'You' : source === 'mcp' ? 'Claude' : source;
+  const name = actorName(source);
   return (
     <span
       aria-hidden

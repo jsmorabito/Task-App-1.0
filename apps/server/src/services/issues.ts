@@ -295,7 +295,8 @@ export async function projectFor(
 
 /** Sources whose label input is refused if it names a label group; a connector's (Obsidian's) is
  * applied without it instead, so one bad name doesn't block the rest of a note's sync. */
-const strictLabels = (source: string) => source === 'user' || source === 'mcp';
+const strictLabels = (source: string) =>
+  source === 'user' || source === 'mcp' || source === 'agent-chat';
 
 async function setIssueLabels(
   ex: Executor,

@@ -4,16 +4,17 @@ import {
   CalendarDays,
   Gamepad2,
   Inbox,
+  Keyboard,
   ListTodo,
   Monitor,
   Moon,
-  Keyboard,
   Palette,
   Plus,
   Settings,
+  Sparkles,
   Sun,
-  Target,
   Tag,
+  Target,
   Trash2,
   Tv,
   Users,
@@ -43,6 +44,7 @@ import {
 } from '../lib/theme';
 import { IDENTIFIER, issueValue, rank } from '../lib/issueSearch';
 import { getRecentIssueIds } from '../lib/recentIssues';
+import { agentPanel } from '../lib/agentPanel';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useFavorites } from '../lib/favorites';
@@ -280,6 +282,14 @@ export function CommandPalette({
       Icon: Users,
       opensDialog: true,
       run: onCreateTeam,
+    },
+    {
+      id: 'ask-agent',
+      label: 'Ask agent',
+      keywords: ['agent', 'ai', 'chat', 'claude', 'assistant', 'ask'],
+      Icon: Sparkles,
+      opensDialog: true,
+      run: agentPanel.open,
     },
     {
       id: 'show-shortcuts',

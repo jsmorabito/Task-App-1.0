@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Plus,
   Share,
+  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -54,6 +55,7 @@ import { LabelsChip } from '../components/Labels';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { ReminderChip, ReminderPhoneModal } from '../components/Reminders';
 import { TrashedBanner } from '../components/TrashedBanner';
+import { agentPanel } from '../lib/agentPanel';
 import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
@@ -317,6 +319,10 @@ function IssueMenu({
             <Share /> Share…
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={later(agentPanel.open)}>
+          <Sparkles /> Ask agent
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => copy(issue.identifier)}>
           <Copy /> Copy ID
         </DropdownMenuItem>

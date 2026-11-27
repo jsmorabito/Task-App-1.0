@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   SquarePen,
   Target,
   type LucideIcon,
@@ -29,10 +30,12 @@ import { Link, Outlet, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AgentPanel } from '../components/AgentPanel';
 import { BottomTabBar } from '../components/BottomTabBar';
 import { FloatingMarkdownToolbar } from '../components/MarkdownToolbar';
 import { CommandPalette, type PalettePage } from '../components/CommandPalette';
 import { shortcutText } from '../components/ShortcutKeys';
+import { agentPanel } from '../lib/agentPanel';
 import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
 import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
@@ -239,6 +242,8 @@ export function Layout() {
     },
   );
   useShortcut(SHORTCUTS.search, () => openPalette());
+  // Works from a text field (like Linear's); the panel isn't a dialog, so not over one.
+  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true });
   useShortcut(SHORTCUTS.openIssue, () => openPalette('open-issue'));
   useShortcut(SHORTCUTS.openFavorite, () => openPalette('open-favorite'));
   useShortcut(SHORTCUTS.openProject, () => openPalette('open-project'));
@@ -344,6 +349,19 @@ export function Layout() {
         <KbdGroup>
           <Kbd>{modKeyLabel()}</Kbd>
           <Kbd>K</Kbd>
+        </KbdGroup>
+      </Button>
+      <Button
+        variant="ghost"
+        onClick={agentPanel.toggle}
+        className="-mt-2 justify-between text-muted-foreground hover:text-foreground"
+      >
+        <span className="flex items-center gap-2">
+          <Sparkles /> Ask agent
+        </span>
+        <KbdGroup>
+          <Kbd>{modKeyLabel()}</Kbd>
+          <Kbd>J</Kbd>
         </KbdGroup>
       </Button>
 
@@ -594,6 +612,7 @@ export function Layout() {
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <RelationDialogHost />
+      <AgentPanel />
 
       {creating && (
         <CreateIssueDialog

@@ -660,6 +660,42 @@ export const oauthTokens = pgTable(
   (t) => [index('oauth_tokens_client_idx').on(t.clientId)],
 );
 
+/**
+ * The in-app agent chat (services/agent-chats.ts). A chat's messages are AI SDK UIMessages, stored
+ * as they stream (`parts` = text and tool steps), so a reopened chat renders and continues as-is.
+ * History only: deleting a chat never touches what the agent did in it.
+ */
+export const agentChats = pgTable('agent_chats', {
+  id: id(),
+  // From the first message until the owner renames it (`titleCustom`).
+  title: text('title').notNull(),
+  titleCustom: boolean('title_custom').notNull().default(false),
+  createdAt: createdAt(),
+  // Bumped on every message: the history lists by it.
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const agentMessages = pgTable(
+  'agent_messages',
+  {
+    // The UIMessage id (made by the AI SDK, client or server side), unique per chat.
+    id: text('id').notNull(),
+    chatId: uuid('chat_id')
+      .notNull()
+      .references(() => agentChats.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(), // 'user' | 'assistant'
+    parts: jsonb('parts').notNull(),
+    // A user message: its page context ({ kind, id, label }). A reply: model id, usage, stop state.
+    metadata: jsonb('metadata'),
+    seq: integer('seq').generatedAlwaysAsIdentity(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.chatId, t.id] }),
+    index('agent_messages_chat_seq_idx').on(t.chatId, t.seq),
+  ],
+);
+
 export const teamsRelations = relations(teams, ({ many }) => ({
   states: many(workflowStates),
   issues: many(issues),

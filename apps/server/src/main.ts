@@ -10,6 +10,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { hasApiToken, isAuthenticated } from './auth';
 import { runMigrations } from './db/migrate';
 import { env, isProduction } from './env';
+import { agentRoutes } from './routes/agent';
 import { authRoutes } from './routes/auth';
 import { calendarRoutes } from './routes/calendar';
 import { connectorRoutes } from './routes/connectors';
@@ -37,13 +38,17 @@ app.use(
   trpcServer({
     router: appRouter,
     endpoint: '/trpc',
-    createContext: (_opts, c) => ({ authed: isAuthenticated(c) || hasApiToken(c) }),
+    createContext: (_opts, c) => {
+      const session = isAuthenticated(c);
+      return { authed: session || hasApiToken(c), session };
+    },
   }),
 );
 app.route('/', connectorRoutes); // /webhooks/:id, /connectors — bearer API_TOKEN
 app.route('/', mcpRoutes); // /mcp — bearer API_TOKEN or an OAuth access token
 app.route('/', oauthRoutes); // /oauth/*, /.well-known/oauth-* — the connector sign-in
 app.route('/', calendarRoutes); // /calendar.ics — ?token=CALENDAR_TOKEN
+app.route('/', agentRoutes); // /agent/chat — the in-app agent, browser session only
 
 // ── Web app ─────────────────────────────────────────────────────────────────────
 // In production the API also serves the built SPA, so the whole app is one process on one port.

@@ -43,3 +43,8 @@
 - [x] 7.1 Add `AGENT_PROVIDER=claude-code` (`ai-sdk-provider-claude-code`): tools bridged as an in-process MCP server, built-in tools off, settings isolated, API keys removed from its environment; verify `agent-model.test.ts` covers its config
 - [x] 7.2 Strip the `mcp__taskapp__` prefix in the panel's step labels and refetch rule; verify `pnpm typecheck`
 - [x] 7.3 Verify in the browser on the owner's plan: an update + comment on an issue shows as Agent steps and activity, and a shell request is refused
+
+## 8. Bottom bar and chat tabs
+
+- [x] 8.1 Panel store with open chats as tabs, per-chat working/unread status, tabs kept in localStorage; verify `pnpm typecheck`
+- [x] 8.2 `AgentBar` at the bottom of the main panel (tabs, Agent button, history) and the panel above it with Linear's composer; every open chat stays mounted; verify in the browser that a chat keeps working in a background tab, then shows unread, and that tabs survive a reload and close

@@ -154,3 +154,8 @@ Where the build differs from the decisions above:
 - **`claude-code` provider** (added after review, so the owner can use their Claude plan): `ai-sdk-provider-claude-code`
   wraps the Claude Agent SDK as an AI SDK model. Claude Code executes tools itself, so the tool table is bridged as an
   in-process MCP server (`createAiSdkMcpServer`) and every built-in tool is disabled; see CLAUDE.md for the lockdown.
+- **Bottom bar and open-chat tabs** (added at the owner's request, after Linear's layout): `components/AgentBar.tsx`
+  at the bottom of the main panel; the panel floats just above it. Every open chat's conversation stays mounted
+  (hidden unless shown), which is what lets a background chat keep streaming; `setBusy` from each conversation drives
+  the tab's working / unread marks. Tabs persist in `localStorage` (`agent-open-chats`) and prune themselves against
+  `agent.list`.

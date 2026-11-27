@@ -777,9 +777,13 @@ spec: the OpenSpec capability `agent-chat`.
   run it with `OLLAMA_CONTEXT_LENGTH=32768` or a Modelfile `PARAMETER num_ctx 32768`. Small local models sometimes end
   a turn after thinking without acting; the panel says so.
 - **Panel**: a fixed `section`, **not a Radix Dialog** (an open dialog suspends every bare-key shortcut, and this
-  stays open while you work). Mounted from the first open on and only hidden after, so closing/minimizing doesn't drop
-  a streaming reply. State is a module store (`lib/agentPanel.ts`) so ⌘J (`SHORTCUTS.agent`, `inFields`), the
-  sidebar's "Ask agent", the palette and the phone menu share it. The chip comes from the route
+  stays open while you work), floating just above **`AgentBar`** (Linear's bottom bar, desktop only, at the bottom
+  of `[data-main-panel]`: a tab per open chat, the Agent button, history). **Every open chat's conversation stays
+  mounted** (hidden unless shown) and the panel is never unmounted after the first open — unmounting useChat ends its
+  stream, and background chats must keep working. Each conversation reports `setBusy`, which drives the tab's
+  spinner / unread dot. State is a module store (`lib/agentPanel.ts`; open tabs in `localStorage`
+  `agent-open-chats`, pruned against `agent.list`) so ⌘J (`SHORTCUTS.agent`, `inFields`), the bar, the sidebar's
+  "Ask agent", the palette and the phone menus share it. Minimize/Esc/⌘J hide the panel; "Close chat" closes the tab. The chip comes from the route
   (`lib/useAgentContext.ts`). Replies render with `react-markdown` + `remark-gfm` (no raw HTML).
 
 ### Local LLM (`src/llm.ts`)

@@ -30,6 +30,7 @@ import { Link, Outlet, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AgentBar } from '../components/AgentBar';
 import { AgentPanel } from '../components/AgentPanel';
 import { BottomTabBar } from '../components/BottomTabBar';
 import { FloatingMarkdownToolbar } from '../components/MarkdownToolbar';
@@ -594,6 +595,7 @@ export function Layout() {
             <Outlet />
           </main>
         </div>
+        <AgentBar />
       </div>
 
       <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => openPalette()} />

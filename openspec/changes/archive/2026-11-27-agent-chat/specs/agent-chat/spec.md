@@ -9,25 +9,51 @@ language, from whatever page they are on, through the same operations MCP expose
 
 ### Requirement: Open the agent chat
 
-The web app SHALL offer an agent chat panel, opened with ⌘J (Ctrl+J off macOS), from the command palette, and from a
-sidebar entry, and closable with Esc or its close button. On desktop it SHALL float over the page without navigating
-away, and SHALL be minimizable to a bar and expandable. On phones it SHALL open as a full-height sheet. ⌘J SHALL work
-while a text field has focus, and SHALL toggle the panel.
+The web app SHALL offer an agent chat panel, opened with ⌘J (Ctrl+J off macOS), from the command palette, from a
+sidebar entry, and on desktop from a bar along the bottom of the main panel. On desktop the panel SHALL float above
+that bar without navigating away, be expandable, and be hidden (minimized) with Esc, ⌘J or its minimize button. On
+phones it SHALL open as a full-height sheet, from the menu bar and from the "…" menu of the issue and project pages.
+⌘J SHALL work while a text field has focus, and SHALL toggle the panel.
 
 #### Scenario: Open from anywhere
 
 - **WHEN** the owner presses ⌘J on any page
 - **THEN** the chat panel opens over that page with the message field focused, and the page stays where it was
 
-#### Scenario: Toggle closed
+#### Scenario: Hide and reopen
 
 - **WHEN** the panel is open and the owner presses ⌘J or Esc in it
-- **THEN** the panel closes and its chat is kept, so reopening shows the same chat
+- **THEN** the panel hides and its chat is kept, so reopening shows the same chat
 
 #### Scenario: Phone
 
 - **WHEN** the agent chat is opened on a phone
 - **THEN** it is a full-height sheet that ends above the on-screen keyboard
+
+### Requirement: Open chats as tabs
+
+On desktop, several chats SHALL be open at once, each a tab in the bottom bar (titled like the chat), with the Agent
+button and the chat history beside them. Choosing a tab SHALL show that chat; choosing the shown one SHALL hide the
+panel. A chat that is not shown SHALL keep working, and its tab SHALL show that it is working, then that it has an
+unseen reply until it is shown. Closing a chat SHALL remove its tab but keep it in the history. Open tabs SHALL be
+remembered by the browser.
+
+#### Scenario: Keep working in the background
+
+- **WHEN** the owner sends a message in one chat and switches to another tab before the reply finishes
+- **THEN** the first chat's reply completes, its tab shows it was working and then an unseen reply, and showing it
+  clears that
+
+#### Scenario: Close a chat
+
+- **WHEN** the owner closes a chat's tab
+- **THEN** the tab is gone, the next open chat is shown (or the panel hides if none is left), and the chat is still in
+  the history
+
+#### Scenario: Reload
+
+- **WHEN** the owner reloads the app with two chats open
+- **THEN** both tabs are back, and a tab whose chat was deleted is not
 
 ### Requirement: Page context
 

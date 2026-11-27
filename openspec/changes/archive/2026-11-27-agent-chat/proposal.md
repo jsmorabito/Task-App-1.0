@@ -9,6 +9,8 @@ the service layer, the AI SDK, `source` on every write — so this phase adds th
 
 ## What Changes
 
+- A bottom **agent bar** (desktop, like Linear's): a tab per open chat — several can be open and working at
+  once — plus the Agent button and the history.
 - A floating **agent chat panel**, opened with ⌘J (Linear's key) or a sidebar/palette entry: streaming replies,
   minimize / expand / close, a chip naming the current page (issue, project or initiative) whose record is given to
   the model as context, and tool calls shown as compact steps linking to what they changed. On phones it is a
@@ -35,7 +37,6 @@ Front doors affected: **web UI** (new panel), **MCP** (refactor only, no behavio
 - Guidance (standing instructions) and skills (saved prompts / slash commands). Later phases.
 - External MCP connectors, web access, code access, coding sessions.
 - Deleting anything through the agent (MCP has no delete tools either).
-- Several chats open at once as tabs; one chat is shown at a time.
 - Multi-user anything; streaming to more than the one browser that asked.
 
 ## Capabilities

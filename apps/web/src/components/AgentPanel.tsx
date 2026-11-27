@@ -8,7 +8,9 @@ import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 
 import {
   AlertCircle,
   ArrowUp,
+  Box,
   Check,
+  Copy,
   History,
   Loader2,
   Maximize2,
@@ -18,6 +20,7 @@ import {
   Sparkles,
   Square,
   SquarePen,
+  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -33,7 +36,6 @@ import Markdown from 'react-markdown';
 import { Link } from 'react-router';
 import remarkGfm from 'remark-gfm';
 import { cn } from 'cn';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -55,22 +57,22 @@ type AgentMessage = UIMessage<Metadata>;
 export function AgentPanel() {
   const panel = useAgentPanel();
   const phone = useIsPhone();
-  // Mounted from the first open on, then only hidden: closing or minimizing mid-reply must not
-  // drop the stream (unmounting useChat would end it).
+  // Mounted from the first open on, then only hidden: a hidden panel's chats keep streaming
+  // (unmounting useChat would end them).
   const [mounted, setMounted] = useState(false);
   if (panel.open && !mounted) setMounted(true);
   if (!mounted) return null;
   return phone ? <PhoneSheet /> : <DesktopPanel />;
 }
 
-/** Puts focus in the message field each time the panel opens or is restored (⌘J from anywhere). */
+/** Puts focus in the shown chat's message field when the panel opens or switches chat (⌘J). */
 function useFocusOnOpen(ref: RefObject<HTMLElement | null>) {
-  const panel = useAgentPanel();
+  const { open, chatId, showHistory } = useAgentPanel();
   useEffect(() => {
-    if (panel.open && !panel.minimized) {
-      ref.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+    if (open && !showHistory) {
+      ref.current?.querySelector<HTMLTextAreaElement>('[data-active-chat] textarea')?.focus();
     }
-  }, [ref, panel.open, panel.minimized]);
+  }, [ref, open, chatId, showHistory]);
 }
 
 function DesktopPanel() {
@@ -82,21 +84,18 @@ function DesktopPanel() {
       ref={ref}
       aria-label="Agent"
       hidden={!panel.open}
-      onKeyDown={closeOnEscape}
+      onKeyDown={hideOnEscape}
       className={cn(
-        'fixed right-4 bottom-4 z-40 flex flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl',
+        // Sits just above the bottom agent bar (AgentBar), at the main panel's right edge.
+        'fixed right-4 bottom-14 z-40 flex flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl',
         !panel.open && 'hidden',
-        panel.minimized
-          ? 'h-10 w-80'
-          : panel.expanded
-            ? 'h-[min(85vh,900px)] w-[min(640px,calc(100vw-2rem))]'
-            : 'h-[min(600px,calc(100vh-2rem))] w-[400px]',
+        panel.expanded
+          ? 'h-[calc(100vh-5rem)] w-[min(640px,calc(100vw-2rem))]'
+          : 'h-[min(560px,calc(100vh-5rem))] w-[400px]',
       )}
     >
       <Header />
-      <div className={cn('flex min-h-0 flex-1 flex-col', panel.minimized && 'hidden')}>
-        <Body />
-      </div>
+      <Body />
     </section>
   );
 }
@@ -108,7 +107,7 @@ function PhoneSheet() {
     <section
       aria-label="Agent"
       hidden={!panel.open}
-      onKeyDown={closeOnEscape}
+      onKeyDown={hideOnEscape}
       className={cn(
         'fixed inset-x-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] text-foreground',
         !panel.open && 'hidden',
@@ -121,11 +120,11 @@ function PhoneSheet() {
   );
 }
 
-/** Esc closes the panel only when pressed inside it, and not when it is closing a popover in it. */
-function closeOnEscape(e: KeyboardEvent) {
+/** Esc hides the panel only when pressed inside it, and not when it is closing a popover in it. */
+function hideOnEscape(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   e.preventDefault();
-  agentPanel.close();
+  agentPanel.hide();
 }
 
 function IconButton({
@@ -158,58 +157,68 @@ function IconButton({
   );
 }
 
+/** Stored chat titles by id, and whether an open tab is an empty, never-sent chat. */
+export function useChatTitles() {
+  const trpc = useTRPC();
+  const panel = useAgentPanel();
+  const chats = useQuery(trpc.agent.list.queryOptions());
+  const titles = new Map(chats.data?.map((c) => [c.id, c.title]));
+  return {
+    loaded: !!chats.data,
+    titles,
+    title: (id: string) => titles.get(id) ?? 'New chat',
+    isEmpty: (id: string) => !!chats.data && !titles.has(id) && !panel.status[id]?.busy,
+  };
+}
+
 function Header({ phone }: { phone?: boolean }) {
   const panel = useAgentPanel();
-  const trpc = useTRPC();
-  const chats = useQuery(trpc.agent.list.queryOptions());
-  const title = panel.showHistory
-    ? 'Chat history'
-    : (chats.data?.find((c) => c.id === panel.chatId)?.title ?? 'New chat');
+  const { title, isEmpty } = useChatTitles();
   return (
     <header
       className={cn(
         'flex shrink-0 items-center gap-1 border-b border-border px-2',
         phone ? 'h-12' : 'h-10',
       )}
-      onDoubleClick={() => !phone && agentPanel.setMinimized(!panel.minimized)}
     >
       <Sparkles className="ml-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <h2 className="min-w-0 flex-1 truncate pl-1 text-sm font-medium">{title}</h2>
+      <h2 className="min-w-0 flex-1 truncate pl-1 text-sm font-medium">
+        {panel.showHistory ? 'Chat history' : title(panel.chatId)}
+      </h2>
       <IconButton
         label="Chat history"
         active={panel.showHistory}
-        onClick={() => {
-          agentPanel.setShowHistory(!panel.showHistory);
-          if (panel.minimized) agentPanel.setMinimized(false);
-        }}
+        onClick={() => agentPanel.setShowHistory(!panel.showHistory)}
       >
         <History />
       </IconButton>
-      <IconButton label="New chat" onClick={() => agentPanel.newChat()}>
+      <IconButton label="New chat" onClick={() => agentPanel.newChat(isEmpty)}>
         <SquarePen />
       </IconButton>
-      {!phone && (
+      {phone ? (
+        <IconButton label="Close" onClick={agentPanel.hide}>
+          <X />
+        </IconButton>
+      ) : (
         <>
           <IconButton
-            label={panel.minimized ? 'Restore' : 'Minimize'}
-            onClick={() => agentPanel.setMinimized(!panel.minimized)}
+            label={`Minimize (${shortcutText(SHORTCUTS.agent)})`}
+            onClick={agentPanel.hide}
           >
             <Minus />
           </IconButton>
           <IconButton
             label={panel.expanded ? 'Shrink' : 'Expand'}
-            onClick={() => {
-              agentPanel.setExpanded(!panel.expanded);
-              agentPanel.setMinimized(false);
-            }}
+            onClick={() => agentPanel.setExpanded(!panel.expanded)}
           >
             {panel.expanded ? <Minimize2 /> : <Maximize2 />}
           </IconButton>
+          {/* Closes this chat's tab in the bottom bar; it stays in the history. */}
+          <IconButton label="Close chat" onClick={() => agentPanel.closeChat(panel.chatId)}>
+            <X />
+          </IconButton>
         </>
       )}
-      <IconButton label={`Close (${shortcutText(SHORTCUTS.agent)})`} onClick={agentPanel.close}>
-        <X />
-      </IconButton>
     </header>
   );
 }
@@ -218,7 +227,6 @@ function Body() {
   const panel = useAgentPanel();
   const trpc = useTRPC();
   const status = useQuery(trpc.agent.status.queryOptions());
-  if (panel.showHistory) return <ChatHistory />;
   if (status.isPending) return <Loading className="m-auto" />;
   if (status.data && !status.data.configured) {
     return (
@@ -236,11 +244,28 @@ function Body() {
       </div>
     );
   }
-  return <ChatLoader key={panel.chatId} chatId={panel.chatId} />;
+  // Every open chat stays mounted (only the shown one is visible), so the others keep working.
+  return (
+    <>
+      {panel.showHistory && <ChatHistory />}
+      {panel.tabs.map((id) => {
+        const shown = id === panel.chatId && !panel.showHistory;
+        return (
+          <div
+            key={id}
+            data-active-chat={shown || undefined}
+            className={cn('flex min-h-0 flex-1 flex-col', !shown && 'hidden')}
+          >
+            <ChatLoader chatId={id} active={shown && panel.open} />
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 /** Loads a stored chat (none yet = a new chat), then mounts the conversation with it. */
-function ChatLoader({ chatId }: { chatId: string }) {
+function ChatLoader({ chatId, active }: { chatId: string; active: boolean }) {
   const trpc = useTRPC();
   const chats = useQuery(trpc.agent.list.queryOptions());
   // Decided once: a new chat joins the list after its first reply, and must not then reload
@@ -250,7 +275,7 @@ function ChatLoader({ chatId }: { chatId: string }) {
   const chat = useQuery({ ...trpc.agent.get.queryOptions({ id: chatId }), enabled: !!known });
   if (known === null || (known && chat.isPending)) return <Loading className="m-auto" />;
   const initial = (known ? (chat.data?.messages ?? []) : []) as AgentMessage[];
-  return <Conversation chatId={chatId} initial={initial} />;
+  return <Conversation chatId={chatId} initial={initial} active={active} />;
 }
 
 // Mirrors the server's tool table: list_* / get_* read, everything else writes.
@@ -259,7 +284,15 @@ const isWriteTool = (name: string) => !/^(list|get)_/.test(name);
 const toolName = (part: Parameters<typeof getToolName>[0]) =>
   getToolName(part).replace(/^mcp__taskapp__/, '');
 
-function Conversation({ chatId, initial }: { chatId: string; initial: AgentMessage[] }) {
+function Conversation({
+  chatId,
+  initial,
+  active,
+}: {
+  chatId: string;
+  initial: AgentMessage[];
+  active: boolean;
+}) {
   const trpc = useTRPC();
   const phone = useIsPhone();
   const queryClient = useQueryClient();
@@ -315,6 +348,8 @@ function Conversation({ chatId, initial }: { chatId: string; initial: AgentMessa
   }, [messages, queryClient]);
 
   const busy = status === 'submitted' || status === 'streaming';
+  // The bottom bar's tab shows a working spinner, then an unread dot if it finished out of sight.
+  useEffect(() => agentPanel.setBusy(chatId, busy), [chatId, busy]);
   // Replies stopped in this session (the server marks them too, for when the chat is reopened).
   const [stopped, setStopped] = useState<ReadonlySet<string>>(new Set());
   const stopReply = () => {
@@ -372,18 +407,20 @@ function Conversation({ chatId, initial }: { chatId: string; initial: AgentMessa
         )}
       </div>
       <form
-        className="shrink-0 border-t border-border p-2"
+        className="shrink-0 p-2"
         onSubmit={(e) => {
           e.preventDefault();
           send();
         }}
       >
-        {context && (
-          <div className="mb-1.5 flex">
-            <Badge variant="secondary" className="max-w-full gap-0.5 pr-0.5 font-normal">
+        {/* Linear's composer: the page being sent on top, the field, then the actions. */}
+        <div className="rounded-lg border border-input bg-background focus-within:border-ring">
+          {context && (
+            <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-1.5 text-xs text-muted-foreground">
+              <ContextIcon kind={context.kind} />
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="truncate">{context.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{context.label}</span>
                 </TooltipTrigger>
                 <TooltipContent>Sent with your messages: {context.label}</TooltipContent>
               </Tooltip>
@@ -392,15 +429,13 @@ function Conversation({ chatId, initial }: { chatId: string; initial: AgentMessa
                 variant="ghost"
                 size="icon-xs"
                 aria-label="Don't send this page"
-                className="size-4 text-muted-foreground hover:text-foreground"
+                className="text-muted-foreground hover:text-foreground"
                 onClick={() => setHiddenFor(`${context.kind}:${context.id}`)}
               >
                 <X />
               </Button>
-            </Badge>
-          </div>
-        )}
-        <div className="flex items-end gap-2">
+            </div>
+          )}
           <Textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -410,32 +445,46 @@ function Conversation({ chatId, initial }: { chatId: string; initial: AgentMessa
                 send();
               }
             }}
-            rows={1}
+            rows={2}
             // A new or reopened chat starts with the cursor in the field (not on phones: the keyboard).
-            autoFocus={!phone}
+            autoFocus={!phone && active}
             placeholder="Ask the agent…"
             aria-label="Message the agent"
-            className="max-h-40 min-h-8 flex-1 resize-none border-0 bg-transparent px-1 py-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-40 min-h-12 resize-none border-0 bg-transparent px-2.5 py-2 shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
-          {busy ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              aria-label="Stop"
-              onClick={stopReply}
-            >
-              <Square className="size-3 fill-current" />
-            </Button>
-          ) : (
-            <Button type="submit" size="icon" aria-label="Send" disabled={!input.trim()}>
-              <ArrowUp />
-            </Button>
-          )}
+          <div className="flex justify-end px-1.5 pb-1.5">
+            {busy ? (
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label="Stop"
+                onClick={stopReply}
+                className="rounded-full"
+              >
+                <Square className="size-2.5 fill-current" />
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                size="icon-sm"
+                aria-label="Send"
+                disabled={!input.trim()}
+                className="rounded-full"
+              >
+                <ArrowUp />
+              </Button>
+            )}
+          </div>
         </div>
       </form>
     </>
   );
+}
+
+function ContextIcon({ kind }: { kind: AgentContext['kind'] }) {
+  const Icon = kind === 'issue' ? Copy : kind === 'project' ? Box : Target;
+  return <Icon className="size-3.5 shrink-0" aria-hidden />;
 }
 
 function errorText(error: Error) {
@@ -584,7 +633,7 @@ function ChatHistory() {
     trpc.agent.delete.mutationOptions({
       meta: { errorToast: "Couldn't delete the chat" },
       onSuccess: (_data, { id }) => {
-        if (id === panel.chatId) agentPanel.newChat();
+        agentPanel.closeChat(id);
         setDeleting(null);
       },
       onSettled: invalidate,

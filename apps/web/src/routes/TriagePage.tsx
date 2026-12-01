@@ -171,10 +171,28 @@ function TriageList({
       )}
       {isPending && <Loading />}
       {groups && groups.length === 0 && (
-        <Empty>
+        <Empty
+          title={teamKey ? `${teamKey} has triage off` : 'Triage is off'}
+          actions={
+            teamKey ? (
+              <Button size="sm" variant="outline" asChild>
+                <Link to={`/team/${teamKey}/settings`}>Team settings</Link>
+              </Button>
+            ) : (
+              <>
+                <Button size="sm" asChild>
+                  <Link to="/settings">Turn on workspace triage</Link>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <Link to="/teams">Turn it on for a team</Link>
+                </Button>
+              </>
+            )
+          }
+        >
           {teamKey
-            ? `${teamKey} has triage off. Turn it on in the team's settings.`
-            : 'Triage is off everywhere. Turn it on for a team in its settings, or for the whole workspace in Settings.'}
+            ? "Issues Claude or an integration creates for this team would wait here for you to accept, decline or route. Turn it on in the team's settings."
+            : "Issues that Claude, webhooks or connectors create wait here until you accept, decline or route them, instead of landing in your lists. Turn it on for the whole workspace (issues without a team) in Settings, or per team in each team's settings."}
         </Empty>
       )}
       {groups &&
@@ -267,11 +285,21 @@ function TriageList({
   );
 }
 
-function Empty({ children }: { children: ReactNode }) {
+function Empty({
+  title,
+  actions,
+  children,
+}: {
+  title?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-16 text-center text-muted-foreground">
       <ArrowRightLeft className="size-6" />
+      {title && <h2 className="text-sm font-medium text-foreground">{title}</h2>}
       <p className="max-w-72 text-sm">{children}</p>
+      {actions && <div className="mt-2 flex flex-wrap justify-center gap-2">{actions}</div>}
     </div>
   );
 }

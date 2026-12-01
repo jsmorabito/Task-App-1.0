@@ -382,17 +382,16 @@ export function Layout() {
           </span>
           {!!unread && <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>}
         </SidebarNavLink>
-        {/* Linear's Triage, one level up: every queue (and the unrouted one) on one page. */}
-        {(triage?.workspace || triageTeams.size > 0) && (
-          <SidebarNavLink to="/triage">
-            <span className="flex items-center gap-2">
-              <NavIcon icon={Split} pixel="split" /> Triage
-            </span>
-            {!!triage?.total && (
-              <span className="text-xs text-muted-foreground tabular-nums">{triage.total}</span>
-            )}
-          </SidebarNavLink>
-        )}
+        {/* Linear's Triage, one level up: every queue (and the unrouted one) on one page. Always
+            listed; with triage off everywhere the page says how to turn it on. */}
+        <SidebarNavLink to="/triage">
+          <span className="flex items-center gap-2">
+            <NavIcon icon={Split} pixel="split" /> Triage
+          </span>
+          {!!triage?.total && (
+            <span className="text-xs text-muted-foreground tabular-nums">{triage.total}</span>
+          )}
+        </SidebarNavLink>
         <SidebarNavLink to="/" end>
           <span className="flex items-center gap-2">
             <NavIcon icon={Copy} pixel="issues" /> All issues

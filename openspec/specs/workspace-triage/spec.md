@@ -83,7 +83,7 @@ The intake team SHALL NOT be listed in the sidebar's Teams section, on the Teams
 
 ### Requirement: Workspace Triage page
 
-`/triage` SHALL show the Unrouted queue first (when workspace triage is on), then one section per triage-enabled regular team with that team's queue, in team hierarchy order, each with a count. Empty sections SHALL be collapsed. The page SHALL support the same keyboard actions as a team Triage page, plus `R` (route) on unrouted rows. `G then T` SHALL open it. The sidebar SHALL show "Triage" with the count of unsnoozed issues across all queues whenever any team or the workspace has triage on. On phones it SHALL be in the Menu.
+`/triage` SHALL show the Unrouted queue first (when workspace triage is on), then one section per triage-enabled regular team with that team's queue, in team hierarchy order, each with a count. Empty sections SHALL be collapsed. The page SHALL support the same keyboard actions as a team Triage page, plus `R` (route) on unrouted rows. `G then T` SHALL open it. The sidebar SHALL always show "Triage" under Inbox, with the count of unsnoozed issues across all queues. While triage is off everywhere, the page SHALL show an empty state that explains triage and links to turning it on for the workspace or a team. On phones it SHALL be in the Menu.
 
 #### Scenario: Roll-up
 

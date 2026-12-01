@@ -1,17 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { getIssuesByIds, resolveIssueRef } from './issues';
+import { OWN_SOURCES } from './sources';
 
 const { inboxState } = schema;
-
-/**
- * Sources that are the owner acting, so their changes never land in the inbox: the app itself,
- * Obsidian (the owner editing the note, which would otherwise flood it on every autosave), and a
- * recurring template (the owner's own scheduled automation, not an external actor), and the in-app
- * agent chat (the owner asked for those changes while watching). Everything else — Claude over MCP,
- * webhooks, other connectors — is news.
- */
-const OWN_SOURCES = ['user', 'obsidian', 'recurring', 'agent-chat'];
 
 const LIMIT = 100;
 

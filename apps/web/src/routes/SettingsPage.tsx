@@ -40,6 +40,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
+import { WorkspaceTriageSection } from '../components/TriageSettings';
 import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
@@ -87,6 +88,7 @@ export function SettingsPage() {
       <ProfileSection />
       <AgentsSection />
       <LabelsSection />
+      <WorkspaceTriageSection />
       <RecurringSection />
       <CalendarSection />
       <TrashSection />

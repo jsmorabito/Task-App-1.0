@@ -23,13 +23,16 @@ const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull(
 
 // Same category model as Linear: every workflow state belongs to one of these types,
 // so "done"/"active" logic never depends on what a team names its states.
+// `triage` (Linear's) is optional: a team has triage on exactly when it has a status of that type.
 export const stateType = pgEnum('state_type', [
+  'triage',
   'backlog',
   'unstarted',
   'started',
   'completed',
   'canceled',
 ]);
+export const teamKind = pgEnum('team_kind', ['team', 'intake']);
 export const projectStatus = pgEnum('project_status', [
   'planned',
   'started',
@@ -60,21 +63,32 @@ export const initiativeStatus = pgEnum('initiative_status', [
   'canceled',
 ]);
 
-export const teams = pgTable('teams', {
-  id: id(),
-  // Short prefix for issue identifiers, e.g. "TSK" -> TSK-12.
-  key: text('key').notNull().unique(),
-  name: text('name').notNull(),
-  // A lucide icon name ("rocket"); null = the key's first letter on a tile.
-  icon: text('icon'),
-  // Linear's sub-teams: a team nested under another (at most 5 levels, no cycles — enforced in
-  // services/teams.ts). A parent's views include its sub-teams' issues, and a sub-team's issues can
-  // use its ancestors' labels.
-  parentId: uuid('parent_id').references((): AnyPgColumn => teams.id, { onDelete: 'set null' }),
-  // Incremented inside the create-issue transaction to hand out issue numbers.
-  issueCounter: integer('issue_counter').notNull().default(0),
-  createdAt: createdAt(),
-});
+export const teams = pgTable(
+  'teams',
+  {
+    id: id(),
+    // Short prefix for issue identifiers, e.g. "TSK" -> TSK-12.
+    key: text('key').notNull().unique(),
+    name: text('name').notNull(),
+    // A lucide icon name ("rocket"); null = the key's first letter on a tile.
+    icon: text('icon'),
+    // Linear's sub-teams: a team nested under another (at most 5 levels, no cycles — enforced in
+    // services/teams.ts). A parent's views include its sub-teams' issues, and a sub-team's issues can
+    // use its ancestors' labels.
+    parentId: uuid('parent_id').references((): AnyPgColumn => teams.id, { onDelete: 'set null' }),
+    // Incremented inside the create-issue transaction to hand out issue numbers.
+    issueCounter: integer('issue_counter').notNull().default(0),
+    // 'intake' = the workspace triage's built-in team (at most one; services/triage.ts): unrouted
+    // issues wait in it. It is hidden from team lists and never nested, defaulted to or moved into.
+    kind: teamKind('kind').notNull().default('team'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('teams_one_intake_idx')
+      .on(t.kind)
+      .where(sql`${t.kind} = 'intake'`),
+  ],
+);
 
 export const workflowStates = pgTable(
   'workflow_states',
@@ -300,6 +314,11 @@ export const issues = pgTable(
     // In the trash (soft-deleted): hidden everywhere but the Trash page and its own URL, restorable
     // until `purgeDeletedIssues()` removes it for good (services/issues.ts).
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    // Snoozed in triage (services/triage.ts): hidden from the queue until `until`, or until a
+    // comment/history row newer than `at` — evaluated at read time, no scheduler. Cleared when the
+    // issue leaves triage.
+    triageSnoozedUntil: timestamp('triage_snoozed_until', { withTimezone: true }),
+    triageSnoozedAt: timestamp('triage_snoozed_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

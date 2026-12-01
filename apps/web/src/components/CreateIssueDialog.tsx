@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Repeat, X } from 'lucide-react';
+import { Box, Repeat, Split, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useMatch } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -21,6 +22,9 @@ import { AssigneePicker, PriorityPicker } from './IssuePickers';
 import { PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
 import { TimeInput } from './TimeInput';
+
+/** The team picker's "No team" choice: the workspace triage (an unrouted issue), while it is on. */
+const UNROUTED = '__unrouted__';
 
 const UNIT_OPTIONS: PickerOption<RecurrenceUnit>[] = RECURRENCE_UNITS.map((u) => ({
   value: u.value,
@@ -49,7 +53,13 @@ export function CreateIssueDialog({
   const { data: projects } = useQuery(trpc.project.list.queryOptions());
 
   const phone = useIsPhone();
-  const [teamKey, setTeamKey] = useState(defaultTeamKey ?? '');
+  // Created from a Triage page: it starts in triage, like an issue from outside (services/triage.ts),
+  // and on the workspace's page with no team (unrouted).
+  const onWorkspaceTriage = !!useMatch('/triage/*');
+  const inTriage = onWorkspaceTriage || !!useMatch('/team/:teamKey/triage/*');
+  const { data: workspace } = useQuery(trpc.triage.workspace.get.queryOptions());
+  const intake = workspace?.enabled ? workspace.team : null;
+  const [teamKey, setTeamKey] = useState(defaultTeamKey ?? (onWorkspaceTriage ? UNROUTED : ''));
   // '' = the server's default status for the team (its first "backlog" one).
   const [stateId, setStateId] = useState('');
   const [title, setTitle] = useState('');
@@ -78,14 +88,20 @@ export function CreateIssueDialog({
 
   // No explicit choice shows the first team in the list, and that is the team sent: `team.list` is
   // in hierarchy order, so it isn't necessarily the server's default (the oldest team).
-  const team = teams?.find((t) => t.key === teamKey) ?? teams?.[0];
+  const unrouted = teamKey === UNROUTED && !!intake;
+  const team = unrouted ? intake : (teams?.find((t) => t.key === teamKey) ?? teams?.[0]);
+  const teamValue = unrouted ? UNROUTED : (team?.key ?? '');
   const { data: states } = useQuery(
     trpc.state.list.queryOptions(
       { teamId: team?.id ?? '' },
       { enabled: !!team, staleTime: 60_000 },
     ),
   );
-  const defaultState = states?.find((s) => s.type === 'backlog') ?? states?.[0];
+  // What the server picks with no status given (see `triage` below): from a Triage page, Triage.
+  const defaultState =
+    (inTriage ? states?.find((s) => s.type === 'triage') : undefined) ??
+    states?.find((s) => s.type === 'backlog') ??
+    states?.[0];
 
   // A time only means something alongside a date.
   const changeDueDate = (value: string) => {
@@ -157,6 +173,7 @@ export function CreateIssueDialog({
     create.mutate({
       teamKey: team?.key ?? (teamKey || undefined),
       stateId: stateId || undefined,
+      triage: inTriage || undefined,
       title,
       description: description || undefined,
       priority,
@@ -185,13 +202,25 @@ export function CreateIssueDialog({
       icon: <MilestoneIcon progress={m.progress} />,
     })),
   ];
-  const teamOptions = (teams ?? []).map((t) => ({
-    value: t.key,
-    label: t.name,
-    keywords: [t.key],
-    indent: t.depth,
-    icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
-  }));
+  const teamOptions: PickerOption<string>[] = [
+    ...(intake
+      ? [
+          {
+            value: UNROUTED,
+            label: 'No team (triage)',
+            keywords: ['unrouted', 'workspace', intake.key],
+            icon: <Split size={14} />,
+          },
+        ]
+      : []),
+    ...(teams ?? []).map((t) => ({
+      value: t.key,
+      label: t.name,
+      keywords: [t.key],
+      indent: t.depth,
+      icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
+    })),
+  ];
   const statusOptions = (states ?? []).map((s) => ({
     value: s.id,
     label: s.name,
@@ -215,7 +244,7 @@ export function CreateIssueDialog({
           title: { value: title, onChange: setTitle },
           description: { value: description, onChange: setDescription },
           team: {
-            value: team?.key ?? '',
+            value: teamValue,
             options: teamOptions,
             onChange: changeTeam,
           },
@@ -306,10 +335,7 @@ export function CreateIssueDialog({
               />
             )}
             <PriorityPicker value={priority} onChange={setPriority} />
-            <AssigneePicker
-              assignee={assignee}
-              onChange={(_name, picked) => setAssignee(picked)}
-            />
+            <AssigneePicker assignee={assignee} onChange={(_name, picked) => setAssignee(picked)} />
             {recurring ? (
               <Button
                 type="button"
@@ -374,9 +400,9 @@ export function CreateIssueDialog({
                 placeholder="Set milestone…"
               />
             )}
-            {teams && teams.length > 1 && (
+            {teams && (teams.length > 1 || intake) && (
               <PickerField
-                value={team!.key}
+                value={teamValue}
                 options={teamOptions}
                 onChange={changeTeam}
                 placeholder="Choose team…"

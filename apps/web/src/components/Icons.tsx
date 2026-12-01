@@ -26,6 +26,20 @@ export function StatusIcon({ type }: { type: StateType }) {
   if (pixel) return <PixelSprite sprite={STATUS[type]} />;
   const common = { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true };
   switch (type) {
+    case 'triage':
+      // Linear's triage: a ring with two opposing arrows — a shape of its own (see Console theme).
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="7" r="5.5" className="stroke-muted-foreground" strokeWidth="1.5" />
+          <path
+            d="M4.5 5.5h5m-1.25-1.25L9.5 5.5 8.25 6.75M9.5 8.5h-5m1.25-1.25L4.5 8.5l1.25 1.25"
+            className="stroke-foreground"
+            strokeWidth="1.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
     case 'backlog':
       return (
         <svg {...common}>

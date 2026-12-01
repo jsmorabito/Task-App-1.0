@@ -31,14 +31,19 @@ export const projectRef = z.uuid();
 export const milestoneRef = z.uuid();
 
 export const createIssueInput = z.object({
-  // Team: by id or key. Defaults to the first team.
+  // Team: by id or key. Without one: the workspace triage (unrouted) while it is on, else the
+  // first team.
   teamId: z.uuid().optional(),
   teamKey: z.string().optional(),
   title: z.string().trim().min(1),
   description: z.string().optional(),
-  // Status: by id or by name (e.g. "In Progress"). Defaults to the team's first "backlog" state.
+  // Status: by id or by name (e.g. "In Progress"). Defaults to the team's Triage when the team has
+  // triage on and the issue comes from outside (not the owner) or `triage` is set; else to the
+  // team's first "backlog" state.
   stateId: z.uuid().optional(),
   state: z.string().optional(),
+  // Created from a Triage view: start in the team's triage like an outside issue would.
+  triage: z.boolean().optional(),
   priority: priority.optional(),
   // "me" (the owner) or an agent's name; an unknown name creates the agent.
   assignee: assigneeName.optional(),
@@ -99,7 +104,11 @@ export const listIssuesInput = z.object({
   includeSubTeams: z.boolean().optional(),
   // State name, case-insensitive.
   status: z.string().optional(),
-  stateType: z.enum(['backlog', 'unstarted', 'started', 'completed', 'canceled']).optional(),
+  // Issues in triage are left out unless this is 'triage' or `includeTriage` is set (like Linear).
+  stateType: z
+    .enum(['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'])
+    .optional(),
+  includeTriage: z.boolean().optional(),
   projectId: z.uuid().optional(),
   milestoneId: z.uuid().optional(),
   // "me" or an agent's name; "none" = unassigned.
@@ -320,3 +329,27 @@ export type AddRelationInput = z.infer<typeof addRelationInput>;
 /** Two issues have at most one relation, so the pair names it. */
 export const removeRelationInput = z.object({ ref: issueRef, otherRef: issueRef });
 export type RemoveRelationInput = z.infer<typeof removeRelationInput>;
+
+// Triage (services/triage.ts). Comments are optional; `teamKey` on accept routes an unrouted issue.
+const triageComment = z.string().max(10_000).optional();
+export const acceptIssueInput = z.object({
+  ref: issueRef,
+  comment: triageComment,
+  teamKey: z.string().trim().min(1).optional(),
+});
+export const declineIssueInput = z.object({ ref: issueRef, comment: triageComment });
+export const routeIssueInput = z.object({
+  ref: issueRef,
+  teamKey: z.string().trim().min(1),
+  // Into the team's workflow (its default status) instead of its triage.
+  accept: z.boolean().optional(),
+  comment: triageComment,
+});
+export const snoozeIssueInput = z.object({
+  ref: issueRef,
+  until: z.iso.datetime({ offset: true }),
+});
+export const listTriageInput = z.object({
+  teamKey: z.string().trim().min(1).optional(),
+  includeSnoozed: z.boolean().optional(),
+});

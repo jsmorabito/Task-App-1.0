@@ -55,6 +55,7 @@ import { LabelsChip } from '../components/Labels';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { ReminderChip, ReminderPhoneModal } from '../components/Reminders';
 import { TrashedBanner } from '../components/TrashedBanner';
+import { TriageBanner } from '../components/Triage';
 import { agentPanel } from '../lib/agentPanel';
 import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
@@ -113,6 +114,9 @@ export function IssuePhoneView({
       <LinkDialog issue={issue} open={linkOpen} onOpenChange={setLinkOpen} />
 
       {trashed && <TrashedBanner issue={issue} className="mx-4 mt-2 rounded-2xl" />}
+      {!trashed && issue.state.type === 'triage' && (
+        <TriageBanner issue={issue} keys={false} className="mx-4 mt-2 rounded-2xl" />
+      )}
       {/* In the trash it can be read but not edited (the server would refuse anyway). */}
       <div inert={trashed} className={cn(trashed && 'opacity-60')}>
         <div className="px-4">

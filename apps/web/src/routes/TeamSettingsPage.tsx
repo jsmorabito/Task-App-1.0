@@ -10,6 +10,7 @@ import { PhoneHeader } from '../components/PhoneHeader';
 import { ParentTeamField } from '../components/ParentTeamPicker';
 import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
 import { TeamStatuses } from '../components/TeamStatuses';
+import { TeamTriageSwitch } from '../components/TriageSettings';
 import { useTabTitle } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
@@ -141,6 +142,16 @@ export function TeamSettingsPage() {
                 onChange={(parentId) => update.mutate({ id: team.id, parentId: parentId || null })}
               />
             </div>
+          </Row>
+        </div>
+
+        <h2 className="mt-10 mb-3 text-sm font-medium">Triage</h2>
+        <div className="divide-y divide-border rounded-lg border border-border bg-panel">
+          <Row
+            label="Triage"
+            hint="Issues from Claude, webhooks and connectors wait here until you accept them"
+          >
+            <TeamTriageSwitch teamId={team.id} teamKey={team.key} />
           </Row>
         </div>
 

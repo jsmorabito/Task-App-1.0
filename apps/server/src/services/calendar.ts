@@ -56,7 +56,7 @@ export async function listCalendarEntries(): Promise<CalendarEntry[]> {
       and(
         isNotNull(issues.dueDate),
         isNull(issues.deletedAt),
-        notInArray(workflowStates.type, ['completed', 'canceled']),
+        notInArray(workflowStates.type, ['triage', 'completed', 'canceled']),
       ),
     )
     .orderBy(asc(issues.dueDate), asc(teams.key), asc(issues.number));

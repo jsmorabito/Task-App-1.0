@@ -18,6 +18,11 @@ const CROSS = ['..FFF', '.FFFFF', 'FFWFWFF', 'FFFWFFF', 'FFWFWFF', '.FFFFF', '..
 
 // 7×7, drawn at 2× = the app's 14px icons.
 export const STATUS = {
+  // A ring with two opposing arrows: shape alone tells it apart (the Console theme is one color).
+  triage: {
+    rows: ['..OOO', '.O...O', 'O.AAAAO', 'O.....O', 'OAAAA.O', '.O...O', '..OOO'],
+    colors: { O: MUTED, A: 'var(--foreground)' },
+  },
   backlog: {
     rows: ['..O.O', '.O...O', '', 'O.....O', '', '.O...O', '..O.O'],
     colors: { O: MUTED },
@@ -69,6 +74,10 @@ export const MILESTONE = {
 
 // Sidebar and settings icons, in the text color.
 export const NAV = {
+  // Two opposing arrows, like lucide's `ArrowRightLeft` (a team's Triage).
+  triage: { rows: ['....O', 'OOOOOO', '....O', '', '..O', '.OOOOOO', '..O'] },
+  // One line splitting in two, like lucide's `Split` (the workspace Triage).
+  split: { rows: ['OO...OO', 'O.....O', '.O...O', '..O.O', '...O', '...O', '...O'] },
   inbox: { rows: ['.OOOOO', '.O...O', 'O.....O', 'OOO.OOO', 'O.OOO.O', 'O.....O', 'OOOOOOO'] },
   issues: { rows: ['OOOOO', 'O...O', 'O.OOOOO', 'O.O...O', 'OOO...O', '..O...O', '..OOOOO'] },
   // A calendar page with two binder rings, like lucide's `CalendarDays`.

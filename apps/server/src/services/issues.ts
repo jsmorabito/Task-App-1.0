@@ -31,6 +31,7 @@ import {
 import { labelIdsFor } from './labels';
 import { assertLiveProject } from './live-projects';
 import { pendingReminder } from './reminders';
+import { isOwnSource } from './sources';
 import {
   createIssueInput,
   type CreateIssueInput,
@@ -183,6 +184,17 @@ export async function listIssues(filter: ListIssuesInput = {}) {
           .where(eq(workflowStates.type, filter.stateType)),
       ),
     );
+  } else if (!filter.includeTriage && !filter.status) {
+    // Triage is outside the workflow: its issues wait on the Triage pages (services/triage.ts).
+    conditions.push(
+      notInArray(
+        issues.stateId,
+        db
+          .select({ id: workflowStates.id })
+          .from(workflowStates)
+          .where(eq(workflowStates.type, 'triage')),
+      ),
+    );
   }
   if (filter.assignee) {
     conditions.push(
@@ -229,7 +241,8 @@ export async function getIssuesByIds(ids: string[]) {
 }
 
 /** Every issue, unpaginated — for connectors that mirror the whole list. */
-export const listAllIssues = () => listIssues({ limit: 1_000_000 });
+export const listAllIssues = ({ includeTriage = false } = {}) =>
+  listIssues({ limit: 1_000_000, includeTriage });
 
 /** `includeDeleted`: also an issue in the trash (the web's issue page shows it with a Restore). */
 export async function getIssue(ref: string, { includeDeleted = false } = {}) {
@@ -326,7 +339,7 @@ async function setIssueLabels(
  * with advancing the template's schedule. */
 export async function createIssueTx(ex: Executor, input: CreateIssueInput, source: string) {
   const team = await resolveTeam(ex, input);
-  const state = await resolveState(ex, team.id, input);
+  const state = await initialState(ex, team, input, source);
   const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;
   const projectId = await projectFor(ex, input);
 
@@ -372,6 +385,32 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
   await recordCreated(ex, issue!.id, source);
   await notifyIssue(ex, { type: 'upsert', id: issue!.id });
   return issue!;
+}
+
+/**
+ * A new issue's status: the one given; else the team's Triage when it has triage on and the issue
+ * comes from outside (a non-own source) or from a Triage view; else the team's default.
+ *
+ * The intake team (workspace triage) only takes new issues while it is on, and they always start in
+ * its Triage: an explicit key there (`teamKey: 'IN'`) must not file an issue, already canceled, in a
+ * team no list shows.
+ */
+async function initialState(
+  ex: Executor,
+  team: { id: string; kind: 'team' | 'intake' },
+  input: CreateIssueInput,
+  source: string,
+) {
+  const intake = team.kind === 'intake';
+  if (intake || (!input.stateId && !input.state && (input.triage || !isOwnSource(source)))) {
+    const [triage] = await ex
+      .select()
+      .from(workflowStates)
+      .where(and(eq(workflowStates.teamId, team.id), eq(workflowStates.type, 'triage')));
+    if (intake && !triage) throw new BadRequestError('Workspace triage is off: pick a team');
+    if (intake || triage) return triage!;
+  }
+  return resolveState(ex, team.id, input);
 }
 
 /** Resolves a new parent for `issueId`; refuses itself and any of its own descendants. */
@@ -479,6 +518,9 @@ export async function updateIssueTx(
   }
   if (state && state.id !== current!.stateId) {
     set.stateId = state.id;
+    // Leaving triage ends a snooze.
+    if (state.type !== 'triage')
+      Object.assign(set, { triageSnoozedUntil: null, triageSnoozedAt: null });
     if (!mapped || state.type !== before.status.type) {
       const now = new Date();
       set.completedAt = state.type === 'completed' ? now : null;
@@ -514,6 +556,9 @@ async function moveToTeam(
 ) {
   const team = await resolveTeam(tx, patch);
   if (team.id === current.teamId) return null;
+  if (team.kind === 'intake') {
+    throw new BadRequestError("Issues can't be moved into the workspace triage");
+  }
 
   const [from] = await tx
     .select()

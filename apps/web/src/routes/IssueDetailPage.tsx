@@ -61,6 +61,7 @@ import {
 import { TimeInput } from '../components/TimeInput';
 import { ShortcutKeys } from '../components/ShortcutKeys';
 import { TrashedBanner, useTrashActions } from '../components/TrashedBanner';
+import { TriageBanner } from '../components/Triage';
 import { recordRecentIssue } from '../lib/recentIssues';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
@@ -230,6 +231,9 @@ function IssueView({ issue }: { issue: IssueDetail }) {
     // preview pane) rather than squeezing it.
     <div className="@container mx-auto max-w-5xl px-6 py-5">
       {trashed && <TrashedBanner issue={issue} className="mb-4" />}
+      {!trashed && issue.state.type === 'triage' && (
+        <TriageBanner issue={issue} keys={keys && ownPage} className="mb-4" />
+      )}
       {/* In the trash it can be read but not edited (the server would refuse anyway). */}
       <div
         inert={trashed}

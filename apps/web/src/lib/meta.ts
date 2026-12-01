@@ -8,6 +8,7 @@ export const PRIORITIES = [
 
 // Display order of status groups in list views.
 export const STATE_TYPE_ORDER = [
+  'triage',
   'started',
   'unstarted',
   'backlog',

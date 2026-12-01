@@ -287,8 +287,11 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
 
   // ── full reconcile (startup, "Sync now", after the DB listener reconnects) ───
   const scan = async () => {
-    const issues = await ctx.issues.list();
-    const known = new Set(issues.map((i) => i.id));
+    // Triage issues too, but only so their notes stay tracked (an issue sent back to triage keeps
+    // its note and base for when it leaves again); they aren't synced while in triage.
+    const all = await ctx.issues.list({ includeTriage: true });
+    const known = new Set(all.map((i) => i.id));
+    const issues = all.filter((i) => i.statusType !== 'triage');
 
     const noteFor = new Map<string, string>();
     const toImport: string[] = [];
@@ -308,6 +311,13 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
       else noteFor.set(id, path);
     }
 
+    for (const issue of all) {
+      if (issue.statusType !== 'triage') continue;
+      const path = noteFor.get(issue.identifier);
+      const entry = files[issue.id];
+      if (path && entry && abs(entry.path) !== path)
+        files[issue.id] = { ...entry, path: rel(path) };
+    }
     for (const issue of issues) {
       const path = noteFor.get(issue.identifier);
       if (path) {
@@ -334,7 +344,9 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
     void enqueue(`issue ${change.id}`, async () => {
       if (change.type === 'deleted') return handleDeleted(change.id);
       const issue = await ctx.issues.get(change.id);
-      if (issue) await syncIssue(issue, true);
+      // Triage is outside the workflow: no note until the issue leaves it (like the full scan,
+      // whose issue list leaves triage out).
+      if (issue && issue.statusType !== 'triage') await syncIssue(issue, true);
     });
   });
 

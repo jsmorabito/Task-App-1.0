@@ -42,7 +42,13 @@ const lockHierarchy = (tx: Executor) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('team-hierarchy'))`);
 
 async function checkNesting(ex: Executor, id: string | undefined, parentId: string) {
-  const all = await ex.select({ id: teams.id, parentId: teams.parentId }).from(teams);
+  const all = await ex
+    .select({ id: teams.id, parentId: teams.parentId, kind: teams.kind })
+    .from(teams);
+  // The workspace triage's intake team stands outside the hierarchy.
+  if (all.some((t) => (t.id === id || t.id === parentId) && t.kind === 'intake')) {
+    throw new BadRequestError("The workspace triage can't be nested or hold teams");
+  }
   const error = nestingError(all, id, parentId);
   if (error) throw new BadRequestError(error);
 }
@@ -138,7 +144,26 @@ async function changeKey(tx: Executor, teamId: string, key: string) {
 
 /** Every team in hierarchy order — each followed by its sub-teams — with `depth` (0 = top level). */
 export async function listTeams() {
-  return treeOrder(await db.select().from(teams).orderBy(asc(teams.createdAt)));
+  return treeOrder(
+    await db.select().from(teams).where(eq(teams.kind, 'team')).orderBy(asc(teams.createdAt)),
+  );
+}
+
+/**
+ * The workspace triage's intake team when workspace triage is on (the team exists and has its
+ * Triage status), else null. Off, the team row stays so its issues keep their identifiers.
+ */
+export async function activeIntakeTeam(ex: Executor) {
+  const [row] = await ex
+    .select({ team: teams })
+    .from(teams)
+    .innerJoin(
+      workflowStates,
+      and(eq(workflowStates.teamId, teams.id), eq(workflowStates.type, 'triage')),
+    )
+    .where(eq(teams.kind, 'intake'))
+    .limit(1);
+  return row?.team ?? null;
 }
 
 /** Ids of the team `ref` names and all its sub-teams (a parent team's views include them). */
@@ -158,12 +183,20 @@ export async function ensureDefaultTeam() {
   if (!existing) await createTeam({ key: 'TSK', name: 'Tasks' });
 }
 
+/**
+ * A team by id or key. With neither: the workspace triage (unrouted issues) while it is on, else
+ * the oldest regular team — never the intake team otherwise.
+ */
 export async function resolveTeam(ex: Executor, ref: { teamId?: string; teamKey?: string }) {
+  if (!ref.teamId && !ref.teamKey) {
+    const intake = await activeIntakeTeam(ex);
+    if (intake) return intake;
+  }
   const where = ref.teamId
     ? eq(teams.id, ref.teamId)
     : ref.teamKey
       ? eq(teams.key, ref.teamKey.toUpperCase())
-      : undefined;
+      : eq(teams.kind, 'team');
   const [team] = await ex.select().from(teams).where(where).orderBy(asc(teams.createdAt)).limit(1);
   if (!team)
     throw new BadRequestError(ref.teamId || ref.teamKey ? 'Unknown team' : 'No teams exist');
@@ -196,4 +229,22 @@ export async function resolveState(
   if (!state)
     throw new BadRequestError(`Unknown status "${ref.stateId ?? ref.state}" for this team`);
   return state;
+}
+
+/**
+ * Creates the workspace triage's intake team (services/triage.ts) with its fixed statuses, Triage
+ * and Canceled. The caller checks that none exists yet.
+ */
+export async function createIntakeTeam(tx: Executor, input: { key: string }) {
+  const key = normalizeKey(input.key);
+  await assertKeyFree(tx, key);
+  const [team] = await tx
+    .insert(teams)
+    .values({ key, name: 'Triage', icon: 'split', kind: 'intake' })
+    .returning();
+  await tx.insert(workflowStates).values([
+    { teamId: team!.id, name: 'Triage', type: 'triage', color: '#e8833a', position: 0 },
+    { teamId: team!.id, name: 'Canceled', type: 'canceled', color: '#8a919e', position: 1 },
+  ]);
+  return team!;
 }

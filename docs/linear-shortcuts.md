@@ -34,7 +34,7 @@ or the browser owns the key).
 | Go to inbox               | G then I | Bound                                |
 | Go to Agent               | G then J | Later                                |
 | Go to my issues           | G then M | Bound (= all issues; single user)    |
-| Go to triage              | G then T | Later (triage)                       |
+| Go to triage              | G then T | Bound (the workspace Triage page)    |
 | Go to drafts              | G then D | Later (drafts)                       |
 | Go to active issues       | G then A | Later (team views)                   |
 | Go to backlog             | G then B | Later (team views)                   |
@@ -195,9 +195,9 @@ request changes ⌘⌥Enter.
 
 Add filter F · Clear all filters ⌥⇧F · Clear last filter ⇧F.
 
-## Triage (all Later)
+## Triage (Bound)
 
-Snooze H · Accept 1 · Decline 2 · Mark as duplicate 3.
+Snooze H · Accept 1 · Decline 2 · Mark as duplicate 3. Ours: Route to team R (an unrouted issue).
 
 ## Editor
 

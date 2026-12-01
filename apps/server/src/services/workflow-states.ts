@@ -4,7 +4,7 @@ import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
 
-const { issues, workflowStates } = schema;
+const { issues, teams, workflowStates } = schema;
 
 type StateType = (typeof workflowStates.$inferSelect)['type'];
 
@@ -14,7 +14,14 @@ type StateType = (typeof workflowStates.$inferSelect)['type'];
  * type" (a team move's fallback, the done button's state, the default for new issues) is
  * well-defined.
  */
-export const STATE_TYPES = ['backlog', 'unstarted', 'started', 'completed', 'canceled'] as const;
+export const STATE_TYPES = [
+  'triage',
+  'backlog',
+  'unstarted',
+  'started',
+  'completed',
+  'canceled',
+] as const;
 const typeRank = (type: StateType) => STATE_TYPES.indexOf(type);
 
 export async function listStates(teamId: string) {
@@ -68,6 +75,14 @@ function assertNameFree(states: { id: string; name: string }[], name: string, ex
   if (clash) throw new BadRequestError(`This team already has a status named "${clash.name}"`);
 }
 
+/** The workspace's intake team has fixed statuses (Triage, Canceled): see services/triage.ts. */
+async function assertEditable(ex: Executor, teamId: string) {
+  const [team] = await ex.select({ kind: teams.kind }).from(teams).where(eq(teams.id, teamId));
+  if (team?.kind === 'intake') {
+    throw new BadRequestError("The workspace triage's statuses can't be changed");
+  }
+}
+
 async function stateById(ex: Executor, id: string) {
   const [state] = await ex.select().from(workflowStates).where(eq(workflowStates.id, id));
   if (!state) throw new NotFoundError('Unknown status');
@@ -80,7 +95,12 @@ export async function createState(input: { teamId: string; name: string; type: S
   return db.transaction(async (tx) => {
     const states = await lockedStates(tx, input.teamId);
     if (states.length === 0) throw new BadRequestError('Unknown team');
+    await assertEditable(tx, input.teamId);
     assertNameFree(states, name);
+    // Triage is one queue per team (turned on and off in team settings).
+    if (input.type === 'triage' && states.some((s) => s.type === 'triage')) {
+      throw new BadRequestError('This team already has a triage status');
+    }
     const [created] = await tx
       .insert(workflowStates)
       .values({ teamId: input.teamId, name, type: input.type, position: states.length })
@@ -99,6 +119,7 @@ export async function updateState(input: { id: string; name: string }) {
   return db.transaction(async (tx) => {
     const current = await stateById(tx, input.id);
     const states = await lockedStates(tx, current.teamId);
+    await assertEditable(tx, current.teamId);
     assertNameFree(states, name, current.id);
     const [updated] = await tx
       .update(workflowStates)
@@ -123,6 +144,7 @@ export async function updateState(input: { id: string; name: string }) {
 export async function reorderStates(input: { teamId: string; ids: string[] }) {
   await db.transaction(async (tx) => {
     const states = await lockedStates(tx, input.teamId);
+    await assertEditable(tx, input.teamId);
     const byId = new Map(states.map((s) => [s.id, s]));
     if (new Set(input.ids).size !== input.ids.length || input.ids.length !== states.length) {
       throw new BadRequestError("Reorder must list each of the team's statuses exactly once");
@@ -139,13 +161,30 @@ export async function reorderStates(input: { teamId: string; ids: string[] }) {
 /**
  * Deletes a status, moving its issues (trashed ones too) to `replacementId`, another status of the
  * same team, through the history like any status change. The last status of a type can't go:
- * other code relies on each type having one (new issues, the done button, team moves).
+ * other code relies on each type having one (new issues, the done button, team moves) — except
+ * triage, which is optional (deleting it turns the team's triage off).
  */
 export async function deleteState(input: { id: string; replacementId: string }, source = 'user') {
   await db.transaction(async (tx) => {
     const current = await stateById(tx, input.id);
+    await assertEditable(tx, current.teamId);
+    await deleteStateTx(tx, input, source);
+  });
+}
+
+/** `deleteState` without the intake-team guard, for services/triage.ts. */
+export async function deleteStateTx(
+  tx: Executor,
+  input: { id: string; replacementId: string },
+  source: string,
+) {
+  {
+    const current = await stateById(tx, input.id);
     const states = await lockedStates(tx, current.teamId);
-    if (!states.some((s) => s.type === current.type && s.id !== current.id)) {
+    if (
+      current.type !== 'triage' &&
+      !states.some((s) => s.type === current.type && s.id !== current.id)
+    ) {
       throw new BadRequestError(`A team needs at least one ${current.type} status`);
     }
     const replacement = states.find((s) => s.id === input.replacementId);
@@ -166,6 +205,8 @@ export async function deleteState(input: { id: string; replacementId: string }, 
         .set({
           stateId: replacement.id,
           updatedAt: now,
+          // Leaving triage ends a snooze (only one triage status per team, so it always leaves).
+          ...(current.type === 'triage' && { triageSnoozedUntil: null, triageSnoozedAt: null }),
           // Like a status picked by hand: a change of type restamps when it was finished.
           ...(sameType
             ? {}
@@ -184,5 +225,5 @@ export async function deleteState(input: { id: string; replacementId: string }, 
       tx,
       states.filter((s) => s.id !== current.id),
     );
-  });
+  }
 }

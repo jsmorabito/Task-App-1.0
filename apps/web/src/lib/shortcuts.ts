@@ -65,6 +65,7 @@ export const SHORTCUTS = {
   openSubIssue: s('Open sub-issue', 'mod+shift+down'),
   goToTeam: s('Go to team', 'ctrl+shift+1-9'),
   goInbox: s('Go to inbox', 'g i'),
+  goTriage: s('Go to triage', 'g t'),
   goMyIssues: s('Go to my issues', 'g m'),
   goAllIssues: s('Go to all issues', 'g e'),
   goUpcoming: s('Go to upcoming', 'g u'),
@@ -115,6 +116,13 @@ export const SHORTCUTS = {
   inboxToggleRead: s('Mark as read/unread', 'u'),
   inboxAllRead: s('Mark all as read', 'alt+u'),
 
+  // Triage (on a Triage page's selected row, or an issue in triage)
+  triageAccept: s('Accept', '1'),
+  triageDecline: s('Decline', '2'),
+  triageDuplicate: s('Mark as duplicate', '3'),
+  triageSnooze: s('Snooze', 'h'),
+  triageRoute: s('Route to team', 'r'),
+
   // Projects
   newProject: s('New project', 'n p'),
   projectStatus: s('Change project status', 'p s'),
@@ -163,6 +171,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       S.openSubIssue,
       S.goToTeam,
       S.goInbox,
+      S.goTriage,
       S.goMyIssues,
       S.goAllIssues,
       S.goUpcoming,
@@ -210,6 +219,10 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       S.addToMilestone,
       S.commentOnIssue,
     ],
+  },
+  {
+    title: 'Triage',
+    shortcuts: [S.triageAccept, S.triageDecline, S.triageDuplicate, S.triageSnooze, S.triageRoute],
   },
   {
     title: 'Projects',

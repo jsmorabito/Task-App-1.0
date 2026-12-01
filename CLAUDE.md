@@ -453,6 +453,33 @@ entry. The list is keyed by the tab id, not `location.key`, so opening rows does
 `/inbox/:ref` to `/issue/:ref`. The web polls (`useInboxUnreadCount`, 60s) because
 inbox events come from other processes and there is no push channel to the browser yet.
 
+### Triage (`services/triage.ts`, `routes/TriagePage.tsx`, web `components/Triage.tsx`)
+
+Linear's Triage, plus a **workspace triage** above the teams'. A team has triage on **exactly when it has a status of type
+`triage`** (first in `STATE_TYPES`; the one type a team may lack — `deleteState` exempts it, a second is refused); the
+toggle is team settings (`enableTriage` / `disableTriage`, which moves waiting issues through the history).
+
+- **Entry rule** (`initialState` in `createIssueTx`): no status given + the team has triage + (a non-own source, or
+  `input.triage` — the web sets it from a Triage page) → Triage. `OWN_SOURCES` lives in `services/sources.ts`, shared with
+  the inbox, so the two can't disagree. Re-syncs never move an issue in or out.
+- **Excluded by default**: `listIssues` drops triage-type issues unless `stateType: 'triage'`, `status` or `includeTriage`
+  — which covers the web lists/boards/palette, MCP `list_issues` and connectors (Obsidian writes no note until an issue
+  leaves triage; its `onChange` also skips them). The calendar feed excludes the type too.
+- **Workspace triage = the intake team** (`teams.kind = 'intake'`, at most one, statuses Triage + Canceled, fixed). Issues
+  created without a team land there while it is on (`resolveTeam` with no ref → `activeIntakeTeam`, else the oldest
+  `kind = 'team'`). Off = its Triage status is deleted (refused while issues wait); **the row stays** so declined issues keep
+  their identifiers and the key/counter carry over. It is hidden from `listTeams`, never nested (`checkNesting`), never a
+  move target (`moveToTeam` refuses it), and its statuses can't be edited. Route = `updateIssueTx({ teamId, stateId })`,
+  i.e. a team move (new number, old identifier resolves).
+- **Snooze** is two columns evaluated at read time (`stillSnoozed`): hidden while `until > now()` and no history/comment row
+  is newer than `snoozed_at`. Snoozing writes no history row (it would wake itself); leaving triage clears both columns.
+- Web: one app-wide `TriageDialogHost` (accept/decline/route/snooze; duplicate is the relation dialog), `TriageBanner` on
+  the issue page (keys only on its own page), `/triage` and `/team/:key/triage` (Inbox-style split view; the keys act on the
+  selection, and an action advances it). **Don't call `useTabTitle` in a split-view list** whose preview (`IssueDetailPage`)
+  sets the tab title too — the two ping-pong into "Maximum update depth exceeded"; titles come from `defaultTitle` in
+  `lib/tabs.tsx`. Sidebar counts poll `triage.counts` (60s). MCP: `list_triage`, `accept_issue`, `decline_issue`,
+  `route_issue`, `snooze_issue`. Behavior specs: the OpenSpec capabilities `triage` and `workspace-triage`.
+
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
 
 Linear's "Remind me": `issue_reminders` rows; at `remind_at` the issue shows up in the inbox ("You asked to be reminded
@@ -835,7 +862,8 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 ## Not built yet (planned)
 
 Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
-same connector running on the Mac against the hosted API) · cycles UI ·
+same connector running on the Mac against the hosted API) · triage rules and local-LLM triage suggestions
+(the planned OpenSpec changes `triage-rules`, `triage-suggestions`) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
 Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.

@@ -17,6 +17,7 @@ import { addComment, createIssue, getIssue, listIssues, updateIssue } from './se
 import { addIssueResource, removeIssueResource } from './services/issue-resources';
 import { addRelation, listRelations, removeRelation } from './services/relations';
 import { clearReminder, setReminder } from './services/reminders';
+import { acceptIssue, declineIssue, listTriage, routeIssue, snoozeIssue } from './services/triage';
 import {
   createMilestone,
   listMilestones,
@@ -36,6 +37,11 @@ import {
   updateProject,
 } from './services/projects';
 import {
+  acceptIssueInput,
+  declineIssueInput,
+  listTriageInput,
+  routeIssueInput,
+  snoozeIssueInput,
   addIssueResourceInput,
   addProjectCommentInput,
   addRelationInput,
@@ -250,7 +256,7 @@ export const TOOLS: ToolDef[] = [
     name: 'list_issues',
     write: false,
     description:
-      "List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text. A team filter includes its sub-teams' issues unless includeSubTeams is false.",
+      "List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text. A team filter includes its sub-teams' issues unless includeSubTeams is false. Issues waiting in triage are left out unless stateType is 'triage' or includeTriage is true (list_triage shows the queues).",
     input: listIssuesInput.shape,
     run: async (args) => (await listIssues(args)).map(summarize),
   }),
@@ -268,7 +274,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_issue',
     write: true,
     description:
-      'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" or an agent name. Status by name (default Todo). Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
+      'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" or an agent name. Status by name; without one, an issue you create lands in the team\'s triage when it has triage on (for the owner to accept), else in its Backlog. Without a team it goes to the workspace triage (unrouted) when that is on, else to the first team. Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
     input: createIssueInput.shape,
     run: async (args, ctx) => await createIssue(args, ctx.source),
   }),
@@ -362,6 +368,59 @@ export const TOOLS: ToolDef[] = [
     input: { ref: issueRef },
     run: async ({ ref }) => {
       await clearReminder(ref);
+      return { ok: true };
+    },
+  }),
+
+  tool({
+    name: 'list_triage',
+    write: false,
+    description:
+      'List the triage queues: issues waiting for the owner to accept, decline, mark as duplicate or snooze, grouped by team, newest first. The workspace triage (unrouted issues, with no team yet) comes first. Filter by team key; snoozed issues are left out unless includeSnoozed.',
+    input: listTriageInput.shape,
+    run: async (args) =>
+      (await listTriage(args)).map((g) => ({
+        team: g.team.key,
+        unrouted: g.team.kind === 'intake',
+        issues: g.issues.map((i) => ({ ...summarize(i), snoozed: i.snoozed })),
+      })),
+  }),
+
+  tool({
+    name: 'accept_issue',
+    write: true,
+    description:
+      "Accept an issue in triage into its team's workflow (the team's default status), with an optional comment. An unrouted issue needs `teamKey`: it is moved there and accepted.",
+    input: acceptIssueInput.shape,
+    run: async ({ ref, ...rest }, ctx) => summarize(await acceptIssue(ref, rest, ctx.source)),
+  }),
+
+  tool({
+    name: 'decline_issue',
+    write: true,
+    description:
+      'Decline an issue in triage: it is canceled, with an optional comment saying why. To mark it as a duplicate instead, use add_relation with kind duplicateOf.',
+    input: declineIssueInput.shape,
+    run: async ({ ref, ...rest }, ctx) => summarize(await declineIssue(ref, rest, ctx.source)),
+  }),
+
+  tool({
+    name: 'route_issue',
+    write: true,
+    description:
+      "Route an issue in triage (usually an unrouted one) to a team: it gets that team's next identifier (the old one still resolves) and lands in that team's triage, or in its default status with accept: true or when the team has triage off.",
+    input: routeIssueInput.shape,
+    run: async ({ ref, ...rest }, ctx) => summarize(await routeIssue(ref, rest, ctx.source)),
+  }),
+
+  tool({
+    name: 'snooze_issue',
+    write: true,
+    description:
+      'Snooze an issue in triage: hidden from the queue until `until` (ISO 8601 with an offset, in the future) or until something new happens to it, whichever comes first.',
+    input: snoozeIssueInput.shape,
+    run: async ({ ref, until }) => {
+      await snoozeIssue(ref, new Date(until));
       return { ok: true };
     },
   }),

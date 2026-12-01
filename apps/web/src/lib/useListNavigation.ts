@@ -265,6 +265,8 @@ export function useListNavigation({
 
   return {
     selected,
+    /** Select a row from outside (a Triage page after an action moves on to the next issue). */
+    select: (id: string | null) => setSelectedId(id),
     rowProps: (id: string) => ({
       'data-row-id': id,
       'data-selected': id === selected,

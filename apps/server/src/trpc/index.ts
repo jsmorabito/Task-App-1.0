@@ -15,6 +15,7 @@ import { projectRouter } from './routers/project';
 import { projectActivityRouter } from './routers/project-activity';
 import { recurringIssueRouter } from './routers/recurring-issue';
 import { reminderRouter } from './routers/reminder';
+import { triageRouter } from './routers/triage';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { procedure, router } from './trpc';
 
@@ -30,6 +31,7 @@ export const appRouter = router({
   issue: issueRouter,
   recurringIssue: recurringIssueRouter,
   reminder: reminderRouter,
+  triage: triageRouter,
   inbox: inboxRouter,
   favorite: favoriteRouter,
   connector: connectorRouter,

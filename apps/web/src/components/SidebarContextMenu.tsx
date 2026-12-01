@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeft,
   CalendarDays,
   ChevronDown,
   ExternalLink,
@@ -239,6 +240,11 @@ function TeamMenuItems({ team, onNewIssue }: { team: SidebarTeam; onNewIssue: ()
       <ContextMenuItem asChild>
         <Link to={`${path}/week`}>
           <CalendarDays /> Week board
+        </Link>
+      </ContextMenuItem>
+      <ContextMenuItem asChild>
+        <Link to={`${path}/triage`}>
+          <ArrowRightLeft /> Triage
         </Link>
       </ContextMenuItem>
       <ContextMenuSeparator />

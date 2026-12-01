@@ -10,7 +10,7 @@ export type ConnectorIssue = {
   description: string;
   /** Workflow state name, e.g. "In Progress". */
   status: string;
-  statusType: 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled';
+  statusType: 'triage' | 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled';
   /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
   priority: number;
   /** YYYY-MM-DD */
@@ -90,7 +90,8 @@ export interface ConnectorContext {
 
   /** Direct access to issues, for connectors that mirror the whole task list (two-way sync). */
   issues: {
-    list(): Promise<ConnectorIssue[]>;
+    /** Every live issue, except those in triage unless `includeTriage`. */
+    list(opts?: { includeTriage?: boolean }): Promise<ConnectorIssue[]>;
     /** By uuid or identifier. Null when it doesn't exist. */
     get(ref: string): Promise<ConnectorIssue | null>;
     create(input: NewIssue): Promise<ConnectorIssue>;

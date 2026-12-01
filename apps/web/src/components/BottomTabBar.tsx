@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChevronsUpDown,
   Copy,
+  Split,
   Inbox,
   Plus,
   Search,
@@ -142,6 +143,11 @@ export function BottomTabBar({
             <Sparkles /> Agent
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to="/triage">
+              <Split /> Triage
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link to="/initiatives">
               <Target /> Initiatives

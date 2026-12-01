@@ -41,11 +41,16 @@ function Root() {
           if (!unauthorized(error)) toastMutationError(error, mutation.meta);
         },
         // The sidebar's favorites show names and statuses that almost any change can touch
-        // (rename, status, trash, delete). One small query, so refresh it after every write.
+        // (rename, status, trash, delete). One small query, so refresh it after every write. The
+        // triage queues and counts likewise: any status change, a duplicate mark or a comment (which
+        // wakes a snoozed issue) can move an issue in or out of them.
         onSettled: (_data, _error, _variables, _context, mutation) =>
           mutation.meta?.refreshFavorites === false
             ? undefined
-            : client.invalidateQueries({ queryKey: [['favorite', 'list']] }),
+            : Promise.all([
+                client.invalidateQueries({ queryKey: [['favorite', 'list']] }),
+                client.invalidateQueries({ queryKey: [['triage']] }),
+              ]),
       }),
       defaultOptions: {
         queries: {

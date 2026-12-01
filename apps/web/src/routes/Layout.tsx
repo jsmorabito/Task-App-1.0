@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import {
   Box,
   CalendarDays,
+  ArrowRightLeft,
   Copy,
   Inbox,
   List,
@@ -12,11 +13,13 @@ import {
   Search,
   Settings,
   Sparkles,
+  Split,
   SquarePen,
   Target,
   type LucideIcon,
 } from 'lucide-react';
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -45,6 +48,7 @@ import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { RelationDialogHost } from '../components/IssueRelations';
+import { TriageDialogHost } from '../components/Triage';
 import { SidebarNavLink, SidebarTeamLink } from '../components/SidebarContextMenu';
 import { SidebarFavorites } from '../components/SidebarFavorites';
 import { SidebarSection } from '../components/SidebarSection';
@@ -52,6 +56,8 @@ import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
+import { useTriageCounts } from '../lib/useTriageCounts';
+import { TeamIndent } from '../components/TeamIcon';
 import { useTRPC } from '../lib/trpc';
 import { SHORTCUTS } from '../lib/shortcuts';
 import { digitOf, modKeyLabel, useShortcut } from '../lib/useShortcut';
@@ -125,6 +131,8 @@ export function Layout() {
     [teams, foldedTeams, currentTeamId],
   );
   const unread = useInboxUnreadCount();
+  const triage = useTriageCounts();
+  const triageTeams = new Set(triage?.teamKeys);
   const [creating, setCreating] = useState(false);
   // The team a team row's "New issue" picked; otherwise the dialog defaults to the current team.
   const [createTeamKey, setCreateTeamKey] = useState<string>();
@@ -253,6 +261,7 @@ export function Layout() {
   useShortcut(SHORTCUTS.toggleSidebar, toggleSidebar, { inFields: true });
 
   useShortcut(SHORTCUTS.goInbox, () => navigate('/inbox'));
+  useShortcut(SHORTCUTS.goTriage, () => navigate('/triage'));
   useShortcut(SHORTCUTS.goMyIssues, () => navigate('/'));
   useShortcut(SHORTCUTS.goAllIssues, () => navigate('/'));
   useShortcut(SHORTCUTS.goUpcoming, () => navigate('/upcoming'));
@@ -373,6 +382,17 @@ export function Layout() {
           </span>
           {!!unread && <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>}
         </SidebarNavLink>
+        {/* Linear's Triage, one level up: every queue (and the unrouted one) on one page. */}
+        {(triage?.workspace || triageTeams.size > 0) && (
+          <SidebarNavLink to="/triage">
+            <span className="flex items-center gap-2">
+              <NavIcon icon={Split} pixel="split" /> Triage
+            </span>
+            {!!triage?.total && (
+              <span className="text-xs text-muted-foreground tabular-nums">{triage.total}</span>
+            )}
+          </SidebarNavLink>
+        )}
         <SidebarNavLink to="/" end>
           <span className="flex items-center gap-2">
             <NavIcon icon={Copy} pixel="issues" /> All issues
@@ -444,20 +464,34 @@ export function Layout() {
           }
         >
           {teamRows.map(({ team, hasChildren, holdsCurrent }) => (
-            <SidebarTeamLink
-              key={team.id}
-              team={team}
-              holdsCurrent={holdsCurrent}
-              fold={
-                hasChildren
-                  ? { open: !foldedTeams.has(team.id), toggle: () => toggleTeamFold(team.id) }
-                  : undefined
-              }
-              onNewIssue={(key) => {
-                setCreateTeamKey(key);
-                setCreating(true);
-              }}
-            />
+            <Fragment key={team.id}>
+              <SidebarTeamLink
+                team={team}
+                holdsCurrent={holdsCurrent}
+                fold={
+                  hasChildren
+                    ? { open: !foldedTeams.has(team.id), toggle: () => toggleTeamFold(team.id) }
+                    : undefined
+                }
+                onNewIssue={(key) => {
+                  setCreateTeamKey(key);
+                  setCreating(true);
+                }}
+              />
+              {triageTeams.has(team.key) && (
+                <SidebarNavLink to={`/team/${team.key}/triage`}>
+                  <span className="flex items-center gap-2">
+                    <TeamIndent depth={team.depth + 1} />
+                    <NavIcon icon={ArrowRightLeft} pixel="triage" /> Triage
+                  </span>
+                  {!!triage?.byTeam[team.id] && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {triage.byTeam[team.id]}
+                    </span>
+                  )}
+                </SidebarNavLink>
+              )}
+            </Fragment>
           ))}
         </SidebarSection>
       </div>
@@ -614,6 +648,7 @@ export function Layout() {
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <RelationDialogHost />
+      <TriageDialogHost />
       <AgentPanel />
 
       {creating && (

@@ -21,6 +21,7 @@ function defaultTitle(path: string): string {
   const pathname = path.split('?')[0];
   if (pathname === '/') return 'All issues';
   if (pathname === '/inbox' || pathname.startsWith('/inbox/')) return 'Inbox';
+  if (pathname === '/triage' || pathname.startsWith('/triage/')) return 'Triage';
   if (pathname === '/week') return 'Week';
   if (pathname === '/upcoming' || pathname.startsWith('/upcoming/')) return 'Upcoming';
   if (pathname === '/projects') return 'Projects';
@@ -29,6 +30,8 @@ function defaultTitle(path: string): string {
   if (pathname === '/settings') return 'Settings';
   const teamWeek = pathname.match(/^\/team\/([^/]+)\/week$/);
   if (teamWeek) return `${safeDecodeURIComponent(teamWeek[1])} week`;
+  const teamTriage = pathname.match(/^\/team\/([^/]+)\/triage(\/|$)/);
+  if (teamTriage) return `${safeDecodeURIComponent(teamTriage[1])} triage`;
   const teamSettings = pathname.match(/^\/team\/([^/]+)\/settings$/);
   if (teamSettings) return `${safeDecodeURIComponent(teamSettings[1])} settings`;
   const team = pathname.match(/^\/team\/([^/]+)$/);

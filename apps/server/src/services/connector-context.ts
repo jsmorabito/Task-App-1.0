@@ -85,8 +85,8 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
     setStatus: (status) => void statuses.set(connectorId, status),
 
     issues: {
-      async list() {
-        return (await listAllIssues()).map(toConnectorIssue);
+      async list(opts) {
+        return (await listAllIssues(opts)).map(toConnectorIssue);
       },
 
       async get(ref) {

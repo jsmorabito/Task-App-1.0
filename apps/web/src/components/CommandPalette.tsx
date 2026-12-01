@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowRightLeft,
   Box,
   CalendarDays,
   Gamepad2,
@@ -12,6 +13,7 @@ import {
   Plus,
   Settings,
   Sparkles,
+  Split,
   Sun,
   Tag,
   Target,
@@ -20,6 +22,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
+import { useTriageCounts } from '../lib/useTriageCounts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router';
 import {
@@ -174,6 +177,7 @@ export function CommandPalette({
     trpc.initiative.list.queryOptions(undefined, { enabled: open && page === 'open-initiative' }),
   );
   const favorites = useFavorites();
+  const triageKeys = useTriageCounts()?.teamKeys;
 
   const query = search.trim();
 
@@ -188,6 +192,13 @@ export function CommandPalette({
         keywords: ['notifications'],
         Icon: Inbox,
         run: go('/inbox'),
+      },
+      {
+        id: 'nav-triage',
+        label: 'Triage',
+        keywords: ['unrouted', 'intake', 'accept', 'decline'],
+        Icon: Split,
+        run: go('/triage'),
       },
       { id: 'nav-all', label: 'All issues', Icon: ListTodo, run: go('/') },
       { id: 'nav-projects', label: 'Projects', Icon: Box, run: go('/projects') },
@@ -231,6 +242,18 @@ export function CommandPalette({
           Icon: CalendarDays,
           run: go(`/team/${team.key}/week`),
         },
+        ...(triageKeys?.includes(team.key)
+          ? [
+              {
+                id: `nav-team-${team.key}-triage`,
+                label: `${team.name} triage`,
+                hint: team.key,
+                keywords: [team.key, 'team', 'triage'],
+                Icon: ArrowRightLeft,
+                run: go(`/team/${team.key}/triage`),
+              },
+            ]
+          : []),
       ]),
       { id: 'nav-settings', label: 'Settings', Icon: Settings, run: go('/settings') },
       {
@@ -248,7 +271,7 @@ export function CommandPalette({
         run: go('/trash'),
       },
     ];
-  }, [teams, allIcons, navigate]);
+  }, [teams, allIcons, navigate, triageKeys]);
 
   const actions: Cmd[] = [
     {

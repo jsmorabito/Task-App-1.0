@@ -163,7 +163,7 @@ Each triage-enabled team SHALL have a Triage page at `/team/:key/triage`, listin
 
 ### Requirement: Triage over MCP
 
-The MCP server and the agent chat SHALL offer `list_triage` (optionally by team, optionally including snoozed issues), `accept_issue`, `decline_issue` (each with an optional comment) and `snooze_issue` (with an until time). They SHALL behave exactly like the web actions. Marking a duplicate SHALL stay `add_relation` with kind `duplicateOf`.
+The MCP server and the agent chat SHALL offer `list_triage` (optionally by team, optionally including snoozed issues), `accept_issue`, `decline_issue` (each with an optional comment) `snooze_issue` (with an until time) and `unsnooze_issue`, plus `set_team_triage` (on, or off with an optional replacement status), `set_workspace_triage` (on with a key, or off) and `get_triage_status` (where triage is on and how many issues wait in each queue). They SHALL behave exactly like the web actions. Marking a duplicate SHALL stay `add_relation` with kind `duplicateOf`.
 
 #### Scenario: Claude accepts
 

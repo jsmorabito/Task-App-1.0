@@ -17,7 +17,20 @@ import { addComment, createIssue, getIssue, listIssues, updateIssue } from './se
 import { addIssueResource, removeIssueResource } from './services/issue-resources';
 import { addRelation, listRelations, removeRelation } from './services/relations';
 import { clearReminder, setReminder } from './services/reminders';
-import { acceptIssue, declineIssue, listTriage, routeIssue, snoozeIssue } from './services/triage';
+import {
+  acceptIssue,
+  declineIssue,
+  disableTriage,
+  disableWorkspaceTriage,
+  enableTriage,
+  enableWorkspaceTriage,
+  getWorkspaceTriage,
+  listTriage,
+  routeIssue,
+  snoozeIssue,
+  triageCounts,
+  unsnoozeIssue,
+} from './services/triage';
 import {
   createMilestone,
   listMilestones,
@@ -185,7 +198,7 @@ export const TOOLS: ToolDef[] = [
     name: 'add_status',
     write: true,
     description:
-      "Add a status to a team, at the end of its type's group. Type is one of backlog, unstarted, started, completed, canceled.",
+      "Add a status to a team, at the end of its type's group. Type is one of backlog, unstarted, started, completed, canceled. To turn a team's triage on, use set_team_triage.",
     input: {
       teamKey: z.string().trim().min(1),
       name: z.string().trim().min(1),
@@ -274,7 +287,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_issue',
     write: true,
     description:
-      'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" or an agent name. Status by name; without one, an issue you create lands in the team\'s triage when it has triage on (for the owner to accept), else in its Backlog. Without a team it goes to the workspace triage (unrouted) when that is on, else to the first team. Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
+      'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" or an agent name. Status by name; without one, an issue from MCP lands in the team\'s triage when it has triage on (for the owner to accept), else in its Backlog — from the in-app agent only with `triage: true`, since it acts for the owner. Without a team it goes to the workspace triage (unrouted) when that is on, else to the first team. Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
     input: createIssueInput.shape,
     run: async (args, ctx) => await createIssue(args, ctx.source),
   }),
@@ -422,6 +435,87 @@ export const TOOLS: ToolDef[] = [
     run: async ({ ref, until }) => {
       await snoozeIssue(ref, new Date(until));
       return { ok: true };
+    },
+  }),
+
+  tool({
+    name: 'unsnooze_issue',
+    write: true,
+    description: 'Bring a snoozed triage issue back into its queue now.',
+    input: { ref: issueRef },
+    run: async ({ ref }) => {
+      await unsnoozeIssue(ref);
+      return { ok: true };
+    },
+  }),
+
+  tool({
+    name: 'get_triage_status',
+    write: false,
+    description:
+      'Where triage is on and how much is waiting: whether the workspace triage (unrouted issues) is on and its key, the teams with triage on, and the number of unsnoozed issues waiting in each queue and in all.',
+    input: {},
+    run: async () => {
+      const [counts, workspace] = await Promise.all([triageCounts(), getWorkspaceTriage()]);
+      const keyOf = new Map(
+        [...(workspace.team ? [workspace.team] : []), ...(await listTeams())].map((t) => [
+          t.id,
+          t.key,
+        ]),
+      );
+      return {
+        workspace: { enabled: workspace.enabled, key: workspace.team?.key ?? null },
+        teams: counts.teamKeys,
+        waiting: {
+          total: counts.total,
+          byTeam: Object.fromEntries(
+            Object.entries(counts.byTeam).map(([id, n]) => [keyOf.get(id) ?? id, n]),
+          ),
+        },
+      };
+    },
+  }),
+
+  tool({
+    name: 'set_team_triage',
+    write: true,
+    description:
+      "Turn a team's triage on or off. On adds a Triage status (a no-op when it has one): issues from MCP, webhooks and connectors then wait there for the owner. Off removes it; issues still waiting move to `replacement` (a status name of the team), by default the team\'s default status (Backlog).",
+    input: {
+      teamKey: z.string().trim().min(1),
+      enabled: z.boolean(),
+      replacement: z
+        .string()
+        .trim()
+        .min(1)
+        .optional()
+        .describe('Turning off: the status waiting issues move to'),
+    },
+    run: async ({ teamKey, enabled, replacement }, ctx) => {
+      const team = await resolveTeam(db, { teamKey });
+      if (enabled) await enableTriage(team.id);
+      else {
+        const repl = replacement ? (await statusIn(teamKey, replacement)).state.id : undefined;
+        await disableTriage(team.id, repl, ctx.source);
+      }
+      return { team: team.key, triage: enabled };
+    },
+  }),
+
+  tool({
+    name: 'set_workspace_triage',
+    write: true,
+    description:
+      'Turn the workspace triage on or off: one queue above the teams for issues created without a team, which the owner routes to a team. On creates its intake team with `key` (e.g. "IN"; reused from before when it existed); off is refused while unrouted issues are waiting.',
+    input: {
+      enabled: z.boolean(),
+      key: z.string().trim().min(1).optional().describe('Turning on for the first time: its key'),
+    },
+    run: async ({ enabled, key }, ctx) => {
+      if (enabled) await enableWorkspaceTriage({ key });
+      else await disableWorkspaceTriage(ctx.source);
+      const ws = await getWorkspaceTriage();
+      return { enabled: ws.enabled, key: ws.team?.key ?? null };
     },
   }),
 

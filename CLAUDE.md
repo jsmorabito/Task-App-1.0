@@ -478,7 +478,8 @@ toggle is team settings (`enableTriage` / `disableTriage`, which moves waiting i
   selection, and an action advances it). **Don't call `useTabTitle` in a split-view list** whose preview (`IssueDetailPage`)
   sets the tab title too — the two ping-pong into "Maximum update depth exceeded"; titles come from `defaultTitle` in
   `lib/tabs.tsx`. Sidebar counts poll `triage.counts` (60s). MCP: `list_triage`, `accept_issue`, `decline_issue`,
-  `route_issue`, `snooze_issue`. Behavior specs: the OpenSpec capabilities `triage` and `workspace-triage`.
+  `route_issue`, `snooze_issue`, `unsnooze_issue`, `get_triage_status`, `set_team_triage`, `set_workspace_triage`
+  (the agent chat creates into triage only with `create_issue({ triage: true })`: it's an own source). Behavior specs: the OpenSpec capabilities `triage` and `workspace-triage`.
 
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
 

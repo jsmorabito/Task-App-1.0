@@ -21,6 +21,7 @@ import {
   triageCounts,
   unsnoozeIssue,
 } from '../../services/triage';
+import { dismissSuggestions, getSuggestions } from '../../services/triage-suggestions';
 import { procedure, router } from '../trpc';
 
 export const triageRouter = router({
@@ -47,6 +48,13 @@ export const triageRouter = router({
   disable: procedure
     .input(z.object({ teamId: z.uuid(), replacementStateId: z.uuid().optional() }))
     .mutation(({ input }) => disableTriage(input.teamId, input.replacementStateId)),
+  // Model-made suggestions for an issue in triage; computed on first request, then cached.
+  suggestions: procedure
+    .input(z.object({ ref: issueRef, refresh: z.boolean().optional() }))
+    .query(({ input }) => getSuggestions(input.ref, { refresh: input.refresh })),
+  dismissSuggestions: procedure
+    .input(z.object({ ref: issueRef }))
+    .mutation(({ input }) => dismissSuggestions(input.ref)),
   workspace: router({
     get: procedure.query(() => getWorkspaceTriage()),
     enable: procedure

@@ -1,6 +1,12 @@
 import type { AppRouter } from '@task-app/server/trpc';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createTRPCClient, httpBatchLink, TRPCClientError } from '@trpc/client';
+import {
+  createTRPCClient,
+  httpBatchLink,
+  httpLink,
+  splitLink,
+  TRPCClientError,
+} from '@trpc/client';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
@@ -73,7 +79,15 @@ function Root() {
   });
   const [trpcClient] = useState(() =>
     createTRPCClient<AppRouter>({
-      links: [httpBatchLink({ url: '/trpc', transformer: superjson })],
+      links: [
+        // Triage suggestions wait on a language model (over a minute with a local one): sent on their
+        // own, so they never hold up the queries batched with them.
+        splitLink({
+          condition: (op) => op.path === 'triage.suggestions',
+          true: httpLink({ url: '/trpc', transformer: superjson }),
+          false: httpBatchLink({ url: '/trpc', transformer: superjson }),
+        }),
+      ],
     }),
   );
 

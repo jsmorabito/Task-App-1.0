@@ -32,6 +32,7 @@ import {
   unsnoozeIssue,
 } from './services/triage';
 import { createRule, listRules, reorderRules, updateRule } from './services/triage-rules';
+import { getSuggestions } from './services/triage-suggestions';
 import {
   createMilestone,
   listMilestones,
@@ -521,6 +522,28 @@ export const TOOLS: ToolDef[] = [
       else await disableWorkspaceTriage(ctx.source);
       const ws = await getWorkspaceTriage();
       return { enabled: ws.enabled, key: ws.team?.key ?? null };
+    },
+  }),
+
+  tool({
+    name: 'get_triage_suggestions',
+    write: false,
+    description:
+      'Model-made suggestions for an issue in triage: the team for an unrouted issue, labels to add and likely duplicates, each with a reason (computed the first time, then cached until its title, description or team changes; it can take a while with a local model). Returns `available: false` with a reason when there are none (not in triage, no model configured, or TRIAGE_SUGGESTIONS=off). To act on one, use route_issue, update_issue (labels) or add_relation (duplicateOf).',
+    input: { ref: issueRef, refresh: z.boolean().optional().describe('Retry after a failure') },
+    run: async ({ ref, refresh }) => {
+      const s = await getSuggestions(ref, { refresh });
+      if (!s.available || s.status === 'failed') return s;
+      return {
+        available: true,
+        team: s.team && { key: s.team.key, name: s.team.name, reason: s.team.reason },
+        labels: s.labels,
+        duplicates: s.duplicates.map(({ identifier, title, reason }) => ({
+          identifier,
+          title,
+          reason,
+        })),
+      };
     },
   }),
 

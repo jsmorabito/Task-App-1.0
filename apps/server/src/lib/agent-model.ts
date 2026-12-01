@@ -84,3 +84,54 @@ export function agentModel(
     supportsStructuredOutputs: true,
   })(config.model);
 }
+
+// --- Triage suggestions ----------------------------------------------------------------------------
+
+export type SuggestionEnv = AgentEnv & { TRIAGE_SUGGESTIONS: 'on' | 'off' };
+
+export type SuggestionConfig =
+  | { available: true; provider: AgentEnv['AGENT_PROVIDER']; model: string }
+  | { available: false; reason: string };
+
+/**
+ * Whether triage suggestions can run: the agent's model, unless turned off. Pure, like `agentConfig`.
+ */
+export function suggestionConfig(e: SuggestionEnv): SuggestionConfig {
+  if (e.TRIAGE_SUGGESTIONS === 'off') {
+    return { available: false, reason: 'Triage suggestions are off (TRIAGE_SUGGESTIONS=off)' };
+  }
+  const agent = agentConfig(e);
+  if (!agent.configured) {
+    return { available: false, reason: `No model configured (set ${agent.missing.join(', ')})` };
+  }
+  return { available: true, provider: agent.provider, model: agent.model };
+}
+
+/** A tool-less model for one structured call (triage suggestions), on the agent's provider. */
+export function suggestionModel(
+  e: AgentEnv,
+  config: SuggestionConfig & { available: true },
+): LanguageModel {
+  if (config.provider === 'claude-code') {
+    return claudeCode(config.model, {
+      // Same lockdown as the agent chat, and no tools at all: one answer, nothing else.
+      tools: [],
+      allowedTools: [],
+      permissionPrompts: 'none',
+      settingSources: [],
+      cwd: tmpdir(),
+      persistSession: false,
+      maxTurns: 1,
+      env: { ANTHROPIC_API_KEY: undefined, ANTHROPIC_AUTH_TOKEN: undefined },
+    });
+  }
+  return agentModel(
+    e,
+    { configured: true, provider: config.provider, model: config.model },
+    {
+      tools: {},
+      system: '',
+      maxTurns: 1,
+    },
+  );
+}

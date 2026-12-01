@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentConfig, type AgentEnv } from './agent-model';
+import { agentConfig, suggestionConfig, type AgentEnv } from './agent-model';
 
 const base: AgentEnv = {
   AGENT_PROVIDER: 'openai-compatible',
@@ -48,4 +48,24 @@ test('agentConfig: claude-code needs no key (it uses the Claude Code login) and 
   const c = { ...base, AGENT_PROVIDER: 'claude-code' as const };
   assert.deepEqual(agentConfig(c), { configured: true, provider: 'claude-code', model: 'sonnet' });
   assert.equal((agentConfig({ ...c, AGENT_MODEL: 'opus' }) as { model: string }).model, 'opus');
+});
+
+test('suggestionConfig: follows the agent model, and TRIAGE_SUGGESTIONS=off wins', () => {
+  const on = { ...base, TRIAGE_SUGGESTIONS: 'on' as const };
+  assert.deepEqual(suggestionConfig({ ...on, LLM_MODEL: 'qwen3' }), {
+    available: true,
+    provider: 'openai-compatible',
+    model: 'qwen3',
+  });
+  const none = suggestionConfig(on);
+  assert.ok(!none.available && /No model configured/.test(none.reason));
+  const off = suggestionConfig({ ...on, LLM_MODEL: 'qwen3', TRIAGE_SUGGESTIONS: 'off' });
+  assert.ok(!off.available && /off/.test(off.reason));
+  assert.deepEqual(suggestionConfig({ ...on, AGENT_PROVIDER: 'claude-code' }), {
+    available: true,
+    provider: 'claude-code',
+    model: 'sonnet',
+  });
+  const anth = suggestionConfig({ ...on, AGENT_PROVIDER: 'anthropic', AGENT_MODEL: 'm' });
+  assert.ok(!anth.available && /ANTHROPIC_API_KEY/.test(anth.reason));
 });

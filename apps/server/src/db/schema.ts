@@ -606,6 +606,31 @@ export const triageRules = pgTable(
   (t) => [index('triage_rules_team_position_idx').on(t.teamId, t.position)],
 );
 
+export type SuggestedLabel = { name: string; reason: string };
+export type SuggestedDuplicate = { issueId: string; reason: string };
+
+/**
+ * A language model's triage suggestions for one issue (services/triage-suggestions.ts), cached until
+ * the issue's title, description or team changes (`input_hash`). Never applied without a click.
+ */
+export const triageSuggestions = pgTable('triage_suggestions', {
+  issueId: uuid('issue_id')
+    .primaryKey()
+    .references(() => issues.id, { onDelete: 'cascade' }),
+  inputHash: text('input_hash').notNull(),
+  // 'ready' or 'failed' (the model errored or timed out; the web offers a retry).
+  status: text('status').notNull(),
+  teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+  teamReason: text('team_reason'),
+  labels: jsonb('labels').$type<SuggestedLabel[]>().notNull().default([]),
+  duplicates: jsonb('duplicates').$type<SuggestedDuplicate[]>().notNull().default([]),
+  error: text('error'),
+  model: text('model'),
+  // Dismissed for this version of the issue; a new hash brings suggestions back.
+  dismissedHash: text('dismissed_hash'),
+  createdAt: createdAt(),
+});
+
 /**
  * Folders in the sidebar's Favorites (Linear's). One level: a folder holds favorites, not folders.
  * Top-level folders and top-level favorites share one `sort_order` sequence.

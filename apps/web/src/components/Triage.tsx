@@ -1,6 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
-import { AlarmClock, ArrowRightLeft, Check, Copy, Split, X } from 'lucide-react';
+import {
+  AlarmClock,
+  ArrowRightLeft,
+  Check,
+  Copy,
+  Plus,
+  RotateCw,
+  Sparkles,
+  Split,
+  X,
+} from 'lucide-react';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,9 +28,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatReminder, parseReminder, reminderPresets } from '../lib/reminders';
 import { isSubmitChord, SHORTCUTS, type Shortcut } from '../lib/shortcuts';
 import { toast } from '../lib/toast';
-import { useTRPC } from '../lib/trpc';
+import { useTRPC, useTRPCClient } from '../lib/trpc';
 import { useShortcut } from '../lib/useShortcut';
 import { openRelationDialog } from './IssueRelations';
+import { Loading } from './Loading';
 import { PickerField } from './Picker';
 import { ShortcutKeys } from './ShortcutKeys';
 import { TeamIcon } from './TeamIcon';
@@ -339,6 +350,7 @@ export function TriageBanner({
     identifier: string;
     team: { kind: 'team' | 'intake' };
     triageSnoozedUntil: Date | string | null;
+    labels: { name: string }[];
   };
   keys: boolean;
   className?: string;
@@ -413,7 +425,203 @@ export function TriageBanner({
           <Split /> Route
         </BannerAction>
       </div>
+      <TriageSuggestions issue={issue} />
     </div>
+  );
+}
+
+/**
+ * A language model's suggestions for this triage issue (services/triage-suggestions.ts): the team for
+ * an unrouted issue, labels, likely duplicates — each one click, through the ordinary actions. Never
+ * blocks the banner; shows nothing at all when suggestions are unavailable (no model, or off).
+ */
+function TriageSuggestions({
+  issue,
+}: {
+  issue: {
+    id: string;
+    identifier: string;
+    team: { kind: 'team' | 'intake' };
+    labels: { name: string }[];
+  };
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const refresh = useTriageRefresh();
+  const trpcClient = useTRPCClient();
+  const suggestionsQuery = trpc.triage.suggestions.queryOptions(
+    { ref: issue.id },
+    // Cached server-side per issue version; a mutation anywhere invalidates `triage.*`, which
+    // refetches cheaply. A slow local model must not be retried by the client.
+    { staleTime: Infinity, retry: false },
+  );
+  const { data, isPending } = useQuery(suggestionsQuery);
+  // Retry is one request that asks the server to recompute a failure, written into the ordinary
+  // query: a `refresh` key of its own would stay active, and every later invalidation would call
+  // the model again.
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      const next = await trpcClient.triage.suggestions.query({ ref: issue.id, refresh: true });
+      queryClient.setQueryData(suggestionsQuery.queryKey, next);
+    } catch {
+      // Shown as the same failure; the next retry tries again.
+    } finally {
+      setRetrying(false);
+    }
+  };
+  const done = () =>
+    Promise.all([refresh(), queryClient.invalidateQueries(trpc.triage.suggestions.pathFilter())]);
+  const options = { onSuccess: done };
+  const route = useMutation(
+    trpc.triage.route.mutationOptions({ meta: { errorToast: "Couldn't route it" }, ...options }),
+  );
+  const label = useMutation(
+    trpc.issue.update.mutationOptions({
+      meta: { errorToast: "Couldn't add the label" },
+      ...options,
+    }),
+  );
+  const duplicate = useMutation(
+    trpc.issue.addRelation.mutationOptions({
+      meta: { errorToast: "Couldn't mark it as a duplicate" },
+      ...options,
+    }),
+  );
+  const dismiss = useMutation(
+    trpc.triage.dismissSuggestions.mutationOptions({
+      meta: { errorToast: "Couldn't dismiss the suggestions" },
+      onSuccess: () => queryClient.invalidateQueries(trpc.triage.suggestions.pathFilter()),
+    }),
+  );
+  const busy = route.isPending || label.isPending || duplicate.isPending;
+
+  if (isPending || retrying) {
+    return (
+      <div className="flex basis-full items-center gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+        <Sparkles className="size-3.5 shrink-0" />
+        <Loading className="p-0 text-xs" />
+        <span className="sr-only">Thinking of suggestions</span>
+      </div>
+    );
+  }
+  if (!data?.available) return null;
+  if (data.status === 'failed') {
+    return (
+      <div className="flex basis-full items-center gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+        <Sparkles className="size-3.5 shrink-0" />
+        <span className="flex-1">Couldn't make suggestions.</span>
+        <Button size="xs" variant="ghost" onClick={() => void retry()}>
+          <RotateCw /> Retry
+        </Button>
+      </div>
+    );
+  }
+  const { team, labels, duplicates } = data;
+  if (!team && !labels.length && !duplicates.length) return null;
+  return (
+    <div className="flex basis-full flex-wrap items-center gap-1 border-t border-border pt-2">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="mr-1 flex items-center gap-1 text-xs text-muted-foreground">
+            <Sparkles className="size-3.5" /> Suggested
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>
+          Suggestions from the model. Nothing changes until you click one.
+        </TooltipContent>
+      </Tooltip>
+      {team && (
+        <SuggestionChip
+          reason={team.reason}
+          disabled={busy}
+          onClick={() => route.mutate({ ref: issue.id, teamKey: team.key })}
+        >
+          <Split /> Route to {team.name}
+        </SuggestionChip>
+      )}
+      {labels.map((l) => (
+        <SuggestionChip
+          key={l.name}
+          // An unrouted issue has no team to hold the label: it goes to the suggested team with it
+          // (a team move into that team's triage, like a route; its rules run).
+          reason={
+            issue.team.kind === 'intake' && team
+              ? `Routes it to ${team.name} with this label. ${l.reason}`
+              : l.reason
+          }
+          disabled={busy}
+          onClick={() =>
+            label.mutate({
+              ref: issue.id,
+              patch: {
+                labels: [...issue.labels.map((x) => x.name), l.name],
+                ...(issue.team.kind === 'intake' && team ? { teamKey: team.key } : {}),
+              },
+            })
+          }
+        >
+          <Plus /> {l.name}
+        </SuggestionChip>
+      ))}
+      {duplicates.map((d) => (
+        <SuggestionChip
+          key={d.issueId}
+          reason={`${d.identifier} ${d.title}: ${d.reason}`}
+          disabled={busy}
+          onClick={() =>
+            duplicate.mutate(
+              { ref: issue.id, kind: 'duplicateOf', otherRef: d.issueId },
+              {
+                onSuccess: () =>
+                  toast(`${issue.identifier} marked as a duplicate of ${d.identifier}`),
+              },
+            )
+          }
+        >
+          <Copy /> Duplicate of {d.identifier}?
+        </SuggestionChip>
+      ))}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Dismiss suggestions"
+            className="ml-auto text-muted-foreground"
+            disabled={dismiss.isPending}
+            onClick={() => dismiss.mutate({ ref: issue.id })}
+          >
+            <X />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Dismiss suggestions</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+function SuggestionChip({
+  reason,
+  disabled,
+  onClick,
+  children,
+}: {
+  reason: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button size="xs" variant="secondary" disabled={disabled} onClick={onClick}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">{reason}</TooltipContent>
+    </Tooltip>
   );
 }
 

@@ -493,6 +493,21 @@ toggle is team settings (`enableTriage` / `disableTriage`, which moves waiting i
   the issue's team); a gone target is skipped as a conflict. MCP: `list_triage_rules`, `create_triage_rule`,
   `update_triage_rule`, `reorder_triage_rules` (names in, never creates an agent; no delete, web only). Behavior spec: the
   OpenSpec capability `triage-rules`.
+- **Triage suggestions** (`services/triage-suggestions.ts`, pure `triage-suggestions-core.ts`, web `TriageSuggestions` in
+  `components/Triage.tsx`): a language model suggests the team (unrouted only), ≤3 labels and ≤3 likely duplicates for an
+  issue in triage, as one-click chips on the triage banner — never applied without a click. The model is the **agent's**
+  (`suggestionConfig`/`suggestionModel` in `lib/agent-model.ts`, tool-less), so it works locally and hosted;
+  `TRIAGE_SUGGESTIONS=off` turns it off. Computed the first time the banner (issue page / Triage preview, never the
+  list) asks, **outside any transaction** (a local model took ~78s; 120s timeout), cached in `triage_suggestions` per
+  `input_hash` (title + description + team — not labels, so applying one doesn't recompute); a failure is cached too and
+  the banner offers a retry (`refresh`). An in-process map shares one call between concurrent requests. Output goes
+  through `normalizeSuggestions`: only real teams, offered labels and candidate issues survive, in their real spelling —
+  a model's invention never reaches the database. Duplicate candidates are Postgres full-text search (`issues_fts_idx`,
+  `to_tsvector('simple', …)`, hand-written in migration 0030) over open, live issues. Read-time filtering drops applied
+  labels, a team suggestion once routed, closed duplicates, and a dismissal (`dismissed_hash`). An unrouted issue's
+  label chip moves it to the suggested team with the label (`issue.update({ teamKey, labels })`), so labels are never
+  created in the intake team; no team suggestion, no label suggestions. MCP: `get_triage_suggestions` (read-only).
+  Behavior spec: the OpenSpec capability `triage-suggestions`.
 
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
 
@@ -876,8 +891,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 ## Not built yet (planned)
 
 Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
-same connector running on the Mac against the hosted API) · local-LLM triage suggestions
-(the planned OpenSpec change `triage-suggestions`) · cycles UI ·
+same connector running on the Mac against the hosted API) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
 Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.

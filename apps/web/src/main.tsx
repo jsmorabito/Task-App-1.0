@@ -43,13 +43,16 @@ function Root() {
         // The sidebar's favorites show names and statuses that almost any change can touch
         // (rename, status, trash, delete). One small query, so refresh it after every write. The
         // triage queues and counts likewise: any status change, a duplicate mark or a comment (which
-        // wakes a snoozed issue) can move an issue in or out of them.
+        // wakes a snoozed issue) can move an issue in or out of them, and a rule run can leave a
+        // conflict on a triage rule.
         onSettled: (_data, _error, _variables, _context, mutation) =>
           mutation.meta?.refreshFavorites === false
             ? undefined
             : Promise.all([
                 client.invalidateQueries({ queryKey: [['favorite', 'list']] }),
                 client.invalidateQueries({ queryKey: [['triage']] }),
+                // A rule's conflict line is written when an issue enters triage.
+                client.invalidateQueries({ queryKey: [['triageRule']] }),
               ]),
       }),
       defaultOptions: {

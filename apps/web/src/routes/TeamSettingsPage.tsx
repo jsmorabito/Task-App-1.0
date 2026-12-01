@@ -11,6 +11,7 @@ import { ParentTeamField } from '../components/ParentTeamPicker';
 import { TeamIcon, TeamIconPicker } from '../components/TeamIcon';
 import { TeamStatuses } from '../components/TeamStatuses';
 import { TeamTriageSwitch } from '../components/TriageSettings';
+import { TriageRules } from '../components/TriageRules';
 import { useTabTitle } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
@@ -153,6 +154,10 @@ export function TeamSettingsPage() {
           >
             <TeamTriageSwitch teamId={team.id} teamKey={team.key} />
           </Row>
+        </div>
+        {/* Shown while the team's triage is on (the component checks). */}
+        <div className="mt-3">
+          <TriageRules teamId={team.id} phone={phone} />
         </div>
 
         <h2 className="mt-10 text-sm font-medium">Issue statuses</h2>

@@ -92,6 +92,7 @@ export function actorName(source: string) {
   if (source === 'user') return 'You';
   if (source === 'mcp') return 'Claude';
   if (source === 'agent-chat') return 'Agent';
+  if (source === 'triage-rule') return 'Triage rule';
   return source.charAt(0).toUpperCase() + source.slice(1);
 }
 

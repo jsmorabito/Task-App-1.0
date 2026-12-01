@@ -30,6 +30,7 @@ import {
 } from './history';
 import { labelIdsFor } from './labels';
 import { assertLiveProject } from './live-projects';
+import { runTriageRules, type RuleRun } from './triage-rules';
 import { pendingReminder } from './reminders';
 import { isOwnSource } from './sources';
 import {
@@ -337,7 +338,12 @@ async function setIssueLabels(
 
 /** Exported so `services/recurring-issues.ts` can spawn an issue in its own transaction, atomically
  * with advancing the template's schedule. */
-export async function createIssueTx(ex: Executor, input: CreateIssueInput, source: string) {
+export async function createIssueTx(
+  ex: Executor,
+  input: CreateIssueInput,
+  source: string,
+  run?: RuleRun,
+) {
   const team = await resolveTeam(ex, input);
   const state = await initialState(ex, team, input, source);
   const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;
@@ -384,6 +390,12 @@ export async function createIssueTx(ex: Executor, input: CreateIssueInput, sourc
   }
   await recordCreated(ex, issue!.id, source);
   await notifyIssue(ex, { type: 'upsert', id: issue!.id });
+  // Created in triage: the queue's rules run now, before anyone sees it there.
+  if (state.type === 'triage') {
+    await runTriageRules(ex, issue!.id, run ?? { visited: new Set() });
+    const [after] = await ex.select().from(issues).where(eq(issues.id, issue!.id));
+    return after!;
+  }
   return issue!;
 }
 
@@ -456,6 +468,7 @@ export async function updateIssueTx(
   ref: string,
   patch: UpdateIssueInput,
   source: string,
+  run?: RuleRun,
 ) {
   const issueId = await resolveIssueId(tx, ref);
   const [current] = await tx.select().from(issues).where(eq(issues.id, issueId));
@@ -540,6 +553,11 @@ export async function updateIssueTx(
   }
   await recordChanges(tx, issueId, before, source);
   await notifyIssue(tx, { type: 'upsert', id: issueId });
+  // Entered triage (a status picked, a move or route into a team's triage): its rules run. Edits to
+  // an issue already in that queue don't.
+  if (state?.type === 'triage' && (before.status.type !== 'triage' || teamId !== current!.teamId)) {
+    await runTriageRules(tx, issueId, run ?? { visited: new Set() });
+  }
   return issueId;
 }
 

@@ -559,6 +559,53 @@ export const issueResources = pgTable(
   (t) => [unique().on(t.issueId, t.url)],
 );
 
+/** A triage rule's condition (services/triage-rules-match.ts). Values are any-of. */
+export type TriageCondition =
+  | { field: 'source'; anyOf: string[] }
+  | { field: 'text'; in: 'title' | 'description' | 'either'; anyOf: string[] }
+  | { field: 'labels'; op: 'any' | 'none'; anyOf: string[] }
+  | { field: 'priority'; anyOf: number[] };
+
+/** A triage rule's action. References are ids (renames don't break a rule); labels are names. */
+export type TriageAction =
+  | { type: 'route'; teamId: string }
+  | { type: 'addLabels'; names: string[] }
+  | { type: 'priority'; value: number }
+  | { type: 'assignee'; assigneeId: string | null }
+  | { type: 'project'; projectId: string | null }
+  | { type: 'accept'; stateId?: string };
+
+/** The last change a rule had to skip (an earlier rule won, a target is gone, a routing cycle). */
+export type TriageRuleConflict = {
+  issueId: string;
+  identifier: string;
+  message: string;
+  at: string;
+};
+
+/**
+ * Triage rules (Linear's): an ordered list per triage queue, run when an issue enters triage. The
+ * workspace's rules hang off the intake team's row, which is kept while workspace triage is off.
+ */
+export const triageRules = pgTable(
+  'triage_rules',
+  {
+    id: id(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    name: text('name').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    conditions: jsonb('conditions').$type<TriageCondition[]>().notNull().default([]),
+    actions: jsonb('actions').$type<TriageAction[]>().notNull(),
+    lastConflict: jsonb('last_conflict').$type<TriageRuleConflict>(),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('triage_rules_team_position_idx').on(t.teamId, t.position)],
+);
+
 /**
  * Folders in the sidebar's Favorites (Linear's). One level: a folder holds favorites, not folders.
  * Top-level folders and top-level favorites share one `sort_order` sequence.

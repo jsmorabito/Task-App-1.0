@@ -23,7 +23,12 @@ test(
 
     await runMigrations();
     await ensureDefaultTeam();
-    const [team] = await db.select().from(schema.teams).limit(1);
+    // A regular team: the intake team (workspace triage) refuses new issues while it is off.
+    const [team] = await db
+      .select()
+      .from(schema.teams)
+      .where(eq(schema.teams.kind, 'team'))
+      .limit(1);
     if (!team) throw new Error('no team');
     const suffix = Date.now().toString(36);
     const tool = (name: string) => TOOLS.find((t) => t.name === name)!;

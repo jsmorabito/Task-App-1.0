@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { useTRPC } from '../lib/trpc';
 import { StatusIcon } from './Icons';
 import { PickerField } from './Picker';
+import { TriageRules } from './TriageRules';
 
 /** Invalidates what turning a triage queue on or off changes. */
 function useRefresh() {
@@ -24,6 +25,7 @@ function useRefresh() {
   return () =>
     Promise.all([
       queryClient.invalidateQueries(trpc.triage.pathFilter()),
+      queryClient.invalidateQueries(trpc.triageRule.pathFilter()),
       queryClient.invalidateQueries(trpc.state.pathFilter()),
       queryClient.invalidateQueries(trpc.issue.pathFilter()),
     ]);
@@ -179,6 +181,11 @@ export function WorkspaceTriageSection() {
           }}
         />
       </div>
+      {data?.enabled && data.team && (
+        <div className="mt-3">
+          <TriageRules teamId={data.team.id} workspace />
+        </div>
+      )}
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className="sm:max-w-md">
           <form

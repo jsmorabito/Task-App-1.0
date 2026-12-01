@@ -31,6 +31,7 @@ import {
   triageCounts,
   unsnoozeIssue,
 } from './services/triage';
+import { createRule, listRules, reorderRules, updateRule } from './services/triage-rules';
 import {
   createMilestone,
   listMilestones,
@@ -51,6 +52,10 @@ import {
 } from './services/projects';
 import {
   acceptIssueInput,
+  createTriageRuleInput,
+  listTriageRulesInput,
+  reorderTriageRulesInput,
+  updateTriageRuleInput,
   declineIssueInput,
   listTriageInput,
   routeIssueInput,
@@ -517,6 +522,42 @@ export const TOOLS: ToolDef[] = [
       const ws = await getWorkspaceTriage();
       return { enabled: ws.enabled, key: ws.team?.key ?? null };
     },
+  }),
+
+  tool({
+    name: 'list_triage_rules',
+    write: false,
+    description:
+      "List a triage queue's rules in the order they run: a team's (by key) or, without a team, the workspace triage's. Each has its conditions, actions (with the names of the teams, statuses, projects and assignees they point at), whether it is on, and its last conflict.",
+    input: listTriageRulesInput.shape,
+    run: async (args) => await listRules(args),
+  }),
+
+  tool({
+    name: 'create_triage_rule',
+    write: true,
+    description:
+      "Add a triage rule at the end of a queue's list: a team's (teamKey) or, without a team, the workspace triage's. Rules run when an issue enters that triage, top to bottom; every matching rule applies (labels add up; for priority, assignee, project and status the first rule wins); a route ends the list and runs the destination team's rules. Conditions are all-of, each any-of over its values: source (who created it: mcp, agent-chat, generic, user, a connector id), text (in title, description or either; case-insensitive), labels (any / none of the names), priority (0-4). Actions: route (teamKey), addLabels (names), priority, assignee (a name, \"me\", or null; never creates an agent), project (a name or null), accept (into the team's default status, or `state` by name; a workspace rule accepts only along with a route).",
+    input: createTriageRuleInput.shape,
+    run: async (args) => await createRule(args),
+  }),
+
+  tool({
+    name: 'update_triage_rule',
+    write: true,
+    description:
+      'Change a triage rule by id: its name, conditions or actions (each replaced whole, same shapes as create_triage_rule), or turn it on or off with `enabled`. There is no delete tool: turn a rule off instead (the owner can delete it in the app).',
+    input: updateTriageRuleInput.shape,
+    run: async (args) => await updateRule(args),
+  }),
+
+  tool({
+    name: 'reorder_triage_rules',
+    write: true,
+    description:
+      "Reorder a queue's triage rules (a team's by teamKey, or the workspace triage's without one). `ids` lists every rule of that queue once, in the new order.",
+    input: reorderTriageRulesInput.shape,
+    run: async (args) => await reorderRules(args),
   }),
 
   tool({

@@ -353,3 +353,77 @@ export const listTriageInput = z.object({
   teamKey: z.string().trim().min(1).optional(),
   includeSnoozed: z.boolean().optional(),
 });
+
+// Triage rules (services/triage-rules.ts). The web sends ids; MCP sends names (team key, status,
+// project, assignee), resolved on save. Labels are names either way: they resolve per team.
+const ruleValues = z.array(z.string().trim().min(1).max(200)).min(1).max(50);
+export const triageConditionInput = z.discriminatedUnion('field', [
+  z.object({ field: z.literal('source'), anyOf: ruleValues }),
+  z.object({
+    field: z.literal('text'),
+    in: z.enum(['title', 'description', 'either']).default('either'),
+    anyOf: ruleValues,
+  }),
+  z.object({
+    field: z.literal('labels'),
+    op: z.enum(['any', 'none']).default('any'),
+    anyOf: ruleValues,
+  }),
+  z.object({ field: z.literal('priority'), anyOf: z.array(priority).min(1).max(5) }),
+]);
+export type TriageConditionInput = z.infer<typeof triageConditionInput>;
+export const triageActionInput = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('route'),
+    teamId: z.uuid().optional(),
+    teamKey: z.string().trim().min(1).optional(),
+  }),
+  z.object({ type: z.literal('addLabels'), names: ruleValues }),
+  z.object({ type: z.literal('priority'), value: priority }),
+  // null (or "none") unassigns.
+  z.object({
+    type: z.literal('assignee'),
+    assigneeId: z.uuid().nullable().optional(),
+    assignee: z.string().trim().min(1).nullable().optional(),
+  }),
+  z.object({
+    type: z.literal('project'),
+    projectId: z.uuid().nullable().optional(),
+    project: z.string().trim().min(1).nullable().optional(),
+  }),
+  // Into the team's default status, or a named one of the rule's team.
+  z.object({
+    type: z.literal('accept'),
+    stateId: z.uuid().optional(),
+    state: z.string().trim().min(1).optional(),
+  }),
+]);
+export type TriageActionInput = z.infer<typeof triageActionInput>;
+const ruleBody = {
+  name: z.string().trim().min(1).max(100),
+  conditions: z.array(triageConditionInput).max(20),
+  actions: z.array(triageActionInput).min(1, 'A rule needs at least one action').max(20),
+  enabled: z.boolean(),
+};
+// The queue: a team by id or key; neither = the workspace triage's rules.
+const ruleQueue = { teamId: z.uuid().optional(), teamKey: z.string().trim().min(1).optional() };
+export const listTriageRulesInput = z.object(ruleQueue);
+export const createTriageRuleInput = z.object({
+  ...ruleQueue,
+  ...ruleBody,
+  conditions: ruleBody.conditions.default([]),
+  enabled: ruleBody.enabled.optional(),
+});
+export type CreateTriageRuleInput = z.infer<typeof createTriageRuleInput>;
+export const updateTriageRuleInput = z.object({
+  id: z.uuid(),
+  name: ruleBody.name.optional(),
+  conditions: ruleBody.conditions.optional(),
+  actions: ruleBody.actions.optional(),
+  enabled: z.boolean().optional(),
+});
+export type UpdateTriageRuleInput = z.infer<typeof updateTriageRuleInput>;
+export const reorderTriageRulesInput = z.object({
+  ...ruleQueue,
+  ids: z.array(z.uuid()).min(1),
+});

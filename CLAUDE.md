@@ -480,6 +480,19 @@ toggle is team settings (`enableTriage` / `disableTriage`, which moves waiting i
   `lib/tabs.tsx`. Sidebar counts poll `triage.counts` (60s). MCP: `list_triage`, `accept_issue`, `decline_issue`,
   `route_issue`, `snooze_issue`, `unsnooze_issue`, `get_triage_status`, `set_team_triage`, `set_workspace_triage`
   (the agent chat creates into triage only with `create_issue({ triage: true })`: it's an own source). Behavior specs: the OpenSpec capabilities `triage` and `workspace-triage`.
+- **Triage rules** (`services/triage-rules.ts`, pure `triage-rules-match.ts`, web `components/TriageRules.tsx`): an ordered
+  `triage_rules` list per queue (`team_id`; the workspace's hang off the intake team's row, so they survive off/on), edited
+  only while that queue is on. They run when an issue **enters** a triage status: `createIssueTx` (created in triage) and
+  `updateIssueTx` (a status picked, a move/route into triage) call `runTriageRules` inside their transaction, so no queue
+  shows an issue before its rules ran; edits to an issue already in triage and connector re-syncs never run them. Facts:
+  `source` = the `created` history row's (who created it, not who moved it), text, labels, priority. `plan()` is
+  first-wins for priority/assignee/project/status (a later different value is a `last_conflict` on that rule), unions
+  labels, and a route ends the list. Writes go through `updateIssueTx` with source `triage-rule` (an own source: no
+  inbox; the timeline says "Triage rule") and the optional internal `run` argument, whose `visited` set makes a route
+  into another team's triage run that team's rules once and stops cycles. Actions store ids (labels by name, resolved in
+  the issue's team); a gone target is skipped as a conflict. MCP: `list_triage_rules`, `create_triage_rule`,
+  `update_triage_rule`, `reorder_triage_rules` (names in, never creates an agent; no delete, web only). Behavior spec: the
+  OpenSpec capability `triage-rules`.
 
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
 
@@ -863,8 +876,8 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 ## Not built yet (planned)
 
 Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
-same connector running on the Mac against the hosted API) · triage rules and local-LLM triage suggestions
-(the planned OpenSpec changes `triage-rules`, `triage-suggestions`) · cycles UI ·
+same connector running on the Mac against the hosted API) · local-LLM triage suggestions
+(the planned OpenSpec change `triage-suggestions`) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
 Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.

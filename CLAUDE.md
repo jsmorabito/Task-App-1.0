@@ -861,6 +861,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 - **zsh globs `workspace:*`**: quote it when adding workspace deps: `pnpm add '@task-app/x@workspace:*'`.
 - **Starting the API twice** fails with EADDRINUSE while the old process keeps serving stale code — check
   `lsof -iTCP:4100 -sTCP:LISTEN` before assuming a restart took effect.
+- **MCP issues carry `url`** (`lib/issue-url.ts`, applied in `mcp-tools.ts` only — the agent chat doesn't get it): `PUBLIC_BASE_URL` + `/issue/<identifier>` on every issue object in a tool result, nested ones too. Built from the setting, never the request's Host; unset = no `url`.
 - **Never mount a router-wide `use('*', bearerAuth)`** before the static-file/SPA routes: it also gates the web app
   itself. `routes/connectors.ts` scopes the token check to its own paths for this reason.
 - **Never call `queryClient.clear()` while `AuthGate` is mounted.** It deletes the session query the gate observes,

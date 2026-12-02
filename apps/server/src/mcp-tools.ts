@@ -2,6 +2,8 @@
 // (routes/mcp.ts, when the app is hosted). Same tools either way: the table in tools.ts,
 // which the in-app agent uses too.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { env } from './env';
+import { withIssueUrls } from './lib/issue-url';
 import { TOOLS } from './tools';
 
 const json = (data: unknown) => ({
@@ -11,7 +13,8 @@ const json = (data: unknown) => ({
 export function createMcpServer() {
   const server = new McpServer({ name: 'task-app', version: '0.1.0' });
   for (const t of TOOLS) {
-    const run = async (args: Record<string, unknown>) => json(await t.run(args, { source: 'mcp' }));
+    const run = async (args: Record<string, unknown>) =>
+      json(withIssueUrls(await t.run(args, { source: 'mcp' }), env.PUBLIC_BASE_URL));
     if (t.input) {
       server.registerTool(t.name, { description: t.description, inputSchema: t.input }, run);
     } else {

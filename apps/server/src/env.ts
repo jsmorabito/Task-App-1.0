@@ -25,6 +25,9 @@ const schema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).default(10),
   PORT: z.coerce.number().default(4100),
   WEB_ORIGIN: z.string().default('http://localhost:3100'),
+  // Absolute address of the web UI as MCP clients should link to it (e.g. https://tasks.example.com).
+  // Unset: MCP issues carry no `url`. Never derived from a request's Host header.
+  PUBLIC_BASE_URL: optional,
   API_TOKEN: optional,
   // The ?token= of the due-date calendar feed (/calendar.ics). Separate from API_TOKEN because it
   // travels in a URL that calendar apps store. Unset: derived from SESSION_SECRET (services/calendar.ts).

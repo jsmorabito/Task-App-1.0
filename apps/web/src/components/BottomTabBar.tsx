@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChevronsUpDown,
   Copy,
+  ListChecks,
   Split,
   Inbox,
   Plus,
@@ -91,9 +92,13 @@ export function BottomTabBar({
   if (pathname.startsWith('/issue/')) return null;
 
   // Menu destinations that light the toggle up and lend it their icon.
-  const menuActive = pathname === '/settings' ? 'Settings' : pathname === '/teams' ? 'Teams' : null;
-  const ToggleIcon =
-    menuActive === 'Settings' ? Settings : menuActive === 'Teams' ? Users : ChevronsUpDown;
+  const menu = {
+    '/settings': ['Settings', Settings],
+    '/teams': ['Teams', Users],
+    '/checklist': ['Checklist', ListChecks],
+  } as const;
+  const [menuActive, ToggleIcon] =
+    pathname in menu ? menu[pathname as keyof typeof menu] : [null, ChevronsUpDown];
 
   return (
     <nav
@@ -143,6 +148,11 @@ export function BottomTabBar({
             <Sparkles /> Agent
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to="/checklist">
+              <ListChecks /> Checklist
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link to="/triage">
               <Split /> Triage

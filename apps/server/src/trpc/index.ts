@@ -4,6 +4,7 @@ import { calendarFeed } from '../services/calendar';
 import { agentRouter } from './routers/agent';
 import { assigneeRouter } from './routers/assignee';
 import { apiAccessRouter } from './routers/api-access';
+import { checklistRouter } from './routers/checklist';
 import { connectorRouter } from './routers/connector';
 import { favoriteRouter } from './routers/favorite';
 import { inboxRouter } from './routers/inbox';
@@ -36,6 +37,7 @@ export const appRouter = router({
   triageRule: triageRuleRouter,
   inbox: inboxRouter,
   favorite: favoriteRouter,
+  checklist: checklistRouter,
   connector: connectorRouter,
   oauth: oauthRouter,
   apiAccess: apiAccessRouter,

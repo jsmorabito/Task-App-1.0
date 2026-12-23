@@ -426,6 +426,12 @@ Drag-and-drop is `@dnd-kit/core`: `MouseSensor` (6px to start, so a click still 
 (250ms press-and-hold, so swiping still scrolls the board). No keyboard sensor yet. The drop position is computed from
 the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`), not from dnd-kit's sortable.
 
+### Checklist (`services/checklist.ts`, `routes/ChecklistPage.tsx`)
+
+`/checklist`: quick checkbox items (`checklist_items`), deliberately **not issues** — no team, status, history, inbox or
+trash; removing one is permanent and web-only. MCP: `list_checklist`, `add_checklist_item`, `set_checklist_item_done`
+(the Local Chat app's floating window is meant to use these, so keep their names and shapes).
+
 ### Upcoming (`routes/UpcomingPage.tsx`)
 
 Sidebar "Upcoming" (calendar icon; a bottom-bar tab on phones): issues by due date in three URL-routed views —

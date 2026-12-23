@@ -6,6 +6,7 @@ import {
   Gamepad2,
   Inbox,
   Keyboard,
+  ListChecks,
   ListTodo,
   Monitor,
   Moon,
@@ -201,6 +202,13 @@ export function CommandPalette({
         run: go('/triage'),
       },
       { id: 'nav-all', label: 'All issues', Icon: ListTodo, run: go('/') },
+      {
+        id: 'nav-checklist',
+        label: 'Checklist',
+        keywords: ['todo', 'checkbox'],
+        Icon: ListChecks,
+        run: go('/checklist'),
+      },
       { id: 'nav-projects', label: 'Projects', Icon: Box, run: go('/projects') },
       {
         id: 'nav-initiatives',

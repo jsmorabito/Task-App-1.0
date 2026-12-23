@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import {
   Box,
   CalendarDays,
+  ListChecks,
   ArrowRightLeft,
   Copy,
   Inbox,
@@ -401,6 +402,11 @@ export function Layout() {
         <SidebarNavLink to="/upcoming">
           <span className="flex items-center gap-2">
             <NavIcon icon={CalendarDays} pixel="calendar" /> Upcoming
+          </span>
+        </SidebarNavLink>
+        <SidebarNavLink to="/checklist">
+          <span className="flex items-center gap-2">
+            <NavIcon icon={ListChecks} pixel="checklist" /> Checklist
           </span>
         </SidebarNavLink>
         <SidebarNavLink to="/projects">

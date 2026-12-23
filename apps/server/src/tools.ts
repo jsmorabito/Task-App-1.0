@@ -13,6 +13,12 @@ import {
   updateInitiative,
 } from './services/initiatives';
 import { createAgent, listAssignees } from './services/assignees';
+import {
+  addChecklistItem,
+  checklistText,
+  listChecklist,
+  setChecklistItemDone,
+} from './services/checklist';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
 import { addIssueResource, removeIssueResource } from './services/issue-resources';
 import { addRelation, listRelations, removeRelation } from './services/relations';
@@ -743,5 +749,30 @@ export const TOOLS: ToolDef[] = [
     description: 'Remove a project from an initiative. The project and its issues are unchanged.',
     input: initiativeProjectInput.shape,
     run: async (args) => await removeProjectFromInitiative(args),
+  }),
+
+  tool({
+    name: 'list_checklist',
+    write: false,
+    description:
+      "List the Checklist page's items, oldest first, each { id, text, done, createdAt }. These are quick checkboxes, not issues.",
+    run: async () => await listChecklist(),
+  }),
+
+  tool({
+    name: 'add_checklist_item',
+    write: true,
+    description:
+      'Add one item to the Checklist page (a quick checkbox, not an issue; use create_issue for a task with a team, status or due date). Returns the item.',
+    input: { text: checklistText },
+    run: async ({ text }) => await addChecklistItem({ text }),
+  }),
+
+  tool({
+    name: 'set_checklist_item_done',
+    write: true,
+    description: 'Check or uncheck a Checklist item by id (from list_checklist). Returns the item.',
+    input: { id: z.uuid(), done: z.boolean() },
+    run: async ({ id, done }) => await setChecklistItemDone(id, done),
   }),
 ];

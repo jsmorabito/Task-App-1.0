@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router';
 import { AuthGate } from './components/AuthGate';
+import { ChecklistPage } from './routes/ChecklistPage';
 import { ConnectPage } from './routes/ConnectPage';
 import { InboxPage } from './routes/InboxPage';
 import { TriagePage } from './routes/TriagePage';
@@ -41,6 +42,7 @@ export function App() {
             <Route path="upcoming" element={<UpcomingListPage />} />
             <Route path="upcoming/week" element={<WeekBoardPage upcoming />} />
             <Route path="upcoming/month" element={<UpcomingMonthPage />} />
+            <Route path="checklist" element={<ChecklistPage />} />
             <Route path="teams" element={<TeamListPage />} />
             <Route path="team/:teamKey" element={<IssueListPage />} />
             <Route path="team/:teamKey/week" element={<WeekBoardPage />} />

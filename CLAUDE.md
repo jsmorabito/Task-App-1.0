@@ -429,8 +429,9 @@ the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`
 ### Checklist (`services/checklist.ts`, `routes/ChecklistPage.tsx`)
 
 `/checklist`: quick checkbox items (`checklist_items`), deliberately **not issues** — no team, status, history, inbox or
-trash; removing one is permanent and web-only. MCP: `list_checklist`, `add_checklist_item`, `set_checklist_item_done`
-(the Local Chat app's floating window is meant to use these, so keep their names and shapes).
+trash; removing one is permanent. MCP: `list_checklist`, `add_checklist_item`, `set_checklist_item_done`,
+`update_checklist_item` (text) and `delete_checklist_item` (the Local Chat app syncs its checklist with these, so keep
+their names and shapes).
 
 ### Upcoming (`routes/UpcomingPage.tsx`)
 

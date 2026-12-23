@@ -74,9 +74,13 @@ test(
     );
 
     // Read tools are marked read-only; nothing in the table deletes issues, projects or initiatives.
+    // The one delete is for a Checklist item, a plain checkbox. Think twice before adding another.
     assert.equal(tool('list_issues').write, false);
     assert.equal(tool('update_issue').write, true);
-    assert.ok(!TOOLS.some((t) => /^(delete|trash|purge)_/.test(t.name)));
+    assert.deepEqual(
+      TOOLS.map((t) => t.name).filter((n) => /^(delete|trash|purge)_/.test(n)),
+      ['delete_checklist_item'],
+    );
 
     await client.close();
   },

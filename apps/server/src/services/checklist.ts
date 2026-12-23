@@ -38,6 +38,16 @@ export async function setChecklistItemDone(id: string, done: boolean) {
   return item;
 }
 
+export async function updateChecklistItem(id: string, text: string) {
+  const [item] = await db
+    .update(checklistItems)
+    .set({ text })
+    .where(eq(checklistItems.id, id))
+    .returning();
+  if (!item) throw new NotFoundError('That item no longer exists');
+  return item;
+}
+
 /** Ids rather than "everything done", so only what the owner could see is removed. */
 export async function removeChecklistItems(ids: string[]) {
   if (ids.length) await db.delete(checklistItems).where(inArray(checklistItems.id, ids));

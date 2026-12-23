@@ -17,7 +17,9 @@ import {
   addChecklistItem,
   checklistText,
   listChecklist,
+  removeChecklistItems,
   setChecklistItemDone,
+  updateChecklistItem,
 } from './services/checklist';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
 import { addIssueResource, removeIssueResource } from './services/issue-resources';
@@ -774,5 +776,25 @@ export const TOOLS: ToolDef[] = [
     description: 'Check or uncheck a Checklist item by id (from list_checklist). Returns the item.',
     input: { id: z.uuid(), done: z.boolean() },
     run: async ({ id, done }) => await setChecklistItemDone(id, done),
+  }),
+
+  tool({
+    name: 'update_checklist_item',
+    write: true,
+    description: 'Reword a Checklist item by id (from list_checklist). Returns the item.',
+    input: { id: z.uuid(), text: checklistText },
+    run: async ({ id, text }) => await updateChecklistItem(id, text),
+  }),
+
+  tool({
+    name: 'delete_checklist_item',
+    write: true,
+    description:
+      'Delete a Checklist item by id (from list_checklist). This is permanent. To mark it finished, use set_checklist_item_done instead. Returns { id }, also when it was already gone.',
+    input: { id: z.uuid() },
+    run: async ({ id }) => {
+      await removeChecklistItems([id]);
+      return { id };
+    },
   }),
 ];

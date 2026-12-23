@@ -6,14 +6,13 @@ const url = process.env.TEST_DATABASE_URL;
 const safe = !!url && /test|scratch/i.test(new URL(url).pathname);
 
 test(
-  'checklist tools: add, check off and list; a repeated add is one item',
+  'checklist tools: add, reword, check off, list and delete; a repeated add is one item',
   { skip: !safe && 'set TEST_DATABASE_URL to a test/scratch database' },
   async () => {
     process.env.DATABASE_URL = url; // read when `db` is first imported, below
     const { runMigrations } = await import('./db/migrate');
     const { TOOLS } = await import('./tools');
-    const { addChecklistItem, listChecklist, removeChecklistItems } =
-      await import('./services/checklist');
+    const { addChecklistItem, listChecklist } = await import('./services/checklist');
     await runMigrations();
     const run = async (name: string, args: Record<string, unknown> = {}) =>
       TOOLS.find((t) => t.name === name)!.run(args, { source: 'mcp' });
@@ -26,7 +25,16 @@ test(
     assert.equal(mine.length, 1);
     assert.equal(mine[0]!.done, true);
 
-    await removeChecklistItems([item.id]);
+    await run('update_checklist_item', { id: item.id, text: 'Buy oat milk' });
+    const reworded = (await listChecklist()).find((i) => i.id === item.id)!;
+    assert.equal(reworded.text, 'Buy oat milk');
+    assert.equal(reworded.done, true);
+
+    await run('delete_checklist_item', { id: item.id });
+    assert.ok(!(await listChecklist()).some((i) => i.id === item.id));
+    // Deleting twice is fine, so a retry doesn't fail; changing what's gone is an error.
+    await run('delete_checklist_item', { id: item.id });
+    await assert.rejects(run('update_checklist_item', { id: item.id, text: 'x' }));
     await assert.rejects(run('set_checklist_item_done', { id: item.id, done: false }));
   },
 );

@@ -1,5 +1,6 @@
 import { and, asc, eq, ilike, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
@@ -85,13 +86,16 @@ export async function createTeam(input: {
  * (`detachInheritedLabels`). A new `key` renumbers nothing but renames every issue (TSK-12 →
  * ENG-12): see `changeKey`.
  */
-export async function updateTeam(input: {
-  id: string;
-  name?: string;
-  key?: string;
-  icon?: string | null;
-  parentId?: string | null;
-}) {
+export async function updateTeam(
+  input: {
+    id: string;
+    name?: string;
+    key?: string;
+    icon?: string | null;
+    parentId?: string | null;
+  },
+  actor: Actor,
+) {
   const patch: Partial<typeof teams.$inferInsert> = {};
   if (input.name !== undefined) {
     patch.name = input.name.trim();
@@ -108,7 +112,7 @@ export async function updateTeam(input: {
     if (!current) throw new BadRequestError('Unknown team');
     if (input.parentId) await checkNesting(tx, input.id, input.parentId);
     // Before the rest of the patch, so the history it writes carries the team's old name.
-    if (key !== undefined && key !== current.key) await changeKey(tx, input.id, key);
+    if (key !== undefined && key !== current.key) await changeKey(tx, input.id, key, actor);
     const [team] =
       Object.keys(patch).length > 0
         ? await tx.update(teams).set(patch).where(eq(teams.id, input.id)).returning()
@@ -127,7 +131,7 @@ export async function updateTeam(input: {
  * links, MCP refs and notes keep resolving (`resolveIssueId` falls back to those rows), and the
  * timeline says what happened. Live issues are announced so Obsidian renames their notes.
  */
-async function changeKey(tx: Executor, teamId: string, key: string) {
+async function changeKey(tx: Executor, teamId: string, key: string, actor: Actor) {
   await assertKeyFree(tx, key);
   const rows = await tx
     .select({ id: issues.id, deletedAt: issues.deletedAt })
@@ -137,7 +141,7 @@ async function changeKey(tx: Executor, teamId: string, key: string) {
   for (const row of rows) before.set(row.id, await snapshotIssue(tx, row.id));
   await tx.update(teams).set({ key }).where(eq(teams.id, teamId));
   for (const row of rows) {
-    await recordChanges(tx, row.id, before.get(row.id)!, 'user');
+    await recordChanges(tx, row.id, before.get(row.id)!, actor);
     if (!row.deletedAt) await notifyIssue(tx, { type: 'upsert', id: row.id });
   }
 }

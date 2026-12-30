@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -66,8 +67,8 @@ test(
       );
 
       // Backlog only → no next action, counted as backlog.
-      await createIssue({ ...inTeam, title: 'parked 1', projectId: empty.id });
-      await createIssue({ ...inTeam, title: 'parked 2', projectId: empty.id });
+      await createIssue({ ...inTeam, title: 'parked 1', projectId: empty.id }, USER);
+      await createIssue({ ...inTeam, title: 'parked 2', projectId: empty.id }, USER);
       const emptyRow = await find(empty.id);
       assert.equal(emptyRow?.nextAction, null);
       assert.equal(emptyRow?.eligible, 0);
@@ -76,38 +77,47 @@ test(
       // Milestone order before priority; started beats both.
       const m1 = await createMilestone({ projectId: p.id, name: 'First' });
       const m2 = await createMilestone({ projectId: p.id, name: 'Second' });
-      const urgentSecond = await createIssue({
-        ...inTeam,
-        title: 'urgent in second',
-        state: 'Todo',
-        priority: 1,
-        milestoneId: m2.id,
-      });
-      const lowFirst = await createIssue({
-        ...inTeam,
-        title: 'low in first',
-        state: 'Todo',
-        priority: 4,
-        milestoneId: m1.id,
-      });
+      const urgentSecond = await createIssue(
+        {
+          ...inTeam,
+          title: 'urgent in second',
+          state: 'Todo',
+          priority: 1,
+          milestoneId: m2.id,
+        },
+        USER,
+      );
+      const lowFirst = await createIssue(
+        {
+          ...inTeam,
+          title: 'low in first',
+          state: 'Todo',
+          priority: 4,
+          milestoneId: m1.id,
+        },
+        USER,
+      );
       let row = await find(p.id);
       assert.equal(row?.nextAction?.id, lowFirst.id);
       assert.equal(row?.nextAction?.milestone, 'First');
       assert.equal(row?.eligible, 2);
 
-      const started = await createIssue({
-        ...inTeam,
-        title: 'in progress',
-        state: 'In Progress',
-        projectId: p.id,
-      });
+      const started = await createIssue(
+        {
+          ...inTeam,
+          title: 'in progress',
+          state: 'In Progress',
+          projectId: p.id,
+        },
+        USER,
+      );
       row = await find(p.id);
       assert.equal(row?.nextAction?.id, started.id);
       assert.equal(row?.nextAction?.state.type, 'started');
 
       // Trashed and canceled are skipped.
-      await deleteIssue(started.id);
-      await updateIssue(lowFirst.id, { state: 'Canceled' });
+      await deleteIssue(started.id, USER);
+      await updateIssue(lowFirst.id, { state: 'Canceled' }, USER);
       row = await find(p.id);
       assert.equal(row?.nextAction?.id, urgentSecond.id);
 
@@ -119,21 +129,27 @@ test(
         .where(eq(schema.workflowStates.id, done));
       assert.equal(doneState?.type, 'completed');
       assert.equal(doneState?.teamId, team.id);
-      const later = await createIssue({
-        ...inTeam,
-        title: 'later',
-        state: 'Todo',
-        projectId: p.id,
-      });
-      await updateIssue(urgentSecond.id, { stateId: done });
+      const later = await createIssue(
+        {
+          ...inTeam,
+          title: 'later',
+          state: 'Todo',
+          projectId: p.id,
+        },
+        USER,
+      );
+      await updateIssue(urgentSecond.id, { stateId: done }, USER);
       row = await find(p.id);
       assert.equal(row?.nextAction?.id, later.id);
 
       // Quick-add lands in an unstarted state of the project's newest issue's team.
-      const added = await projects.addProjectIssue({
-        projectId: empty.id,
-        title: 'Call the venue',
-      });
+      const added = await projects.addProjectIssue(
+        {
+          projectId: empty.id,
+          title: 'Call the venue',
+        },
+        USER,
+      );
       assert.equal(added.state.type, 'unstarted');
       assert.equal(added.teamId, team.id);
       assert.equal((await find(empty.id))?.nextAction?.id, added.id);

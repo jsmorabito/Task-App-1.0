@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import type { ProjectTrashedLinks } from '../db/schema';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { todayISO } from '../lib/dates';
 import { notifyIssue } from './events';
@@ -97,7 +98,7 @@ export async function updateProject(id: string, patch: UpdateProjectInput) {
  * comments, updates, favorites and initiative links stay on the project row, hidden with it.
  * Returns how many live issues left the project.
  */
-export async function deleteProject(id: string, source = 'user') {
+export async function deleteProject(id: string, actor: Actor) {
   return db.transaction(async (tx) => {
     const [project] = await tx
       .select({ id: projects.id })
@@ -121,7 +122,7 @@ export async function deleteProject(id: string, source = 'user') {
         .update(issues)
         .set({ projectId: null, milestoneId: null, updatedAt: new Date() })
         .where(eq(issues.id, issue.id));
-      await recordChanges(tx, issue.id, before, source);
+      await recordChanges(tx, issue.id, before, actor);
       // A trashed issue's connectors already heard it's gone.
       if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
     }
@@ -148,7 +149,7 @@ export async function deleteProject(id: string, source = 'user') {
  * stays there), in its milestone if that still exists. Within the history's 5-minute window an
  * undo leaves no trace on the issues: the project change and its reversal cancel out.
  */
-export async function restoreProject(id: string, source = 'user') {
+export async function restoreProject(id: string, actor: Actor) {
   await db.transaction(async (tx) => {
     const [project] = await tx
       .select({ deletedAt: projects.deletedAt, trashedLinks: projects.trashedLinks })
@@ -185,7 +186,7 @@ export async function restoreProject(id: string, source = 'user') {
         .update(issues)
         .set({ projectId: id, milestoneId: milestoneOf(link.milestoneId), updatedAt: new Date() })
         .where(eq(issues.id, link.id));
-      await recordChanges(tx, link.id, before, source);
+      await recordChanges(tx, link.id, before, actor);
       if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: link.id });
     }
     for (const link of links.recurring) {
@@ -371,7 +372,7 @@ export async function listNextActions() {
  * unstarted state (else a started one) — the generic create would put it in Backlog. The team is
  * that of the project's newest issue, else the first team.
  */
-export async function addProjectIssue({ projectId, title }: AddProjectIssueInput, source = 'user') {
+export async function addProjectIssue({ projectId, title }: AddProjectIssueInput, actor: Actor) {
   await getProject(projectId);
   const [newest] = await db
     .select({ teamId: issues.teamId })
@@ -395,5 +396,5 @@ export async function addProjectIssue({ projectId, title }: AddProjectIssueInput
   const state = states.find((s) => s.type === 'unstarted') ?? states[0];
   if (!state) throw new BadRequestError('The team has no unstarted or started status');
 
-  return createIssue({ teamId, title, projectId, stateId: state.id }, source);
+  return createIssue({ teamId, title, projectId, stateId: state.id }, actor);
 }

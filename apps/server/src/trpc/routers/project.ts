@@ -32,14 +32,16 @@ export const projectRouter = router({
     .mutation(({ input }) => updateProject(input.id, input.patch)),
   delete: procedure
     .input(z.object({ id: projectRef }))
-    .mutation(({ input }) => deleteProject(input.id)),
+    .mutation(({ ctx, input }) => deleteProject(input.id, ctx.actor)),
   trash: procedure.query(() => listDeletedProjects()),
   restore: procedure
     .input(z.object({ id: projectRef }))
-    .mutation(({ input }) => restoreProject(input.id)),
+    .mutation(({ ctx, input }) => restoreProject(input.id, ctx.actor)),
   purge: adminProcedure
     .input(z.object({ id: projectRef }))
     .mutation(({ input }) => purgeProject(input.id)),
   nextActions: procedure.query(() => listNextActions()),
-  quickAdd: procedure.input(addProjectIssueInput).mutation(({ input }) => addProjectIssue(input)),
+  quickAdd: procedure
+    .input(addProjectIssueInput)
+    .mutation(({ ctx, input }) => addProjectIssue(input, ctx.actor)),
 });

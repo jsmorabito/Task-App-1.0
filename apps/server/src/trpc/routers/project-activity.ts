@@ -24,14 +24,14 @@ export const projectActivityRouter = router({
     .query(({ input }) => getComposerContext(input.projectId)),
   addComment: procedure
     .input(addProjectCommentInput)
-    .mutation(({ input }) => addProjectComment(input)),
+    .mutation(({ ctx, input }) => addProjectComment(input, ctx.actor)),
   postUpdate: procedure
     .input(postProjectUpdateInput)
-    .mutation(({ input }) => postProjectUpdate(input)),
+    .mutation(({ ctx, input }) => postProjectUpdate(input, ctx.actor)),
   deleteComment: procedure
     .input(z.object({ id: projectActivityRef }))
-    .mutation(({ input }) => deleteProjectComment(input.id)),
+    .mutation(({ ctx, input }) => deleteProjectComment(input.id, ctx.person)),
   deleteUpdate: procedure
     .input(z.object({ id: projectActivityRef }))
-    .mutation(({ input }) => deleteProjectUpdate(input.id)),
+    .mutation(({ ctx, input }) => deleteProjectUpdate(input.id, ctx.person)),
 });

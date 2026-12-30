@@ -3,6 +3,8 @@ import { ArrowLeftRight, Copy, Link2, OctagonAlert, OctagonX } from 'lucide-reac
 import type { ReactNode } from 'react';
 import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
+import { actorName, type ActorInfo } from '../lib/actor';
+import { useSession } from '../lib/auth';
 import { AVATARS } from '../lib/pixelArt';
 import type { IssueDetail } from '../lib/trpc';
 import { AssigneeIcon } from './AssigneeIcon';
@@ -15,7 +17,7 @@ type CommentRow = IssueDetail['comments'][number];
 
 type Item =
   | { kind: 'history'; id: string; at: Date; row: HistoryRow }
-  | { kind: 'created'; id: string; at: Date; source: string }
+  | { kind: 'created'; id: string; at: Date; row: HistoryRow }
   | { kind: 'comment'; id: string; at: Date; row: CommentRow };
 
 /**
@@ -25,17 +27,11 @@ type Item =
 export function IssueActivity({ issue }: { issue: IssueDetail }) {
   const items: Item[] = [
     ...issue.history.map((row): Item => {
-      if (row.field === 'created') {
-        return { kind: 'created', id: row.id, at: row.createdAt, source: row.source };
-      }
-      return { kind: 'history', id: row.id, at: row.createdAt, row };
+      const kind = row.field === 'created' ? 'created' : 'history';
+      return { kind, id: row.id, at: row.createdAt, row };
     }),
     ...issue.comments.map((row): Item => ({ kind: 'comment', id: row.id, at: row.createdAt, row })),
   ];
-  // Issues from before the history existed have no "created" entry.
-  if (!items.some((i) => i.kind === 'created')) {
-    items.push({ kind: 'created', id: 'created', at: issue.createdAt, source: 'user' });
-  }
   items.sort((a, b) => a.at.getTime() - b.at.getTime());
 
   return (
@@ -61,14 +57,14 @@ function Event({ item, last }: { item: Item; last: boolean }) {
       <div className="min-w-0 flex-1 leading-6 desk:leading-5">
         {item.kind === 'comment' ? (
           <>
-            <Meta source={item.row.source} at={item.at} />
+            <Meta actor={item.row} at={item.at} />
             <p className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 break-words whitespace-pre-wrap desk:rounded-lg desk:px-3 desk:py-2">
               {item.row.body}
             </p>
           </>
         ) : (
           <p className="text-muted-foreground">
-            <Actor source={item.kind === 'created' ? item.source : item.row.source} />{' '}
+            <Actor actor={item.row} />{' '}
             {item.kind === 'created' ? 'created the issue' : describe(item.row)}
             <span aria-hidden> · </span>
             <When at={item.at} />
@@ -79,25 +75,17 @@ function Event({ item, last }: { item: Item; last: boolean }) {
   );
 }
 
-function Meta({ source, at }: { source: string; at: Date }) {
+function Meta({ actor, at }: { actor: ActorInfo; at: Date }) {
   return (
     <div className="text-muted-foreground">
-      <Actor source={source} /> <span aria-hidden>·</span> <When at={at} />
+      <Actor actor={actor} /> <span aria-hidden>·</span> <When at={at} />
     </div>
   );
 }
 
-/** Who a `source` is: 'user' is the owner, 'mcp' Claude, 'agent-chat' the in-app agent, else a connector. */
-export function actorName(source: string) {
-  if (source === 'user') return 'You';
-  if (source === 'mcp') return 'Claude';
-  if (source === 'agent-chat') return 'Agent';
-  if (source === 'triage-rule') return 'Triage rule';
-  return source.charAt(0).toUpperCase() + source.slice(1);
-}
-
-export function Actor({ source }: { source: string }) {
-  const name = actorName(source);
+export function Actor({ actor }: { actor: ActorInfo }) {
+  const { source } = actor;
+  const name = actorName(actor, useSession()?.user?.id);
   const pixel = usePixelArt();
   if (!pixel) return <span className="font-medium text-foreground">{name}</span>;
   // Humongous: a pixel avatar before the name (Obsidian's gem, a robot for Claude and the agent, a

@@ -1,6 +1,9 @@
 import { and, count, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
-import { NotFoundError } from './errors';
+import type { Actor } from './actor';
+import { withPeople } from './people';
+import { isAdmin, type SessionUser } from './users';
+import { ForbiddenError, NotFoundError } from './errors';
 import { assertLiveProject } from './live-projects';
 import { FEED_LIMIT, mergeFeed, progressPercent, updateSnapshot } from './project-activity-feed';
 import type { AddProjectCommentInput, PostProjectUpdateInput } from './schemas';
@@ -68,7 +71,7 @@ export async function listProjectActivity(projectId: string) {
       .orderBy(desc(projectUpdates.createdAt))
       .limit(FEED_LIMIT),
   ]);
-  return mergeFeed(comments, updates);
+  return mergeFeed(await withPeople(db, comments), await withPeople(db, updates));
 }
 
 /** What the update composer previews: current progress and the last update's, if any. */
@@ -84,18 +87,18 @@ export async function getComposerContext(projectId: string) {
   };
 }
 
-export async function addProjectComment(input: AddProjectCommentInput, source = 'user') {
+export async function addProjectComment(input: AddProjectCommentInput, actor: Actor) {
   await assertLiveProject(db, input.projectId);
   const [comment] = await db
     .insert(projectComments)
-    .values({ projectId: input.projectId, body: input.body, source })
+    .values({ projectId: input.projectId, body: input.body, ...actor })
     .returning()
     .catch(notFoundOnMissingProject(input.projectId));
   return comment!;
 }
 
 /** Posts an update, recording the project's progress now and the previous update's. */
-export async function postProjectUpdate(input: PostProjectUpdateInput, source = 'user') {
+export async function postProjectUpdate(input: PostProjectUpdateInput, actor: Actor) {
   return db.transaction(async (tx) => {
     // One after another: a transaction is a single connection.
     await assertLiveProject(tx, input.projectId);
@@ -108,7 +111,7 @@ export async function postProjectUpdate(input: PostProjectUpdateInput, source = 
         health: input.health,
         body: input.body,
         ...updateSnapshot(progress, previous),
-        source,
+        ...actor,
       })
       .returning()
       .catch(notFoundOnMissingProject(input.projectId));
@@ -116,18 +119,23 @@ export async function postProjectUpdate(input: PostProjectUpdateInput, source = 
   });
 }
 
-export async function deleteProjectComment(id: string) {
-  const [deleted] = await db
-    .delete(projectComments)
-    .where(eq(projectComments.id, id))
-    .returning({ id: projectComments.id });
-  if (!deleted) throw new NotFoundError(`Comment ${id} not found`);
+/** One's own, or anyone's for an admin. */
+function assertMayDelete(row: { userId: string | null }, user: SessionUser, what: string) {
+  if (row.userId !== user.id && !isAdmin(user)) {
+    throw new ForbiddenError(`Only its author or an admin can delete this ${what}`);
+  }
 }
 
-export async function deleteProjectUpdate(id: string) {
-  const [deleted] = await db
-    .delete(projectUpdates)
-    .where(eq(projectUpdates.id, id))
-    .returning({ id: projectUpdates.id });
-  if (!deleted) throw new NotFoundError(`Update ${id} not found`);
+export async function deleteProjectComment(id: string, user: SessionUser) {
+  const [row] = await db.select().from(projectComments).where(eq(projectComments.id, id));
+  if (!row) throw new NotFoundError(`Comment ${id} not found`);
+  assertMayDelete(row, user, 'comment');
+  await db.delete(projectComments).where(eq(projectComments.id, id));
+}
+
+export async function deleteProjectUpdate(id: string, user: SessionUser) {
+  const [row] = await db.select().from(projectUpdates).where(eq(projectUpdates.id, id));
+  if (!row) throw new NotFoundError(`Update ${id} not found`);
+  assertMayDelete(row, user, 'update');
+  await db.delete(projectUpdates).where(eq(projectUpdates.id, id));
 }

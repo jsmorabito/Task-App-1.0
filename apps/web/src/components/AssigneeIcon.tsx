@@ -8,10 +8,10 @@ const CLAUDE_ICON = '/agents/claude.svg';
 export type AssigneeKind = 'person' | 'agent';
 
 /**
- * The assignee's glyph: a person, an agent (its picture if it has one, else a bot), or an empty (dashed)
+ * The assignee's glyph: their picture if they have one, else a person or a bot, or an empty (dashed)
  * person for no assignee. Shapes differ, not colors, so it reads in the monochrome Console theme.
  * Pictures aren't in issue payloads (they can be KBs); they come from the cached assignee list, which
- * every row shares, so pass `id` for an agent.
+ * every row shares, so pass `id`.
  */
 export function AssigneeIcon({
   kind,
@@ -22,7 +22,7 @@ export function AssigneeIcon({
   id?: string;
   size?: number;
 }) {
-  const image = useAssigneeImage(kind === 'agent' ? id : undefined);
+  const image = useAssigneeImage(kind ? id : undefined);
   if (image) {
     return (
       <img
@@ -46,9 +46,12 @@ function useAssigneeImage(id: string | undefined) {
     ...trpc.assignee.list.queryOptions(undefined, { staleTime: 60_000 }),
     enabled: !!id,
     select: (list) => {
-      const agent = list.find((a) => a.id === id);
+      const found = list.find((a) => a.id === id);
       // An agent called Claude with no picture of its own gets Anthropic's icon (public/agents/).
-      return agent?.image ?? (agent?.name.toLowerCase() === 'claude' ? CLAUDE_ICON : null);
+      return (
+        found?.image ??
+        (found?.kind === 'agent' && found.name.toLowerCase() === 'claude' ? CLAUDE_ICON : null)
+      );
     },
   });
   return data ?? null;

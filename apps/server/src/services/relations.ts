@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordRelation } from './history';
@@ -24,7 +25,7 @@ const { issueRelations, issues, teams, workflowStates } = schema;
  * relation for a pair replaces it. Each add and removal is recorded in both issues' activity.
  * Marking an open issue as a duplicate also cancels it. Both return `ref`'s uuid.
  */
-export async function addRelation(input: AddRelationInput, source = 'user') {
+export async function addRelation(input: AddRelationInput, actor: Actor) {
   const self = await resolveIssueRef(input.ref);
   const other = await resolveIssueRef(input.otherRef);
   if (self === other) throw new BadRequestError('An issue cannot be related to itself');
@@ -37,19 +38,19 @@ export async function addRelation(input: AddRelationInput, source = 'user') {
     if (existing && sameRow(existing, row)) return;
     if (existing) {
       await tx.delete(issueRelations).where(eq(issueRelations.id, existing.id));
-      await recordBoth(tx, existing, shown, 'removed', source);
+      await recordBoth(tx, existing, shown, 'removed', actor);
     }
-    await tx.insert(issueRelations).values({ ...row, source });
-    await recordBoth(tx, row, shown, 'added', source);
+    await tx.insert(issueRelations).values({ ...row, source: actor.source });
+    await recordBoth(tx, row, shown, 'added', actor);
 
-    if (input.kind === 'duplicateOf') await cancelDuplicate(tx, self, source);
+    if (input.kind === 'duplicateOf') await cancelDuplicate(tx, self, actor);
     await notifyIssue(tx, { type: 'upsert', id: self });
     await notifyIssue(tx, { type: 'upsert', id: other });
   });
   return self;
 }
 
-export async function removeRelation(input: RemoveRelationInput, source = 'user') {
+export async function removeRelation(input: RemoveRelationInput, actor: Actor) {
   const self = await resolveIssueRef(input.ref);
   const other = await resolveIssueRef(input.otherRef);
 
@@ -60,7 +61,7 @@ export async function removeRelation(input: RemoveRelationInput, source = 'user'
     if (!rows.length) return;
     for (const existing of rows) {
       await tx.delete(issueRelations).where(eq(issueRelations.id, existing.id));
-      await recordBoth(tx, existing, shown, 'removed', source);
+      await recordBoth(tx, existing, shown, 'removed', actor);
     }
     await notifyIssue(tx, { type: 'upsert', id: self });
     await notifyIssue(tx, { type: 'upsert', id: other });
@@ -141,7 +142,7 @@ async function recordBoth(
   row: RelationRow,
   shown: Shown,
   change: 'added' | 'removed',
-  source: string,
+  actor: Actor,
 ) {
   for (const issueId of [row.issueId, row.relatedIssueId]) {
     const { kind, other } = kindFor(issueId, row);
@@ -150,13 +151,13 @@ async function recordBoth(
       ex,
       issueId,
       change === 'added' ? { from: null, to: snapshot } : { from: snapshot, to: null },
-      source,
+      actor,
     );
   }
 }
 
 /** Linear's: a duplicate that is still open moves to its team's first canceled status. */
-async function cancelDuplicate(ex: Executor, issueId: string, source: string) {
+async function cancelDuplicate(ex: Executor, issueId: string, actor: Actor) {
   const [current] = await ex
     .select({ teamId: issues.teamId, type: workflowStates.type })
     .from(issues)
@@ -169,7 +170,7 @@ async function cancelDuplicate(ex: Executor, issueId: string, source: string) {
     .where(and(eq(workflowStates.teamId, current.teamId), eq(workflowStates.type, 'canceled')))
     .orderBy(asc(workflowStates.position))
     .limit(1);
-  if (canceled) await updateIssueTx(ex, issueId, { stateId: canceled.id }, source);
+  if (canceled) await updateIssueTx(ex, issueId, { stateId: canceled.id }, actor);
 }
 
 /**

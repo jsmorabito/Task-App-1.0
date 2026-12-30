@@ -41,7 +41,7 @@ export const teamRouter = router({
         parentId: z.uuid().nullable().optional(),
       }),
     )
-    .mutation(({ input }) => updateTeam(input)),
+    .mutation(({ ctx, input }) => updateTeam(input, ctx.actor)),
 });
 
 export const stateRouter = router({
@@ -63,7 +63,7 @@ export const stateRouter = router({
     .mutation(({ input }) => reorderStates(input)),
   delete: procedure
     .input(z.object({ id: z.uuid(), replacementId: z.uuid() }))
-    .mutation(({ input }) => deleteState(input)),
+    .mutation(({ ctx, input }) => deleteState(input, ctx.actor)),
 });
 
 export const labelRouter = router({
@@ -100,5 +100,5 @@ export const labelRouter = router({
     .mutation(({ input }) => updateLabel(input)),
   delete: procedure
     .input(z.object({ id: z.uuid() }))
-    .mutation(({ input }) => deleteLabel(input.id)),
+    .mutation(({ ctx, input }) => deleteLabel(input.id, ctx.actor)),
 });

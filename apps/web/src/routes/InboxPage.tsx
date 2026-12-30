@@ -354,7 +354,7 @@ function InboxRow({
               </>
             ) : (
               <>
-                <Actor source={latest.source} />{' '}
+                <Actor actor={latest} />{' '}
                 {latest.kind === 'comment' ? (
                   <>commented: {latest.body}</>
                 ) : latest.field === 'created' ? (

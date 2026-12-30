@@ -6,7 +6,7 @@ import { procedure, router } from '../trpc';
 export const reminderRouter = router({
   set: procedure
     .input(setReminderInput)
-    .mutation(({ input }) => setReminder(input.ref, new Date(input.remindAt))),
+    .mutation(({ ctx, input }) => setReminder(input.ref, new Date(input.remindAt), ctx.actor)),
   clear: procedure
     .input(z.object({ ref: issueRef }))
     .mutation(({ input }) => clearReminder(input.ref)),

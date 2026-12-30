@@ -1,5 +1,6 @@
 import { desc, eq } from 'drizzle-orm';
 import { schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import {
   diffSnapshots,
   sameValue,
@@ -13,11 +14,15 @@ import { tokenOf } from './fuzzy-columns';
 const { issues, issueHistory } = schema;
 
 /**
- * A burst of edits to one field by the same source (typing a title, Obsidian autosaving a note
+ * A burst of edits to one field by the same person and source (typing a title, Obsidian autosaving a note
  * every ~2s, clicking through statuses) becomes one entry, like Linear's: the newest entry is
  * updated in place if it is this recent.
  */
 const COALESCE_MS = 5 * 60_000;
+
+/** The same person through the same thing: only then do two changes merge or cancel out. */
+const sameActor = (row: Actor, actor: Actor) =>
+  row.source === actor.source && row.userId === actor.userId;
 
 /** The issue's current values, as the history records them. */
 export async function snapshotIssue(ex: Executor, issueId: string): Promise<IssueSnapshot> {
@@ -58,23 +63,23 @@ export async function recordChanges(
   ex: Executor,
   issueId: string,
   before: IssueSnapshot,
-  source: string,
+  actor: Actor,
 ) {
   const after = await snapshotIssue(ex, issueId);
-  for (const entry of diffSnapshots(before, after)) await record(ex, issueId, entry, source);
+  for (const entry of diffSnapshots(before, after)) await record(ex, issueId, entry, actor);
 }
 
-export async function recordCreated(ex: Executor, issueId: string, source: string) {
-  await ex.insert(issueHistory).values({ issueId, field: 'created', source });
+export async function recordCreated(ex: Executor, issueId: string, actor: Actor) {
+  await ex.insert(issueHistory).values({ issueId, field: 'created', ...actor });
 }
 
 /** Moved to the trash. `at` is the issue's `deletedAt`, so the two match exactly. */
-export async function recordDeleted(ex: Executor, issueId: string, source: string, at: Date) {
-  await ex.insert(issueHistory).values({ issueId, field: 'deleted', source, createdAt: at });
+export async function recordDeleted(ex: Executor, issueId: string, actor: Actor, at: Date) {
+  await ex.insert(issueHistory).values({ issueId, field: 'deleted', ...actor, createdAt: at });
 }
 
 /** Out of the trash. Undoing one's own delete within the burst window erases both instead. */
-export async function recordRestored(ex: Executor, issueId: string, source: string) {
+export async function recordRestored(ex: Executor, issueId: string, actor: Actor) {
   const now = new Date();
   const [last] = await ex
     .select()
@@ -84,13 +89,13 @@ export async function recordRestored(ex: Executor, issueId: string, source: stri
     .limit(1);
   if (
     last?.field === 'deleted' &&
-    last.source === source &&
+    sameActor(last, actor) &&
     now.getTime() - last.createdAt.getTime() < COALESCE_MS
   ) {
     await ex.delete(issueHistory).where(eq(issueHistory.id, last.id));
     return;
   }
-  await ex.insert(issueHistory).values({ issueId, field: 'restored', source, createdAt: now });
+  await ex.insert(issueHistory).values({ issueId, field: 'restored', ...actor, createdAt: now });
 }
 
 /** A resource linked (`from` null) or removed (`to` null). Removing a link one just added erases both. */
@@ -98,7 +103,7 @@ export async function recordLink(
   ex: Executor,
   issueId: string,
   change: { from: LinkSnapshot | null; to: LinkSnapshot | null },
-  source: string,
+  actor: Actor,
 ) {
   const now = new Date();
   if (change.from && !change.to) {
@@ -110,7 +115,7 @@ export async function recordLink(
       .limit(1);
     if (
       last?.field === 'link' &&
-      last.source === source &&
+      sameActor(last, actor) &&
       !last.from &&
       (last.to as LinkSnapshot | null)?.url === change.from.url &&
       now.getTime() - last.createdAt.getTime() < COALESCE_MS
@@ -121,7 +126,7 @@ export async function recordLink(
   }
   await ex
     .insert(issueHistory)
-    .values({ issueId, field: 'link', from: change.from, to: change.to, source, createdAt: now });
+    .values({ issueId, field: 'link', from: change.from, to: change.to, ...actor, createdAt: now });
 }
 
 /**
@@ -132,7 +137,7 @@ export async function recordRelation(
   ex: Executor,
   issueId: string,
   change: { from: RelationSnapshot | null; to: RelationSnapshot | null },
-  source: string,
+  actor: Actor,
 ) {
   const now = new Date();
   if (change.from && !change.to) {
@@ -144,7 +149,7 @@ export async function recordRelation(
       .limit(1);
     if (
       last?.field === 'relation' &&
-      last.source === source &&
+      sameActor(last, actor) &&
       !last.from &&
       (last.to as RelationSnapshot | null)?.issueId === change.from.issueId &&
       now.getTime() - last.createdAt.getTime() < COALESCE_MS
@@ -158,12 +163,12 @@ export async function recordRelation(
     field: 'relation',
     from: change.from,
     to: change.to,
-    source,
+    ...actor,
     createdAt: now,
   });
 }
 
-async function record(ex: Executor, issueId: string, entry: HistoryEntry, source: string) {
+async function record(ex: Executor, issueId: string, entry: HistoryEntry, actor: Actor) {
   const now = new Date();
   // Labels carry a delta, not a value, so they aren't merged. Team moves aren't either: each one
   // records an identifier the issue had, which must keep resolving.
@@ -177,7 +182,7 @@ async function record(ex: Executor, issueId: string, entry: HistoryEntry, source
     if (
       last &&
       last.field === entry.field &&
-      last.source === source &&
+      sameActor(last, actor) &&
       now.getTime() - last.createdAt.getTime() < COALESCE_MS
     ) {
       // Changed back to where the burst started (and not a description, which has no value):
@@ -198,7 +203,7 @@ async function record(ex: Executor, issueId: string, entry: HistoryEntry, source
     field: entry.field,
     from: entry.from,
     to: entry.to,
-    source,
+    ...actor,
     createdAt: now,
   });
 }

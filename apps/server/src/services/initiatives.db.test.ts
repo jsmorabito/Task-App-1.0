@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -111,7 +112,7 @@ test(
       );
 
       // Labels: reused across case, separate from issue labels.
-      await createIssue({ title: 'labeled issue', labels: [`solo${tag}`] });
+      await createIssue({ title: 'labeled issue', labels: [`solo${tag}`] }, USER);
       const reused = await init.updateInitiative(sub.id, {
         labels: [`TRAVEL${tag}`, `solo${tag}`],
       });
@@ -154,13 +155,13 @@ test(
 
       // Progress: p1 has 3 issues (1 done); p2 has 1 done + 1 canceled → 2 of 4 = 50%.
       const done = (title: string, projectId: string) =>
-        createIssue({ title, projectId, state: 'Done' });
+        createIssue({ title, projectId, state: 'Done' }, USER);
       const d1 = await done('p1 done', p1.id);
-      await createIssue({ title: 'p1 open a', projectId: p1.id });
-      await createIssue({ title: 'p1 open b', projectId: p1.id });
+      await createIssue({ title: 'p1 open a', projectId: p1.id }, USER);
+      await createIssue({ title: 'p1 open b', projectId: p1.id }, USER);
       await done('p2 done', p2.id);
-      const c = await createIssue({ title: 'p2 canceled', projectId: p2.id });
-      await updateIssue(c.id, { state: 'Canceled' });
+      const c = await createIssue({ title: 'p2 canceled', projectId: p2.id }, USER);
+      await updateIssue(c.id, { state: 'Canceled' }, USER);
       const withProgress = await init.getInitiative(full.id);
       assert.deepEqual(withProgress.progress, { total: 4, completed: 2, percent: 50 });
       const row = (await init.listInitiatives()).find((i) => i.id === full.id);
@@ -170,7 +171,7 @@ test(
       assert.equal(p1Row?.progress.percent, 33);
 
       // A trashed issue doesn't count: 1 done of 3.
-      await deleteIssue(d1.id);
+      await deleteIssue(d1.id, USER);
       assert.deepEqual((await init.getInitiative(full.id)).progress, {
         total: 3,
         completed: 1,
@@ -178,7 +179,7 @@ test(
       });
 
       // A trashed project drops out of its initiatives; deleting an initiative keeps its projects.
-      await deleteProject(p2.id);
+      await deleteProject(p2.id, USER);
       assert.deepEqual(
         (await init.getInitiative(full.id)).projects.map((p) => p.id),
         [p1.id],
@@ -197,7 +198,7 @@ test(
     } finally {
       await db.delete(schema.initiatives).where(inArray(schema.initiatives.id, ids));
       for (const p of [p1, p2]) {
-        await deleteProject(p.id).catch(() => {});
+        await deleteProject(p.id, USER).catch(() => {});
         await purgeProject(p.id).catch(() => {});
       }
       await db.delete(schema.teams).where(inArray(schema.teams.id, teamIds));

@@ -478,6 +478,8 @@ export const comments = pgTable(
     body: text('body').notNull(),
     // 'user', or a connector id / 'mcp' when written by an integration.
     source: text('source').notNull().default('user'),
+    // The person it was for; null = nobody (a webhook, an automation).
+    userId: uuid('user_id').references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [index('comments_issue_idx').on(t.issueId)],
@@ -494,6 +496,8 @@ export const projectComments = pgTable(
     body: text('body').notNull(),
     // 'user', or 'mcp' when written by Claude.
     source: text('source').notNull().default('user'),
+    // The person it was for; null = nobody (a webhook, an automation).
+    userId: uuid('user_id').references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [index('project_comments_project_idx').on(t.projectId, t.createdAt)],
@@ -518,6 +522,8 @@ export const projectUpdates = pgTable(
     previousProgress: integer('previous_progress'),
     previousAt: timestamp('previous_at', { withTimezone: true }),
     source: text('source').notNull().default('user'),
+    // The person it was for; null = nobody (a webhook, an automation).
+    userId: uuid('user_id').references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [index('project_updates_project_idx').on(t.projectId, t.createdAt)],
@@ -545,6 +551,8 @@ export const issueHistory = pgTable(
     to: jsonb('to'),
     // Who: 'user', 'mcp', or a connector id — like `comments.source`.
     source: text('source').notNull().default('user'),
+    // The person it was for; null = nobody (a webhook, an automation).
+    userId: uuid('user_id').references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [index('issue_history_issue_idx').on(t.issueId, t.createdAt)],

@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
@@ -164,11 +165,11 @@ export async function reorderStates(input: { teamId: string; ids: string[] }) {
  * other code relies on each type having one (new issues, the done button, team moves) — except
  * triage, which is optional (deleting it turns the team's triage off).
  */
-export async function deleteState(input: { id: string; replacementId: string }, source = 'user') {
+export async function deleteState(input: { id: string; replacementId: string }, actor: Actor) {
   await db.transaction(async (tx) => {
     const current = await stateById(tx, input.id);
     await assertEditable(tx, current.teamId);
-    await deleteStateTx(tx, input, source);
+    await deleteStateTx(tx, input, actor);
   });
 }
 
@@ -176,7 +177,7 @@ export async function deleteState(input: { id: string; replacementId: string }, 
 export async function deleteStateTx(
   tx: Executor,
   input: { id: string; replacementId: string },
-  source: string,
+  actor: Actor,
 ) {
   {
     const current = await stateById(tx, input.id);
@@ -216,7 +217,7 @@ export async function deleteStateTx(
               }),
         })
         .where(eq(issues.id, issue.id));
-      await recordChanges(tx, issue.id, before, source);
+      await recordChanges(tx, issue.id, before, actor);
       if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
     }
 

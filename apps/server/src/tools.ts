@@ -1,8 +1,9 @@
 // The tool table: every operation Claude can perform on Task App, defined once and served by two
 // front doors — the MCP server (mcp-tools.ts: stdio locally, /mcp hosted) and the in-app agent
-// (services/agent.ts). Handlers are thin calls into services/; `ctx.source` is who is acting
+// (services/agent.ts). Handlers are thin calls into services/; `ctx` is who is acting
 // ('mcp' or 'agent-chat'), recorded in history like any other write.
 import { z } from 'zod';
+import type { Actor } from './services/actor';
 import { db } from './db';
 import {
   addProjectToInitiative,
@@ -118,7 +119,8 @@ const summarize = (i: Awaited<ReturnType<typeof listIssues>>[number]) => ({
   milestone: i.milestone?.name ?? null,
 });
 
-export type ToolContext = { source: string };
+/** Who a tool acts as (services/actor.ts): through what, and for whom ("me"). */
+export type ToolContext = Actor;
 
 export type ToolDef = {
   name: string;
@@ -173,10 +175,10 @@ export const TOOLS: ToolDef[] = [
         .nullable()
         .describe('The new parent team key, or null for top level'),
     },
-    run: async ({ teamKey, parentKey }) => {
+    run: async ({ teamKey, parentKey }, ctx) => {
       const team = await resolveTeam(db, { teamKey });
       const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
-      return await updateTeam({ id: team.id, parentId: parent?.id ?? null });
+      return await updateTeam({ id: team.id, parentId: parent?.id ?? null }, ctx);
     },
   }),
 
@@ -274,7 +276,7 @@ export const TOOLS: ToolDef[] = [
     run: async ({ teamKey, name, replacement }, ctx) => {
       const { state } = await statusIn(teamKey, name);
       const { state: repl } = await statusIn(teamKey, replacement);
-      await deleteState({ id: state.id, replacementId: repl.id }, ctx.source);
+      await deleteState({ id: state.id, replacementId: repl.id }, ctx);
       return { removed: state.name, movedTo: repl.name };
     },
   }),
@@ -285,7 +287,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text. A team filter includes its sub-teams' issues unless includeSubTeams is false. Issues waiting in triage are left out unless stateType is 'triage' or includeTriage is true (list_triage shows the queues).",
     input: listIssuesInput.shape,
-    run: async (args) => (await listIssues(args)).map(summarize),
+    run: async (args, ctx) => (await listIssues(args, ctx.userId)).map(summarize),
   }),
 
   tool({
@@ -301,9 +303,9 @@ export const TOOLS: ToolDef[] = [
     name: 'create_issue',
     write: true,
     description:
-      'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" or an agent name. Status by name; without one, an issue from MCP lands in the team\'s triage when it has triage on (for the owner to accept), else in its Backlog — from the in-app agent only with `triage: true`, since it acts for the owner. Without a team it goes to the workspace triage (unrouted) when that is on, else to the first team. Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
+      'Create an issue. Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Assignee: "me" (the person you act for), a person\'s name or an agent name. Status by name; without one, an issue from MCP lands in the team\'s triage when it has triage on (for the owner to accept), else in its Backlog — from the in-app agent only with `triage: true`, since it acts for the owner. Without a team it goes to the workspace triage (unrouted) when that is on, else to the first team. Description is Markdown. dueDate is the exact day it is scheduled (YYYY-MM-DD); targetDate is roughly when — a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY), independent of dueDate. An unstarted issue whose target period has not begun is left out of next actions.',
     input: createIssueInput.shape,
-    run: async (args, ctx) => await createIssue(args, ctx.source),
+    run: async (args, ctx) => await createIssue(args, ctx),
   }),
 
   tool({
@@ -312,7 +314,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Update an issue. Omitted fields are unchanged; null clears description/project/milestone/dueDate/dueTime/targetDate/estimate. targetDate is YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (never a day: that is dueDate). `labels` replaces all labels. Move it by setting `state` (e.g. "Done"). Setting `milestoneId` also moves the issue into that milestone\'s project; changing the project clears the milestone. Clearing dueDate also clears dueTime; setting dueTime requires a dueDate (existing or in the same call). `teamKey`/`teamId` moves the issue to another team: it gets a new identifier there (the old one still resolves), the status of the same name or type, and that team\'s labels.',
     input: { ref: issueRef, ...updateIssueInput.shape },
-    run: async ({ ref, ...patch }, ctx) => await updateIssue(ref, patch, ctx.source),
+    run: async ({ ref, ...patch }, ctx) => await updateIssue(ref, patch, ctx),
   }),
 
   tool({
@@ -320,7 +322,7 @@ export const TOOLS: ToolDef[] = [
     write: true,
     description: 'Add a Markdown comment to an issue.',
     input: { ref: issueRef, body: z.string().min(1) },
-    run: async ({ ref, body }, ctx) => await addComment(ref, body, ctx.source),
+    run: async ({ ref, body }, ctx) => await addComment(ref, body, ctx),
   }),
 
   tool({
@@ -329,7 +331,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Attach a URL to an issue (its Resources, like Linear\'s "Add link"). The title defaults to the page\'s own. Adding a URL the issue already has returns that link. get_issue lists them as `resources`.',
     input: addIssueResourceInput.shape,
-    run: async (input, ctx) => await addIssueResource(input, ctx.source),
+    run: async (input, ctx) => await addIssueResource(input, ctx),
   }),
 
   tool({
@@ -339,7 +341,7 @@ export const TOOLS: ToolDef[] = [
       "Remove a link from an issue's resources, by its id (from get_issue's `resources`).",
     input: { id: z.uuid() },
     run: async ({ id }, ctx) => {
-      await removeIssueResource(id, ctx.source);
+      await removeIssueResource(id, ctx);
       return { ok: true };
     },
   }),
@@ -350,7 +352,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "Relate two issues, like Linear's \"Mark as\". `kind` reads from `ref`'s side: blockedBy = `ref` can't proceed until `otherRef` is done; blocking = `ref` holds up `otherRef`; related; duplicateOf = `ref` duplicates `otherRef` (an open `ref` is then canceled). Two issues have at most one relation: a new kind replaces the old. Returns `ref`'s relations (also in get_issue as `relations`).",
     input: addRelationInput.shape,
-    run: async (input, ctx) => await listRelations(db, await addRelation(input, ctx.source)),
+    run: async (input, ctx) => await listRelations(db, await addRelation(input, ctx)),
   }),
 
   tool({
@@ -359,15 +361,15 @@ export const TOOLS: ToolDef[] = [
     description:
       "Remove the relation between two issues (whatever its kind). Returns `ref`'s remaining relations.",
     input: removeRelationInput.shape,
-    run: async (input, ctx) => await listRelations(db, await removeRelation(input, ctx.source)),
+    run: async (input, ctx) => await listRelations(db, await removeRelation(input, ctx)),
   }),
 
   tool({
     name: 'list_assignees',
     write: false,
     description:
-      'List who issues can be assigned to: the people in the workspace and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" for the owner, or a name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
-    run: async () => await listAssignees(),
+      'List who issues can be assigned to: the people in the workspace and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" for the person you act for, or a name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
+    run: async (_args, ctx) => await listAssignees(ctx.userId),
   }),
 
   tool({
@@ -385,7 +387,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Remind the owner about an issue: at `remindAt` it shows up in their inbox ("You asked to be reminded about this issue"). Replaces the issue\'s pending reminder. `remindAt` is an ISO 8601 date-time with an offset, in the future. get_issue shows the pending one as `reminder`.',
     input: setReminderInput.shape,
-    run: async ({ ref, remindAt }, ctx) => await setReminder(ref, new Date(remindAt), ctx.source),
+    run: async ({ ref, remindAt }, ctx) => await setReminder(ref, new Date(remindAt), ctx),
   }),
 
   tool({
@@ -419,7 +421,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "Accept an issue in triage into its team's workflow (the team's default status), with an optional comment. An unrouted issue needs `teamKey`: it is moved there and accepted.",
     input: acceptIssueInput.shape,
-    run: async ({ ref, ...rest }, ctx) => summarize(await acceptIssue(ref, rest, ctx.source)),
+    run: async ({ ref, ...rest }, ctx) => summarize(await acceptIssue(ref, rest, ctx)),
   }),
 
   tool({
@@ -428,7 +430,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Decline an issue in triage: it is canceled, with an optional comment saying why. To mark it as a duplicate instead, use add_relation with kind duplicateOf.',
     input: declineIssueInput.shape,
-    run: async ({ ref, ...rest }, ctx) => summarize(await declineIssue(ref, rest, ctx.source)),
+    run: async ({ ref, ...rest }, ctx) => summarize(await declineIssue(ref, rest, ctx)),
   }),
 
   tool({
@@ -437,7 +439,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "Route an issue in triage (usually an unrouted one) to a team: it gets that team's next identifier (the old one still resolves) and lands in that team's triage, or in its default status with accept: true or when the team has triage off.",
     input: routeIssueInput.shape,
-    run: async ({ ref, ...rest }, ctx) => summarize(await routeIssue(ref, rest, ctx.source)),
+    run: async ({ ref, ...rest }, ctx) => summarize(await routeIssue(ref, rest, ctx)),
   }),
 
   tool({
@@ -510,7 +512,7 @@ export const TOOLS: ToolDef[] = [
       if (enabled) await enableTriage(team.id);
       else {
         const repl = replacement ? (await statusIn(teamKey, replacement)).state.id : undefined;
-        await disableTriage(team.id, repl, ctx.source);
+        await disableTriage(team.id, repl, ctx);
       }
       return { team: team.key, triage: enabled };
     },
@@ -527,7 +529,7 @@ export const TOOLS: ToolDef[] = [
     },
     run: async ({ enabled, key }, ctx) => {
       if (enabled) await enableWorkspaceTriage({ key });
-      else await disableWorkspaceTriage(ctx.source);
+      else await disableWorkspaceTriage(ctx);
       const ws = await getWorkspaceTriage();
       return { enabled: ws.enabled, key: ws.team?.key ?? null };
     },
@@ -570,7 +572,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "Add a triage rule at the end of a queue's list: a team's (teamKey) or, without a team, the workspace triage's. Rules run when an issue enters that triage, top to bottom; every matching rule applies (labels add up; for priority, assignee, project and status the first rule wins); a route ends the list and runs the destination team's rules. Conditions are all-of, each any-of over its values: source (who created it: mcp, agent-chat, generic, user, a connector id), text (in title, description or either; case-insensitive), labels (any / none of the names), priority (0-4). Actions: route (teamKey), addLabels (names), priority, assignee (a name, \"me\", or null; never creates an agent), project (a name or null), accept (into the team's default status, or `state` by name; a workspace rule accepts only along with a route).",
     input: createTriageRuleInput.shape,
-    run: async (args) => await createRule(args),
+    run: async (args, ctx) => await createRule(args, ctx),
   }),
 
   tool({
@@ -579,7 +581,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Change a triage rule by id: its name, conditions or actions (each replaced whole, same shapes as create_triage_rule), or turn it on or off with `enabled`. There is no delete tool: turn a rule off instead (the owner can delete it in the app).',
     input: updateTriageRuleInput.shape,
-    run: async (args) => await updateRule(args),
+    run: async (args, ctx) => await updateRule(args, ctx),
   }),
 
   tool({
@@ -648,7 +650,7 @@ export const TOOLS: ToolDef[] = [
     write: true,
     description: "Add a comment to a project's activity feed.",
     input: addProjectCommentInput.shape,
-    run: async (args, ctx) => await addProjectComment(args, ctx.source),
+    run: async (args, ctx) => await addProjectComment(args, ctx),
   }),
 
   tool({
@@ -657,7 +659,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "Post a project update: health (on_track, at_risk, off_track) and a body (may be empty). The project's progress (% of non-canceled issues completed) is recorded automatically.",
     input: postProjectUpdateInput.shape,
-    run: async (args, ctx) => await postProjectUpdate(args, ctx.source),
+    run: async (args, ctx) => await postProjectUpdate(args, ctx),
   }),
 
   tool({

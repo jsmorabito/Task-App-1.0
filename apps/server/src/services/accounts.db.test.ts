@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 // Signs in over the real routes and calls the real router, so what is tested is what is reachable.
@@ -27,7 +28,7 @@ test(
     const { agentRoutes } = await import('../routes/agent');
     const { appRouter } = await import('../trpc');
     const { hashToken } = await import('./oauth-core');
-    const { assignableName, resolveAssignee } = await import('./assignees');
+    const { assignableId, resolveAssignee } = await import('./assignees');
     const { createIssue, deleteIssue, listIssues, updateIssue } = await import('./issues');
     const { ensureDefaultTeam } = await import('./teams');
     const users = await import('./users');
@@ -245,7 +246,7 @@ test(
       const api = await sam.api();
       const ownerId = (await users.ownerUser()).id;
       assert.ok((await api.team.list()).length > 0);
-      const issue = await createIssue({ title: 'shared' });
+      const issue = await createIssue({ title: 'shared' }, USER);
       assert.equal((await api.issue.get({ ref: issue.identifier })).title, 'shared');
 
       await forbidden(api.user.list());
@@ -253,12 +254,12 @@ test(
       await forbidden(api.user.setRole({ id: ownerId, role: 'member' }));
       await forbidden(api.user.resetLink({ id: ownerId }));
 
-      await deleteIssue(issue.identifier);
+      await deleteIssue(issue.identifier, USER);
       await forbidden(api.issue.purge({ ref: issue.id }));
       await forbidden(api.project.purge({ id: crypto.randomUUID() }));
       await forbidden(api.initiative.delete({ id: crypto.randomUUID() }));
       await api.issue.restore({ ref: issue.id });
-      await deleteIssue(issue.identifier);
+      await deleteIssue(issue.identifier, USER);
       await (await owner.api()).issue.purge({ ref: issue.id });
 
       // The API token acts for the owner, so handing it to a member would undo every limit here.
@@ -345,23 +346,23 @@ test(
       await (await sam.api()).assignee.setMyName({ name: 'Samuel' });
       const issue = await api.issue.create({ title: 'picked before', assignee: picked.id });
       assert.equal(issue.assignee?.name, 'Samuel');
-      await updateIssue(issue.id, { assignee: null });
-      const again = await updateIssue(issue.id, { assignee: picked.id });
+      await updateIssue(issue.id, { assignee: null }, USER);
+      const again = await updateIssue(issue.id, { assignee: picked.id }, USER);
       assert.equal(again.assignee?.id, picked.id);
 
       const count = () => db.$count(schema.assignees);
       const before = await count();
       const gone = crypto.randomUUID();
-      await assert.rejects(updateIssue(issue.id, { assignee: gone }), /no longer exists/);
+      await assert.rejects(updateIssue(issue.id, { assignee: gone }, USER), /no longer exists/);
       assert.equal(await count(), before);
       await (await sam.api()).assignee.setMyName({ name: 'Sam' });
-      await deleteIssue(issue.id);
+      await deleteIssue(issue.id, USER);
     });
 
     await t.test('deactivating ends access at once; the work and the name stay', async () => {
       const samId = (await sam.session()).user.id as string;
       const api = await owner.api();
-      const issue = await createIssue({ title: 'for sam', assignee: 'sam' });
+      const issue = await createIssue({ title: 'for sam', assignee: 'sam' }, USER);
       assert.equal(issue.assignee?.kind, 'person');
       const { token } = await api.user.resetLink({ id: samId });
 
@@ -371,9 +372,9 @@ test(
       assert.equal((await browser().post('/auth/link', { token })).status, 404);
       assert.equal((await api.issue.get({ ref: issue.id })).assignee?.name, 'Sam');
       assert.ok(!(await api.assignee.list()).some((a) => a.name === 'Sam'));
-      await assert.rejects(resolveAssignee(db, 'Sam'), /no longer has access/);
-      await assert.rejects(resolveAssignee(db, issue.assignee!.id), /no longer has access/);
-      assert.equal(await assignableName(db, issue.assignee!.id), null);
+      await assert.rejects(resolveAssignee(db, 'Sam', null), /no longer has access/);
+      await assert.rejects(resolveAssignee(db, issue.assignee!.id, null), /no longer has access/);
+      assert.equal(await assignableId(db, issue.assignee!.id), null);
       // Still findable, so someone can hand them over.
       const held = await listIssues({ assignee: 'sam', query: 'for sam' });
       assert.ok(held.some((i) => i.id === issue.id));
@@ -381,8 +382,8 @@ test(
       await api.user.reactivate({ id: samId });
       assert.equal((await sam.session()).authenticated, false, 'old sessions stay ended');
       assert.equal((await sam.post('/auth/login', SAM)).status, 200);
-      assert.equal(await assignableName(db, issue.assignee!.id), 'Sam');
-      await deleteIssue(issue.id);
+      assert.equal(await assignableId(db, issue.assignee!.id), issue.assignee!.id);
+      await deleteIssue(issue.id, USER);
     });
 
     await t.test(

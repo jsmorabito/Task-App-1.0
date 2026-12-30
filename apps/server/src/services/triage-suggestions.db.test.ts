@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER, via } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so). See recurring-issues.db.test.ts.
@@ -27,7 +28,7 @@ test(
     const ten = await createTeam({ key: `TE${n}`.slice(0, 5), name: `Tenant ${n}` });
     const mus = await createTeam({ key: `MU${n}`.slice(0, 5), name: `Music ${n}` });
     const teamIds = [ten.id, mus.id];
-    await triage.disableWorkspaceTriage().catch(() => {});
+    await triage.disableWorkspaceTriage(USER).catch(() => {});
 
     // A scripted model: each call answers with the next reply (JSON), and counts calls.
     let calls = 0;
@@ -57,9 +58,9 @@ test(
       // Labels the teams can use, and an open issue to be duplicated.
       const leakOld = await createIssue(
         { teamId: ten.id, title: `Leak under the bathroom sink ${n}`, labels: ['Repairs'] },
-        'user',
+        via('user'),
       );
-      await createIssue({ teamId: mus.id, title: 'Bridge idea', labels: ['Idea'] }, 'user');
+      await createIssue({ teamId: mus.id, title: 'Bridge idea', labels: ['Idea'] }, via('user'));
 
       // --- Not in triage: unavailable, no model call.
       const plain = await getSuggestions(leakOld.id, {}, deps);
@@ -70,7 +71,7 @@ test(
       const ws = await triage.enableWorkspaceTriage({ key: `I${n}`.slice(0, 5) });
       const leak = await createIssue(
         { title: `Ask landlord about the leak under the bathroom sink ${n}` },
-        'mcp',
+        via('mcp'),
       );
       const oldId = `${ten.key}-${leakOld.number}`;
       reply = () => ({
@@ -111,16 +112,16 @@ test(
       // --- Cached: no new call until the title/description/team changes.
       await getSuggestions(leak.id, {}, deps);
       assert.equal(calls, 1);
-      await updateIssue(leak.id, { priority: 2 }, 'user');
+      await updateIssue(leak.id, { priority: 2 }, via('user'));
       await getSuggestions(leak.id, {}, deps);
       assert.equal(calls, 1, 'priority is not part of the version');
-      await updateIssue(leak.id, { description: 'It drips at night' }, 'user');
+      await updateIssue(leak.id, { description: 'It drips at night' }, via('user'));
       await getSuggestions(leak.id, {}, deps);
       assert.equal(calls, 2, 'an edit recomputes');
 
       // --- Filtered at read time: a routed issue loses its team suggestion; applied labels go.
       await triage.enableTriage(ten.id);
-      const routed = await triage.routeIssue(leak.id, { teamKey: ten.key });
+      const routed = await triage.routeIssue(leak.id, { teamKey: ten.key }, USER);
       assert.equal(routed.state.type, 'triage');
       reply = () => ({
         team: null,
@@ -131,30 +132,30 @@ test(
       assert.equal(calls, 3, 'a new team is a new version');
       assert.ok(afterRoute.available && afterRoute.status === 'ready');
       assert.equal(afterRoute.team, null);
-      await updateIssue(leak.id, { labels: ['Repairs'] }, 'user');
+      await updateIssue(leak.id, { labels: ['Repairs'] }, via('user'));
       const labeled = await getSuggestions(leak.id, {}, deps);
       assert.ok(labeled.available && labeled.status === 'ready');
       assert.deepEqual(labeled.labels, [], 'an applied label disappears');
       assert.equal(calls, 3, 'labels are not part of the version');
       // A duplicate that is closed no longer shows.
-      await updateIssue(leakOld.id, { state: 'Done' }, 'user');
+      await updateIssue(leakOld.id, { state: 'Done' }, via('user'));
       const closed = await getSuggestions(leak.id, {}, deps);
       assert.ok(closed.available && closed.status === 'ready');
       assert.deepEqual(closed.duplicates, []);
 
       // --- Dismiss: hidden until the next edit.
-      await updateIssue(leakOld.id, { state: 'Todo' }, 'user');
+      await updateIssue(leakOld.id, { state: 'Todo' }, via('user'));
       await dismissSuggestions(leak.id);
       const dismissed = await getSuggestions(leak.id, {}, deps);
       assert.ok(dismissed.available && dismissed.status === 'ready');
       assert.equal(dismissed.duplicates.length, 0);
-      await updateIssue(leak.id, { title: `Leak again ${n}` }, 'user');
+      await updateIssue(leak.id, { title: `Leak again ${n}` }, via('user'));
       const back = await getSuggestions(leak.id, {}, deps);
       assert.ok(back.available && back.status === 'ready');
       assert.equal(back.duplicates.length, 1, 'a new version brings them back');
 
       // --- Failure: recorded, not retried until asked; a retry recomputes.
-      const song = await createIssue({ title: `Song about leaks ${n}` }, 'mcp');
+      const song = await createIssue({ title: `Song about leaks ${n}` }, via('mcp'));
       fail = true;
       const failed = await getSuggestions(song.id, {}, deps);
       assert.ok(failed.available && failed.status === 'failed');
@@ -169,12 +170,12 @@ test(
       assert.equal(retried.team?.id, mus.id);
 
       // --- Leaving triage: no suggestions.
-      await addRelation({ ref: song.id, kind: 'duplicateOf', otherRef: leak.id });
+      await addRelation({ ref: song.id, kind: 'duplicateOf', otherRef: leak.id }, USER);
       assert.equal((await getSuggestions(song.id, {}, deps)).available, false);
 
       await db.delete(schema.issues).where(eq(schema.issues.teamId, ws.team!.id));
     } finally {
-      await triage.disableWorkspaceTriage().catch(() => {});
+      await triage.disableWorkspaceTriage(USER).catch(() => {});
       const intake = (await triage.getWorkspaceTriage()).team;
       const scope = intake ? [...teamIds, intake.id] : teamIds;
       await db.delete(schema.issues).where(inArray(schema.issues.teamId, scope));

@@ -18,7 +18,7 @@ agentRoutes.post('/agent/chat', async (c) => {
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   try {
     // The request's signal aborts when the browser stops or disconnects: no further tool calls run.
-    return await runAgentTurn(parsed.data, c.req.raw.signal);
+    return await runAgentTurn(parsed.data, user, c.req.raw.signal);
   } catch (error) {
     if (error instanceof BadRequestError) return c.json({ error: error.message }, 400);
     if (error instanceof NotFoundError) return c.json({ error: error.message }, 404);

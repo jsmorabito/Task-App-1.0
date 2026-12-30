@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { env } from '../env';
 import { publicOrigin } from '../lib/public-origin';
 import { createMcpServer } from '../mcp-tools';
+import { ownerActor } from '../services/actor';
 import { verifyAccessToken } from '../services/oauth';
 import { safeEqual } from '../services/oauth-core';
 
@@ -35,7 +36,8 @@ if (env.API_TOKEN) {
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
-    await createMcpServer().connect(transport);
+    // Every token still acts for the owner (OAuth tokens become their approver's in PR 3).
+    await createMcpServer(() => ownerActor('mcp')).connect(transport);
     return transport.handleRequest(c.req.raw);
   });
 }

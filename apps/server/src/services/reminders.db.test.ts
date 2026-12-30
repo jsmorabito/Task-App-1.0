@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER, via } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -20,19 +21,22 @@ test(
 
     await runMigrations();
     await ensureDefaultTeam();
-    const issue = await issues.createIssue({ title: 'remind me' });
+    const issue = await issues.createIssue({ title: 'remind me' }, USER);
     const inInbox = async () => (await listInbox()).find((r) => r.issue.id === issue.id);
     const hour = 3_600_000;
     try {
       // The owner's own issue isn't in the inbox; a pending reminder doesn't put it there.
-      await assert.rejects(() => setReminder(issue.id, new Date(Date.now() - 1000)), /future/);
-      const first = await setReminder(issue.identifier, new Date(Date.now() + hour));
+      await assert.rejects(
+        () => setReminder(issue.id, new Date(Date.now() - 1000), USER),
+        /future/,
+      );
+      const first = await setReminder(issue.identifier, new Date(Date.now() + hour), USER);
       assert.equal((await issues.getIssue(issue.id)).reminder?.id, first.id);
       assert.equal(await inInbox(), undefined);
 
       // Setting another replaces it; clearing removes it.
       const later = new Date(Date.now() + 2 * hour);
-      const second = await setReminder(issue.id, later, 'mcp');
+      const second = await setReminder(issue.id, later, via('mcp'));
       const pending = (await issues.getIssue(issue.id)).reminder;
       assert.equal(pending?.id, second.id);
       assert.equal(pending?.remindAt.getTime(), later.getTime());
@@ -41,7 +45,7 @@ test(
       assert.equal((await issues.getIssue(issue.id)).reminder, null);
 
       // Come due (backdated, as if time passed): in the inbox, unread, no longer pending.
-      const due = await setReminder(issue.id, new Date(Date.now() + hour));
+      const due = await setReminder(issue.id, new Date(Date.now() + hour), USER);
       await db
         .update(schema.issueReminders)
         .set({ remindAt: new Date(Date.now() - 1000) })
@@ -64,7 +68,7 @@ test(
       // A trashed issue's reminder doesn't show.
       await unarchiveInbox([issue.id]);
       assert.equal((await inInbox())?.latest.kind, 'reminder');
-      await issues.deleteIssue(issue.id);
+      await issues.deleteIssue(issue.id, USER);
       assert.equal(await inInbox(), undefined);
     } finally {
       await db.delete(schema.issues).where(eq(schema.issues.id, issue.id));

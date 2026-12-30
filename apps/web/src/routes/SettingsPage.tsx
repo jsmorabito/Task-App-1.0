@@ -602,6 +602,13 @@ function ProfileSection() {
   const me = useSession()?.user;
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? me?.name ?? '';
+  const mine = useQuery(trpc.assignee.list.queryOptions()).data?.find((a) => a.isMe);
+  const picture = useMutation(
+    trpc.assignee.setMyImage.mutationOptions({
+      meta: { errorToast: "Couldn't save the picture" },
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.assignee.pathKey() }),
+    }),
+  );
   const save = useMutation(
     trpc.assignee.setMyName.mutationOptions({
       meta: { errorToast: "Couldn't save your name" },
@@ -620,7 +627,7 @@ function ProfileSection() {
     <section className="mt-10">
       <h2 className="text-sm font-medium">Profile</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Your name, as shown when an issue is assigned to you.
+        Your name and picture, as others see them on issues and in the activity.
       </p>
       <form
         className="flex gap-2"
@@ -642,6 +649,15 @@ function ProfileSection() {
           Save
         </Button>
       </form>
+      {mine && (
+        <div className="mt-2 flex items-center gap-2">
+          <PicturePicker
+            assignee={mine}
+            pending={picture.isPending}
+            onChange={(image) => picture.mutate({ image })}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -669,20 +685,41 @@ async function toAvatar(file: File): Promise<string> {
 }
 
 /** An agent's picture (or the bot): click to choose one, with a small × to clear it. */
-function AgentImage({ agent }: { agent: { id: string; image: string | null } }) {
+function AgentImage({ agent }: { agent: PictureOf }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
   const save = useMutation(
     trpc.assignee.setAgentImage.mutationOptions({
       meta: { errorToast: "Couldn't save the picture" },
       onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.assignee.pathKey() }),
     }),
   );
+  return (
+    <PicturePicker
+      assignee={agent}
+      pending={save.isPending}
+      onChange={(image) => save.mutate({ id: agent.id, image })}
+    />
+  );
+}
+
+type PictureOf = { id: string; kind: 'person' | 'agent'; image: string | null };
+
+/** The picture as a button that picks a new one, and "Remove picture" once there is one. */
+function PicturePicker({
+  assignee,
+  pending,
+  onChange,
+}: {
+  assignee: PictureOf;
+  pending: boolean;
+  onChange: (image: string | null) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
   const pick = async (file: File | undefined) => {
     if (!file) return;
     try {
-      save.mutate({ id: agent.id, image: await toAvatar(file) });
+      onChange(await toAvatar(file));
     } catch {
       toast("That file isn't an image the browser can read");
     }
@@ -706,15 +743,10 @@ function AgentImage({ agent }: { agent: { id: string; image: string | null } }) 
         aria-label="Change picture"
         onClick={() => input.current?.click()}
       >
-        <AssigneeIcon kind="agent" id={agent.id} size={18} />
+        <AssigneeIcon kind={assignee.kind} id={assignee.id} size={18} />
       </Button>
-      {agent.image && (
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={save.isPending}
-          onClick={() => save.mutate({ id: agent.id, image: null })}
-        >
+      {assignee.image && (
+        <Button variant="ghost" size="xs" disabled={pending} onClick={() => onChange(null)}>
           Remove picture
         </Button>
       )}

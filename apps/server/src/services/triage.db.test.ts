@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER, via } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so). See recurring-issues.db.test.ts.
@@ -30,7 +31,7 @@ test(
     const teamIds = [eng.id, home.id];
     const types = async (teamId: string) => (await listStates(teamId)).map((s) => s.type);
     // The intake team is a singleton that outlives the test; start from "off".
-    await triage.disableWorkspaceTriage().catch(() => {});
+    await triage.disableWorkspaceTriage(USER).catch(() => {});
 
     try {
       // --- Statuses: triage is optional, first, and one per team.
@@ -44,23 +45,22 @@ test(
       );
 
       // --- Entry rule.
-      const fromMcp = await createIssue({ teamId: eng.id, title: 'from claude' }, 'mcp');
+      const fromMcp = await createIssue({ teamId: eng.id, title: 'from claude' }, via('mcp'));
       assert.equal(fromMcp.state.type, 'triage');
-      const fromHook = await upsertFromExternal('generic', {
-        externalId: k('x'),
-        teamKey: eng.key,
-        title: 'from webhook',
-      });
+      const fromHook = await upsertFromExternal(
+        { externalId: k('x'), teamKey: eng.key, title: 'from webhook' },
+        via('generic'),
+      );
       assert.equal((await getIssue(fromHook.identifier)).state.type, 'triage');
-      const own = await createIssue({ teamId: eng.id, title: 'mine' }, 'user');
+      const own = await createIssue({ teamId: eng.id, title: 'mine' }, via('user'));
       assert.equal(own.state.type, 'backlog');
-      const agentChat = await createIssue({ teamId: eng.id, title: 'asked' }, 'agent-chat');
+      const agentChat = await createIssue({ teamId: eng.id, title: 'asked' }, via('agent-chat'));
       assert.equal(agentChat.state.type, 'backlog');
-      const fromView = await createIssue({ teamId: eng.id, title: 'in view', triage: true });
+      const fromView = await createIssue({ teamId: eng.id, title: 'in view', triage: true }, USER);
       assert.equal(fromView.state.type, 'triage');
-      const explicit = await createIssue({ teamId: eng.id, title: 'x', state: 'Todo' }, 'mcp');
+      const explicit = await createIssue({ teamId: eng.id, title: 'x', state: 'Todo' }, via('mcp'));
       assert.equal(explicit.state.type, 'unstarted');
-      const noTriage = await createIssue({ teamId: home.id, title: 'hook' }, 'generic');
+      const noTriage = await createIssue({ teamId: home.id, title: 'hook' }, via('generic'));
       assert.equal(noTriage.state.type, 'backlog');
 
       // --- Exclusion from normal views.
@@ -77,7 +77,7 @@ test(
       );
       const dated = await createIssue(
         { teamId: eng.id, title: 'dated', dueDate: '2099-02-03' },
-        'mcp',
+        via('mcp'),
       );
       assert.ok(!(await listCalendarEntries()).some((e) => e.id === dated.id));
 
@@ -85,26 +85,29 @@ test(
       const accepted = await triage.acceptIssue(
         fromMcp.identifier,
         { comment: 'Taking this' },
-        'user',
+        via('user'),
       );
       assert.equal(accepted.state.type, 'backlog');
       const full = await getIssue(fromMcp.id);
       assert.ok(full.comments.some((c) => c.body === 'Taking this'));
       assert.ok(full.history.some((h) => h.field === 'status' && h.source === 'user'));
-      await assert.rejects(triage.acceptIssue(fromMcp.identifier), /is not in triage/);
+      await assert.rejects(
+        triage.acceptIssue(fromMcp.identifier, undefined, USER),
+        /is not in triage/,
+      );
 
-      const declined = await triage.declineIssue(fromView.identifier, {}, 'mcp');
+      const declined = await triage.declineIssue(fromView.identifier, {}, via('mcp'));
       assert.equal(declined.state.type, 'canceled');
 
-      const dup = await createIssue({ teamId: eng.id, title: 'dup' }, 'mcp');
+      const dup = await createIssue({ teamId: eng.id, title: 'dup' }, via('mcp'));
       await addRelation(
         { ref: dup.identifier, kind: 'duplicateOf', otherRef: own.identifier },
-        'user',
+        via('user'),
       );
       assert.equal((await getIssue(dup.id)).state.type, 'canceled');
 
       // --- Snooze: hidden until the time or newer activity; leaving triage clears it.
-      const snoozy = await createIssue({ teamId: eng.id, title: 'later' }, 'mcp');
+      const snoozy = await createIssue({ teamId: eng.id, title: 'later' }, via('mcp'));
       await assert.rejects(triage.snoozeIssue(snoozy.id, new Date(Date.now() - 1000)), /future/);
       await triage.snoozeIssue(snoozy.id, new Date(Date.now() + 3_600_000));
       const queue = async (o = {}) =>
@@ -112,7 +115,7 @@ test(
       assert.ok(!(await queue()).includes(snoozy.id));
       assert.ok((await queue({ includeSnoozed: true })).includes(snoozy.id));
       await new Promise((r) => setTimeout(r, 20));
-      await addComment(snoozy.id, 'any news?', 'mcp');
+      await addComment(snoozy.id, 'any news?', via('mcp'));
       assert.ok((await queue()).includes(snoozy.id), 'a comment wakes it');
       // The time passing wakes it (no scheduler).
       await triage.snoozeIssue(snoozy.id, new Date(Date.now() + 3_600_000));
@@ -122,7 +125,7 @@ test(
         .where(eq(schema.issues.id, snoozy.id));
       assert.ok((await queue()).includes(snoozy.id), 'the time passing wakes it');
       await triage.snoozeIssue(snoozy.id, new Date(Date.now() + 3_600_000));
-      await triage.acceptIssue(snoozy.id);
+      await triage.acceptIssue(snoozy.id, undefined, USER);
       const [row] = await db.select().from(schema.issues).where(eq(schema.issues.id, snoozy.id));
       assert.equal(row!.triageSnoozedUntil, null);
 
@@ -132,9 +135,9 @@ test(
       assert.ok(counts.teamKeys.includes(eng.key) && !counts.teamKeys.includes(home.key));
 
       // --- Turning team triage off moves the waiting issues (with history).
-      const waiting = await createIssue({ teamId: eng.id, title: 'waiting' }, 'mcp');
+      const waiting = await createIssue({ teamId: eng.id, title: 'waiting' }, via('mcp'));
       const todo = (await listStates(eng.id)).find((s) => s.type === 'unstarted')!;
-      await triage.disableTriage(eng.id, todo.id);
+      await triage.disableTriage(eng.id, todo.id, USER);
       assert.ok(!(await types(eng.id)).includes('triage'));
       const moved = await getIssue(waiting.id);
       assert.equal(moved.state.id, todo.id);
@@ -151,39 +154,52 @@ test(
       assert.ok(ws.enabled && ws.team!.kind === 'intake');
       const intakeKey = ws.team!.key;
       assert.ok(!(await listTeams()).some((t) => t.kind === 'intake'), 'hidden from team lists');
-      await assert.rejects(updateTeam({ id: ws.team!.id, parentId: eng.id }), /can't be nested/);
-      await assert.rejects(updateTeam({ id: home.id, parentId: ws.team!.id }), /can't be nested/);
+      await assert.rejects(
+        updateTeam({ id: ws.team!.id, parentId: eng.id }, USER),
+        /can't be nested/,
+      );
+      await assert.rejects(
+        updateTeam({ id: home.id, parentId: ws.team!.id }, USER),
+        /can't be nested/,
+      );
       await assert.rejects(
         createState({ teamId: ws.team!.id, name: 'Todo', type: 'unstarted' }),
         /can't be changed/,
       );
 
       // Issues without a team are unrouted; moves into the intake team are refused.
-      const unrouted = await createIssue({ title: 'who owns this?' }, 'generic');
+      const unrouted = await createIssue({ title: 'who owns this?' }, via('generic'));
       assert.equal(unrouted.team.kind, 'intake');
       assert.equal(unrouted.state.type, 'triage');
-      const unrouted2 = await createIssue({ title: 'second' }, 'mcp');
-      await assert.rejects(updateIssue(own.id, { teamKey: intakeKey }), /workspace triage/);
-      await assert.rejects(triage.acceptIssue(unrouted.identifier), /Choose the team/);
+      const unrouted2 = await createIssue({ title: 'second' }, via('mcp'));
+      await assert.rejects(updateIssue(own.id, { teamKey: intakeKey }, USER), /workspace triage/);
+      await assert.rejects(
+        triage.acceptIssue(unrouted.identifier, undefined, USER),
+        /Choose the team/,
+      );
 
       // Route into a team's triage, or accept; the old identifier keeps resolving.
       await triage.enableTriage(eng.id);
-      const routed = await triage.routeIssue(unrouted.identifier, { teamKey: eng.key });
+      const routed = await triage.routeIssue(unrouted.identifier, { teamKey: eng.key }, USER);
       assert.equal(routed.team.id, eng.id);
       assert.equal(routed.state.type, 'triage');
       assert.equal((await getIssue(unrouted.identifier)).id, unrouted.id);
-      const acceptedIn = await triage.acceptIssue(unrouted2.identifier, { teamKey: home.key });
+      const acceptedIn = await triage.acceptIssue(
+        unrouted2.identifier,
+        { teamKey: home.key },
+        USER,
+      );
       assert.equal(acceptedIn.team.id, home.id);
       assert.equal(acceptedIn.state.type, 'backlog');
       // Into a team with triage off: lands in its default status.
-      const unrouted3 = await createIssue({ title: 'third' }, 'mcp');
+      const unrouted3 = await createIssue({ title: 'third' }, via('mcp'));
       assert.equal(
-        (await triage.routeIssue(unrouted3.identifier, { teamKey: home.key })).state.type,
+        (await triage.routeIssue(unrouted3.identifier, { teamKey: home.key }, USER)).state.type,
         'backlog',
       );
 
       // The roll-up: unrouted first, then the teams with triage on.
-      const unrouted4 = await createIssue({ title: 'fourth' }, 'mcp');
+      const unrouted4 = await createIssue({ title: 'fourth' }, via('mcp'));
       const groups = await triage.listTriage();
       assert.equal(groups[0]!.team.kind, 'intake');
       assert.deepEqual(
@@ -196,36 +212,39 @@ test(
       assert.ok(!groups.some((g) => g.team.id === home.id));
 
       // Off: refused while waiting; then on again keeps the key and numbering.
-      await assert.rejects(triage.disableWorkspaceTriage(), /1 unrouted issue is waiting/);
-      await triage.declineIssue(unrouted4.identifier);
-      assert.equal((await triage.disableWorkspaceTriage()).enabled, false);
-      const own2 = await createIssue({ title: 'no team, triage off' }, 'mcp');
+      await assert.rejects(triage.disableWorkspaceTriage(USER), /1 unrouted issue is waiting/);
+      await triage.declineIssue(unrouted4.identifier, undefined, USER);
+      assert.equal((await triage.disableWorkspaceTriage(USER)).enabled, false);
+      const own2 = await createIssue({ title: 'no team, triage off' }, via('mcp'));
       assert.notEqual(own2.team.kind, 'intake');
       await db.delete(schema.issues).where(eq(schema.issues.id, own2.id));
       // An explicit intake key while off is refused, not filed canceled in a hidden team.
       await assert.rejects(
-        createIssue({ title: 'explicit', teamKey: intakeKey }, 'mcp'),
+        createIssue({ title: 'explicit', teamKey: intakeKey }, via('mcp')),
         /Workspace triage is off/,
       );
       const again = await triage.enableWorkspaceTriage({});
       assert.equal(again.team!.key, intakeKey);
-      const next = await createIssue({ title: 'fifth' }, 'mcp');
+      const next = await createIssue({ title: 'fifth' }, via('mcp'));
       assert.equal(next.number, unrouted4.number + 1);
       // On: an explicit intake key from an own source still starts in its Triage.
-      const intakeDirect = await createIssue({ title: 'explicit', teamKey: intakeKey }, 'user');
+      const intakeDirect = await createIssue(
+        { title: 'explicit', teamKey: intakeKey },
+        via('user'),
+      );
       assert.equal(intakeDirect.state.type, 'triage');
-      await triage.declineIssue(intakeDirect.identifier);
-      await triage.declineIssue(next.identifier);
+      await triage.declineIssue(intakeDirect.identifier, undefined, USER);
+      await triage.declineIssue(next.identifier, undefined, USER);
 
       // deleteState keeps its old guard for every other type.
       const backlog = (await listStates(home.id)).find((s) => s.type === 'backlog')!;
       const todoHome = (await listStates(home.id)).find((s) => s.type === 'unstarted')!;
       await assert.rejects(
-        deleteState({ id: backlog.id, replacementId: todoHome.id }),
+        deleteState({ id: backlog.id, replacementId: todoHome.id }, USER),
         /at least one backlog/,
       );
     } finally {
-      await triage.disableWorkspaceTriage().catch(() => {});
+      await triage.disableWorkspaceTriage(USER).catch(() => {});
       const intake = (await triage.getWorkspaceTriage()).team;
       const scope = intake ? [...teamIds, intake.id] : teamIds;
       await db.delete(schema.issues).where(inArray(schema.issues.teamId, scope));

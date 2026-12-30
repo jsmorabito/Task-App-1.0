@@ -1,5 +1,6 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError } from './errors';
 import { resolveIssueRef } from './issues';
 
@@ -28,7 +29,7 @@ export async function pendingReminder(ex: Executor, issueId: string) {
 }
 
 /** Set (or reschedule) the issue's reminder. `remindAt` must be in the future. */
-export async function setReminder(ref: string, remindAt: Date, source = 'user') {
+export async function setReminder(ref: string, remindAt: Date, actor: Actor) {
   if (Number.isNaN(remindAt.getTime())) throw new BadRequestError('Invalid reminder time');
   if (remindAt.getTime() <= Date.now()) {
     throw new BadRequestError('A reminder must be in the future');
@@ -36,11 +37,14 @@ export async function setReminder(ref: string, remindAt: Date, source = 'user') 
   const issueId = await resolveIssueRef(ref);
   return db.transaction(async (tx) => {
     await deletePending(tx, issueId);
-    const [row] = await tx.insert(issueReminders).values({ issueId, remindAt, source }).returning({
-      id: issueReminders.id,
-      remindAt: issueReminders.remindAt,
-      source: issueReminders.source,
-    });
+    const [row] = await tx
+      .insert(issueReminders)
+      .values({ issueId, remindAt, source: actor.source })
+      .returning({
+        id: issueReminders.id,
+        remindAt: issueReminders.remindAt,
+        source: issueReminders.source,
+      });
     return row!;
   });
 }

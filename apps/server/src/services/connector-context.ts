@@ -6,6 +6,7 @@ import type {
 } from '@task-app/connectors';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db';
+import { ownerActor, type Actor } from './actor';
 import { NotFoundError } from './errors';
 import { issueEvents } from './events';
 import { createIssue, getIssue, listAllIssues, updateIssue, upsertFromExternal } from './issues';
@@ -49,8 +50,12 @@ const toConnectorIssue = (i: IssueLike): ConnectorIssue => ({
 });
 
 export function createConnectorContext(connectorId: string): ConnectorContext {
+  // Obsidian is the owner editing a note; any other connector acts for nobody.
+  const actor = async (): Promise<Actor> =>
+    connectorId === 'obsidian' ? ownerActor(connectorId) : { source: connectorId, userId: null };
+
   return {
-    upsertIssue: (input) => upsertFromExternal(connectorId, input),
+    upsertIssue: async (input) => upsertFromExternal(input, await actor()),
 
     async getState() {
       const [row] = await db
@@ -101,14 +106,14 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
       async create(input) {
         const { status, ...rest } = input;
         return toConnectorIssue(
-          await createIssue(createIssueInput.parse({ ...rest, state: status }), connectorId),
+          await createIssue(createIssueInput.parse({ ...rest, state: status }), await actor()),
         );
       },
 
       async update(ref, patch) {
         const { status, ...rest } = patch;
         return toConnectorIssue(
-          await updateIssue(ref, updateIssueInput.parse({ ...rest, state: status }), connectorId),
+          await updateIssue(ref, updateIssueInput.parse({ ...rest, state: status }), await actor()),
         );
       },
 

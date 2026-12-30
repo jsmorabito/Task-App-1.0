@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
@@ -378,7 +379,7 @@ export async function updateLabel(input: {
  * Deletes a label: it comes off its issues (trashed ones too) through the history, like any label
  * change, and off recurring templates. Deleting a group keeps its labels, ungrouped.
  */
-export async function deleteLabel(id: string, source = 'user') {
+export async function deleteLabel(id: string, actor: Actor) {
   await db.transaction(async (tx) => {
     const current = await labelById(tx, id);
     await lockedLabels(tx, current.teamId);
@@ -396,7 +397,7 @@ export async function deleteLabel(id: string, source = 'user') {
           .delete(issueLabels)
           .where(and(eq(issueLabels.issueId, issue.id), eq(issueLabels.labelId, current.id)));
         await tx.update(issues).set({ updatedAt: new Date() }).where(eq(issues.id, issue.id));
-        await recordChanges(tx, issue.id, before, source);
+        await recordChanges(tx, issue.id, before, actor);
         if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
       }
     }

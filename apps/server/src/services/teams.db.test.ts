@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so). See recurring-issues.db.test.ts.
@@ -39,28 +40,40 @@ test(
       );
 
       // Cycles are rejected.
-      await assert.rejects(updateTeam({ id: parent.id, parentId: grandchild.id }), /own sub-teams/);
+      await assert.rejects(
+        updateTeam({ id: parent.id, parentId: grandchild.id }, USER),
+        /own sub-teams/,
+      );
 
       // A parent's label is reused by its sub-teams (nearest team wins); a new name is the
       // sub-team's own.
-      const onParent = await createIssue({ teamId: parent.id, title: 'p', labels: ['shared'] });
-      const onChild = await createIssue({
-        teamId: grandchild.id,
-        title: 'g',
-        labels: ['shared', 'mine'],
-      });
+      const onParent = await createIssue(
+        { teamId: parent.id, title: 'p', labels: ['shared'] },
+        USER,
+      );
+      const onChild = await createIssue(
+        {
+          teamId: grandchild.id,
+          title: 'g',
+          labels: ['shared', 'mine'],
+        },
+        USER,
+      );
       const shared = onParent.labels[0]!;
       const byName = Object.fromEntries(onChild.labels.map((l) => [l.name, l]));
       assert.equal(byName.shared!.id, shared.id);
       assert.equal(byName.mine!.teamId, grandchild.id);
-      const template = await createRecurringIssue({
-        teamId: grandchild.id,
-        title: 'r',
-        labels: ['shared'],
-        firstDueDate: '2099-01-01',
-        intervalCount: 1,
-        intervalUnit: 'week',
-      });
+      const template = await createRecurringIssue(
+        {
+          teamId: grandchild.id,
+          title: 'r',
+          labels: ['shared'],
+          firstDueDate: '2099-01-01',
+          intervalCount: 1,
+          intervalUnit: 'week',
+        },
+        USER,
+      );
 
       // Parent views include sub-teams at any depth, unless asked not to.
       const inParent = (await listIssues({ teamId: parent.id })).map((i) => i.id);
@@ -74,7 +87,7 @@ test(
       // Un-nesting the middle team: the grandchild moves with it, and loses access to the
       // parent's labels — the one it uses becomes its own copy, the parent's issue keeps the
       // original.
-      await updateTeam({ id: child.id, parentId: null });
+      await updateTeam({ id: child.id, parentId: null }, USER);
       const after = await getIssue(onChild.id);
       const copy = after.labels.find((l) => l.name === 'shared')!;
       assert.equal(copy.teamId, grandchild.id);
@@ -89,7 +102,7 @@ test(
       await deleteRecurringIssue(template.id);
 
       // Depth cap: five levels. Re-nested, the hierarchy is P > C > G > L4 > L5.
-      await updateTeam({ id: child.id, parentId: parent.id });
+      await updateTeam({ id: child.id, parentId: parent.id }, USER);
       const l4 = await createTeam({ key: k('D'), name: 'L4', parentId: grandchild.id });
       ids.push(l4.id);
       const l5 = await createTeam({ key: k('E'), name: 'L5', parentId: l4.id });
@@ -97,13 +110,13 @@ test(
       await assert.rejects(createTeam({ key: k('F'), name: 'L6', parentId: l5.id }), /5 levels/);
       const top = await createTeam({ key: k('T'), name: 'Top' });
       ids.push(top.id);
-      await assert.rejects(updateTeam({ id: parent.id, parentId: top.id }), /5 levels/);
-      await updateTeam({ id: l4.id, parentId: top.id }); // L4 > L5 under Top: 3 levels, fine
+      await assert.rejects(updateTeam({ id: parent.id, parentId: top.id }, USER), /5 levels/);
+      await updateTeam({ id: l4.id, parentId: top.id }, USER); // L4 > L5 under Top: 3 levels, fine
 
       // Another team's labels are offered too, one per name (the team's own chain wins); picking
       // one gives the team its own copy in the same color.
       const name = `elsewhere-${k('X')}`;
-      const used = (await createIssue({ teamId: parent.id, title: 'e', labels: [name] }))
+      const used = (await createIssue({ teamId: parent.id, title: 'e', labels: [name] }, USER))
         .labels[0]!;
       await db.update(schema.labels).set({ color: '#123456' }).where(eq(schema.labels.id, used.id));
       const offered = await listLabelsFor(db, top.id);
@@ -112,7 +125,8 @@ test(
         [used.id],
       );
       assert.equal(offered.filter((l) => l.name === 'shared').length, 1);
-      const picked = (await createIssue({ teamId: top.id, title: 't', labels: [name] })).labels[0]!;
+      const picked = (await createIssue({ teamId: top.id, title: 't', labels: [name] }, USER))
+        .labels[0]!;
       assert.equal(picked.teamId, top.id);
       assert.equal(picked.color, '#123456');
     } finally {

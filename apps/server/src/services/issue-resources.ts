@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { recordLink } from './history';
 import { resolveIssueRef } from './issues';
@@ -13,7 +14,7 @@ const { issueResources, issues } = schema;
  * description and icon. Adding and removing one are issue history ("linked …"). Adding a URL the
  * issue already has returns the existing link (with a newly typed title applied).
  */
-export async function addIssueResource(input: AddIssueResourceInput, source = 'user') {
+export async function addIssueResource(input: AddIssueResourceInput, actor: Actor) {
   const url = normalizeUrl(input.url);
   if (!url) throw new BadRequestError(`Not a link: ${input.url}`);
   const issueId = await resolveIssueRef(input.ref);
@@ -40,7 +41,7 @@ export async function addIssueResource(input: AddIssueResourceInput, source = 'u
         title,
         description: preview.description,
         iconUrl: preview.iconUrl,
-        source,
+        source: actor.source,
       })
       // Added twice at once: the second is a no-op.
       .onConflictDoNothing()
@@ -56,7 +57,7 @@ export async function addIssueResource(input: AddIssueResourceInput, source = 'u
       tx,
       issueId,
       { from: null, to: { url, title, iconUrl: preview.iconUrl } },
-      source,
+      actor,
     );
     return row;
   });
@@ -73,7 +74,7 @@ export async function updateIssueResource(input: UpdateIssueResourceInput) {
   return row!;
 }
 
-export async function removeIssueResource(id: string, source = 'user') {
+export async function removeIssueResource(id: string, actor: Actor) {
   return db.transaction(async (tx) => {
     const resource = await findResource(tx, id);
     await tx.delete(issueResources).where(eq(issueResources.id, id));
@@ -84,7 +85,7 @@ export async function removeIssueResource(id: string, source = 'user') {
         from: { url: resource.url, title: resource.title, iconUrl: resource.iconUrl },
         to: null,
       },
-      source,
+      actor,
     );
   });
 }

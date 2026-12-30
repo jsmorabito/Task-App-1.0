@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { actorName, type ActorInfo } from '../lib/actor';
+import { useRole, useSession } from '../lib/auth';
 import { formatMonthDay, targetState, toISODate } from '../lib/dates';
 import { healthMeta, type ProjectHealth } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
@@ -19,7 +21,7 @@ import { useTRPC, type ProjectActivityEntry, type ProjectDetail } from '../lib/t
 import { HealthIcon } from './Icons';
 import { InlineMarkdownEditor } from './InlineField';
 import { ProjectHealthPicker } from './IssuePickers';
-import { Actor, When, actorName } from './IssueActivity';
+import { Actor, When } from './IssueActivity';
 
 type Mode = 'comment' | 'update';
 
@@ -258,7 +260,10 @@ function Entry({ entry, phone }: { entry: ProjectActivityEntry; phone: boolean }
     else removeUpdate.mutate({ id: entry.id });
   };
 
-  const { source, body } = entry.row;
+  const { by, body } = entry.row;
+  const { isAdmin } = useRole();
+  const myId = useSession()?.user?.id;
+  const mayDelete = isAdmin || (!!by && by.id === myId);
   return (
     <article
       className={cn(
@@ -279,32 +284,34 @@ function Entry({ entry, phone }: { entry: ProjectActivityEntry; phone: boolean }
             {healthMeta(entry.row.health).label}
           </span>
         )}
-        <Avatar source={source} />
+        <Avatar actor={entry.row} />
         <span className="min-w-0 truncate">
-          <Actor source={source} /> <When at={entry.at} />
+          <Actor actor={entry.row} /> <When at={entry.at} />
         </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="More actions"
-              className={cn(
-                'ml-auto text-muted-foreground',
-                phone
-                  ? 'size-8'
-                  : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100',
-              )}
-            >
-              <MoreHorizontal />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-40">
-            <DropdownMenuItem variant="destructive" onSelect={remove}>
-              <Trash2 /> Delete {entry.kind}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {mayDelete && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label="More actions"
+                className={cn(
+                  'ml-auto text-muted-foreground',
+                  phone
+                    ? 'size-8'
+                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100',
+                )}
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40">
+              <DropdownMenuItem variant="destructive" onSelect={remove}>
+                <Trash2 /> Delete {entry.kind}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </header>
 
       {body && <p className="mt-2 break-words whitespace-pre-wrap">{body}</p>}
@@ -330,9 +337,9 @@ function Entry({ entry, phone }: { entry: ProjectActivityEntry; phone: boolean }
   );
 }
 
-/** There is no user table, so no photos: the author's initial on a tile ("Y"ou, "C"laude). */
-function Avatar({ source }: { source: string }) {
-  const name = actorName(source);
+/** The author's initial on a tile: "S"am, "C"laude. */
+function Avatar({ actor }: { actor: ActorInfo }) {
+  const name = actorName(actor, useSession()?.user?.id);
   return (
     <span
       aria-hidden

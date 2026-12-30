@@ -16,10 +16,10 @@ export const recurringIssueRouter = router({
   list: procedure.query(() => listRecurringIssues()),
   create: procedure
     .input(createRecurringIssueInput)
-    .mutation(({ input }) => createRecurringIssue(input)),
+    .mutation(({ ctx, input }) => createRecurringIssue(input, ctx.actor)),
   update: procedure
     .input(z.object({ id: recurringIssueRef, patch: updateRecurringIssueInput }))
-    .mutation(({ input }) => updateRecurringIssue(input.id, input.patch)),
+    .mutation(({ ctx, input }) => updateRecurringIssue(input.id, input.patch, ctx.actor)),
   delete: procedure
     .input(z.object({ id: recurringIssueRef }))
     .mutation(({ input }) => deleteRecurringIssue(input.id)),

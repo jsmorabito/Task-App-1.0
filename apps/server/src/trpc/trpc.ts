@@ -2,7 +2,8 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { z, ZodError } from 'zod';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../services/errors';
-import { isAdmin, type SessionUser } from '../services/users';
+import type { Actor } from '../services/actor';
+import { isAdmin, ownerUser, type SessionUser } from '../services/users';
 
 /** `authed`: a browser session or the API token. `user`: who is signed in; null for the API token. */
 export type Context = { authed: boolean; user: SessionUser | null };
@@ -43,9 +44,19 @@ const requireSession = t.middleware(({ ctx, next }) => {
 });
 
 export const router = t.router;
-export const procedure = t.procedure.use(requireAuth).use(mapDomainErrors);
+/**
+ * `ctx.person` is who the request acts for (the API token acts for the owner), and `ctx.actor` the
+ * same for the services that record who made a change.
+ */
+const withActor = t.middleware(async ({ ctx, next }) => {
+  const person = ctx.user ?? (await ownerUser());
+  const actor: Actor = { source: 'user', userId: person.id };
+  return next({ ctx: { person, actor } });
+});
+const authedProcedure = t.procedure.use(requireAuth).use(mapDomainErrors);
+export const procedure = authedProcedure.use(withActor);
 /** Browser session only: the API token (for machines) doesn't open these. `ctx.user` is who it is. */
-export const sessionProcedure = procedure.use(requireSession);
+export const sessionProcedure = authedProcedure.use(requireSession).use(withActor);
 /** The owner and admins: managing people, deleting for good. */
 export const adminProcedure = sessionProcedure.use(({ ctx, next }) => {
   if (!isAdmin(ctx.user)) {

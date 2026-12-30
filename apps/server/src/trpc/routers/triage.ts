@@ -29,13 +29,13 @@ export const triageRouter = router({
   counts: procedure.query(() => triageCounts()),
   accept: procedure
     .input(acceptIssueInput)
-    .mutation(({ input: { ref, ...rest } }) => acceptIssue(ref, rest)),
+    .mutation(({ ctx, input: { ref, ...rest } }) => acceptIssue(ref, rest, ctx.actor)),
   decline: procedure
     .input(declineIssueInput)
-    .mutation(({ input: { ref, ...rest } }) => declineIssue(ref, rest)),
+    .mutation(({ ctx, input: { ref, ...rest } }) => declineIssue(ref, rest, ctx.actor)),
   route: procedure
     .input(routeIssueInput)
-    .mutation(({ input: { ref, ...rest } }) => routeIssue(ref, rest)),
+    .mutation(({ ctx, input: { ref, ...rest } }) => routeIssue(ref, rest, ctx.actor)),
   snooze: procedure
     .input(snoozeIssueInput)
     .mutation(({ input }) => snoozeIssue(input.ref, new Date(input.until))),
@@ -47,7 +47,7 @@ export const triageRouter = router({
     .mutation(({ input }) => enableTriage(input.teamId)),
   disable: procedure
     .input(z.object({ teamId: z.uuid(), replacementStateId: z.uuid().optional() }))
-    .mutation(({ input }) => disableTriage(input.teamId, input.replacementStateId)),
+    .mutation(({ ctx, input }) => disableTriage(input.teamId, input.replacementStateId, ctx.actor)),
   // Model-made suggestions for an issue in triage; computed on first request, then cached.
   suggestions: procedure
     .input(z.object({ ref: issueRef, refresh: z.boolean().optional() }))
@@ -60,6 +60,6 @@ export const triageRouter = router({
     enable: procedure
       .input(z.object({ key: z.string().optional() }))
       .mutation(({ input }) => enableWorkspaceTriage(input)),
-    disable: procedure.mutation(() => disableWorkspaceTriage()),
+    disable: procedure.mutation(({ ctx }) => disableWorkspaceTriage(ctx.actor)),
   }),
 });

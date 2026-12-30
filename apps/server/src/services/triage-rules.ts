@@ -1,8 +1,9 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import type { TriageAction, TriageCondition, TriageRuleConflict } from '../db/schema';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
-import { assignableName, resolveAssignee } from './assignees';
+import { assignableId, resolveAssignee } from './assignees';
 import { updateIssueTx } from './issues';
 import { liveProject, liveProjectById } from './live-projects';
 import type {
@@ -29,6 +30,7 @@ const { workflowStates } = schema;
  */
 
 export const RULE_SOURCE = 'triage-rule';
+const RULE_ACTOR: Actor = { source: RULE_SOURCE, userId: null };
 
 /** Threaded through the issue writers so a chain of routes shares one guard. */
 export type RuleRun = { visited: Set<string> };
@@ -159,6 +161,7 @@ async function normalizeActions(
   ex: Executor,
   queue: { id: string; kind: string },
   input: TriageActionInput[],
+  actor: Actor,
 ): Promise<TriageAction[]> {
   const out: TriageAction[] = [];
   const routes = input.filter((a) => a.type === 'route').length;
@@ -190,7 +193,7 @@ async function normalizeActions(
           assigneeId = row.id;
         } else if (a.assignee) {
           // Never creates an agent: a typo in a rule would quietly make one.
-          assigneeId = await resolveAssignee(ex, a.assignee, { create: false });
+          assigneeId = await resolveAssignee(ex, a.assignee, actor.userId, { create: false });
         }
         out.push({ type: 'assignee', assigneeId });
         break;
@@ -247,7 +250,7 @@ async function normalizeActions(
   return out;
 }
 
-export async function createRule(input: CreateTriageRuleInput) {
+export async function createRule(input: CreateTriageRuleInput, actor: Actor) {
   const id = await db.transaction(async (tx) => {
     const team = await queueTeam(tx, input);
     await assertQueueOn(tx, team);
@@ -264,7 +267,7 @@ export async function createRule(input: CreateTriageRuleInput) {
         name: input.name,
         enabled: input.enabled ?? true,
         conditions: normalizeConditions(input.conditions),
-        actions: await normalizeActions(tx, team, input.actions),
+        actions: await normalizeActions(tx, team, input.actions, actor),
       })
       .returning({ id: triageRules.id });
     return row!.id;
@@ -285,7 +288,7 @@ export async function getRule(id: string) {
   return { ...row, actions: describe(row.actions) };
 }
 
-export async function updateRule(input: UpdateTriageRuleInput) {
+export async function updateRule(input: UpdateTriageRuleInput, actor: Actor) {
   await db.transaction(async (tx) => {
     const { row, team } = await ruleRow(tx, input.id);
     await assertQueueOn(tx, team);
@@ -293,7 +296,7 @@ export async function updateRule(input: UpdateTriageRuleInput) {
     if (input.name !== undefined) set.name = input.name;
     if (input.enabled !== undefined) set.enabled = input.enabled;
     if (input.conditions) set.conditions = normalizeConditions(input.conditions);
-    if (input.actions) set.actions = await normalizeActions(tx, team, input.actions);
+    if (input.actions) set.actions = await normalizeActions(tx, team, input.actions, actor);
     // An edited rule starts clean: its last conflict was about the old version.
     if (input.conditions || input.actions) set.lastConflict = null;
     await tx.update(triageRules).set(set).where(eq(triageRules.id, row.id));
@@ -462,8 +465,8 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
   if (p.assigneeId !== undefined) {
     if (p.assigneeId === null) patch.assignee = null;
     else {
-      const name = await assignableName(tx, p.assigneeId);
-      if (name) patch.assignee = name;
+      const id = await assignableId(tx, p.assigneeId);
+      if (id) patch.assignee = id;
       else
         note(
           ruleOf((x) => x.type === 'assignee')!,
@@ -507,7 +510,7 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
       patch.stateId = (await resolveState(tx, team!.id, {})).id;
     }
   }
-  if (Object.keys(patch).length) await updateIssueTx(tx, issueId, patch, RULE_SOURCE, run);
+  if (Object.keys(patch).length) await updateIssueTx(tx, issueId, patch, RULE_ACTOR, run);
 
   // 2. The route: into the destination's triage (whose rules then run through the hook), or into
   //    its default status when a rule accepts or the destination has triage off.
@@ -521,7 +524,7 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
       tx,
       issueId,
       { teamId: dest.id, stateId: state.id, ...(labels ? { labels } : {}) },
-      RULE_SOURCE,
+      RULE_ACTOR,
       run,
     );
   }

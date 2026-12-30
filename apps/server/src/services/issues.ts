@@ -16,6 +16,7 @@ import {
 import { fuzzyResolution, isFuzzyToken, type Resolution } from '@task-app/shared/fuzzy-date';
 import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { resolveAssignee } from './assignees';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
@@ -29,6 +30,7 @@ import {
   snapshotIssue,
 } from './history';
 import { labelIdsFor } from './labels';
+import { withPeople } from './people';
 import { assertLiveProject } from './live-projects';
 import { runTriageRules, type RuleRun } from './triage-rules';
 import { pendingReminder } from './reminders';
@@ -41,6 +43,7 @@ import {
   type UpdateIssueInput,
 } from './schemas';
 import { resolveState, resolveTeam, teamSubtreeIds } from './teams';
+import { ownerUser } from './users';
 
 const {
   issues,
@@ -154,7 +157,8 @@ export const resolveIssueRef = (ref: string) => resolveIssueId(db, ref);
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-export async function listIssues(filter: ListIssuesInput = {}) {
+/** `userId`: whose "me" an `assignee` filter means. */
+export async function listIssues(filter: ListIssuesInput = {}, userId: string | null = null) {
   const conditions: (SQL | undefined)[] = [isNull(issues.deletedAt)];
   if (filter.teamId || filter.teamKey) {
     // Like Linear, a parent team's view includes its sub-teams' issues unless asked not to.
@@ -204,7 +208,10 @@ export async function listIssues(filter: ListIssuesInput = {}) {
         : eq(
             issues.assigneeId,
             // Someone without access still holds issues, which is why one would look.
-            (await resolveAssignee(db, filter.assignee, { create: false, inactive: true }))!,
+            (await resolveAssignee(db, filter.assignee, userId, {
+              create: false,
+              inactive: true,
+            }))!,
           ),
     );
   }
@@ -222,8 +229,11 @@ export async function listIssues(filter: ListIssuesInput = {}) {
 }
 
 /** `listIssues` plus each row's open blocking relations, for the web list's blocked / blocking chips. */
-export async function listIssuesWithBlocks(filter: ListIssuesInput = {}) {
-  const rows = await listIssues(filter);
+export async function listIssuesWithBlocks(
+  filter: ListIssuesInput = {},
+  userId: string | null = null,
+) {
+  const rows = await listIssues(filter, userId);
   const blocks = await openBlocks(
     db,
     rows.map((r) => r.id),
@@ -254,9 +264,27 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
   const id = await resolveIssueId(db, ref, { includeDeleted });
   const row = await db.query.issues.findFirst({ where: eq(issues.id, id), with: detailWith });
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
-  const [reminder, relations] = await Promise.all([
+  // Issues from before the history was kept have no `created` row: the owner made them.
+  const history = row.history.some((h) => h.field === 'created')
+    ? row.history
+    : [
+        {
+          id: row.id,
+          issueId: row.id,
+          field: 'created',
+          from: null,
+          to: null,
+          source: 'user',
+          userId: (await ownerUser()).id,
+          createdAt: row.createdAt,
+        },
+        ...row.history,
+      ];
+  const [reminder, relations, changes, comments] = await Promise.all([
     pendingReminder(db, row.id),
     listRelations(db, row.id),
+    withPeople(db, history),
+    withPeople(db, row.comments),
   ]);
   // A trashed parent or sub-issue keeps its link (restoring it brings the link back) but is hidden.
   return {
@@ -268,8 +296,8 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
     children: row.children
       .filter((c) => !c.deletedAt)
       .map((c) => ({ ...c, identifier: `${c.team.key}-${c.number}` })),
-    comments: row.comments.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
-    history: row.history.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    comments: comments.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    history: changes.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     resources: row.resources.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     purgeAt: purgeDate(row.deletedAt),
     reminder,
@@ -345,11 +373,11 @@ async function setIssueLabels(
 export async function createIssueTx(
   ex: Executor,
   input: CreateIssueInput,
-  source: string,
+  actor: Actor,
   run?: RuleRun,
 ) {
   const team = await resolveTeam(ex, input);
-  const state = await initialState(ex, team, input, source);
+  const state = await initialState(ex, team, input, actor.source);
   const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;
   const projectId = await projectFor(ex, input);
 
@@ -369,7 +397,7 @@ export async function createIssueTx(
       description: input.description,
       stateId: state.id,
       priority: input.priority ?? 0,
-      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee) : null,
+      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee, actor.userId) : null,
       projectId,
       milestoneId: input.milestoneId,
       parentId,
@@ -389,10 +417,10 @@ export async function createIssueTx(
       issue!.id,
       team.id,
       input.labels,
-      strictLabels(source) ? 'refuse' : 'skip',
+      strictLabels(actor.source) ? 'refuse' : 'skip',
     );
   }
-  await recordCreated(ex, issue!.id, source);
+  await recordCreated(ex, issue!.id, actor);
   await notifyIssue(ex, { type: 'upsert', id: issue!.id });
   // Created in triage: the queue's rules run now, before anyone sees it there.
   if (state.type === 'triage') {
@@ -455,14 +483,13 @@ function issueTarget(token: string | null) {
   return targetColumns(token);
 }
 
-/** `source` is who did it, for the activity history: 'user', 'mcp', or a connector id. */
-export async function createIssue(input: CreateIssueInput, source = 'user') {
-  const issue = await db.transaction((tx) => createIssueTx(tx, input, source));
+export async function createIssue(input: CreateIssueInput, actor: Actor) {
+  const issue = await db.transaction((tx) => createIssueTx(tx, input, actor));
   return getIssue(issue.id);
 }
 
-export async function updateIssue(ref: string, patch: UpdateIssueInput, source = 'user') {
-  const id = await db.transaction((tx) => updateIssueTx(tx, ref, patch, source));
+export async function updateIssue(ref: string, patch: UpdateIssueInput, actor: Actor) {
+  const id = await db.transaction((tx) => updateIssueTx(tx, ref, patch, actor));
   return getIssue(id);
 }
 
@@ -471,7 +498,7 @@ export async function updateIssueTx(
   tx: Executor,
   ref: string,
   patch: UpdateIssueInput,
-  source: string,
+  actor: Actor,
   run?: RuleRun,
 ) {
   const issueId = await resolveIssueId(tx, ref);
@@ -482,7 +509,8 @@ export async function updateIssueTx(
   if (patch.title !== undefined) set.title = patch.title;
   if (patch.description !== undefined) set.description = patch.description;
   if (patch.priority !== undefined) set.priority = patch.priority;
-  if (patch.assignee !== undefined) set.assigneeId = await resolveAssignee(tx, patch.assignee);
+  if (patch.assignee !== undefined)
+    set.assigneeId = await resolveAssignee(tx, patch.assignee, actor.userId);
   if (patch.projectId !== undefined)
     set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
   if (patch.milestoneId) {
@@ -547,7 +575,7 @@ export async function updateIssueTx(
 
   await tx.update(issues).set(set).where(eq(issues.id, issueId));
   if (patch.labels) {
-    const groups = strictLabels(source) ? 'refuse' : 'skip';
+    const groups = strictLabels(actor.source) ? 'refuse' : 'skip';
     await setIssueLabels(tx, issueId, teamId, patch.labels, groups);
   }
   // Moved: the same names, as the new team's labels (`labelIdsFor` reuses or copies them). A
@@ -555,7 +583,7 @@ export async function updateIssueTx(
   else if (teamId !== current!.teamId) {
     await setIssueLabels(tx, issueId, teamId, before.labels, 'skip');
   }
-  await recordChanges(tx, issueId, before, source);
+  await recordChanges(tx, issueId, before, actor);
   await notifyIssue(tx, { type: 'upsert', id: issueId });
   // Entered triage (a status picked, a move or route into a team's triage): its rules run. Edits to
   // an issue already in that queue don't.
@@ -612,7 +640,7 @@ async function moveToTeam(
  * Week-board drop: makes `ids` the day column for `dueDate`, in that order. Writes only the rows
  * that actually change (so a no-op drop is silent), all in one transaction.
  */
-export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
+export async function placeIssues({ dueDate, ids }: PlaceIssuesInput, actor: Actor) {
   await db.transaction(async (tx) => {
     const rows = await tx
       .select({ id: issues.id, dueDate: issues.dueDate, sortOrder: issues.sortOrder })
@@ -636,7 +664,7 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
           updatedAt: new Date(),
         })
         .where(eq(issues.id, id));
-      if (before) await recordChanges(tx, id, before, 'user');
+      if (before) await recordChanges(tx, id, before, actor);
       await notifyIssue(tx, { type: 'upsert', id });
     }
   });
@@ -647,18 +675,18 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput) {
  * board, the calendar feed, progress counts, connectors (the 'deleted' event moves its Obsidian
  * note to the vault's .trash) — but its comments, history and links are kept for `restoreIssue()`.
  */
-export async function deleteIssue(ref: string, source = 'user') {
+export async function deleteIssue(ref: string, actor: Actor) {
   await db.transaction(async (tx) => {
     const id = await resolveIssueId(tx, ref);
     const now = new Date();
     await tx.update(issues).set({ deletedAt: now }).where(eq(issues.id, id));
-    await recordDeleted(tx, id, source, now);
+    await recordDeleted(tx, id, actor, now);
     await notifyIssue(tx, { type: 'deleted', id });
   });
 }
 
 /** Takes an issue out of the trash, as it was (a no-op for one that isn't in it). */
-export async function restoreIssue(ref: string, source = 'user') {
+export async function restoreIssue(ref: string, actor: Actor) {
   const id = await db.transaction(async (tx) => {
     const issueId = await resolveIssueId(tx, ref, { includeDeleted: true });
     const [restored] = await tx
@@ -667,7 +695,7 @@ export async function restoreIssue(ref: string, source = 'user') {
       .where(and(eq(issues.id, issueId), isNotNull(issues.deletedAt)))
       .returning({ id: issues.id });
     if (restored) {
-      await recordRestored(tx, issueId, source);
+      await recordRestored(tx, issueId, actor);
       // An upsert, so connectors re-create what the delete removed (e.g. the Obsidian note).
       await notifyIssue(tx, { type: 'upsert', id: issueId });
     }
@@ -710,9 +738,12 @@ export async function purgeDeletedIssues(now = new Date()) {
   return purged.length;
 }
 
-export async function addComment(ref: string, body: string, source = 'user') {
+export async function addComment(ref: string, body: string, actor: Actor) {
   const issueId = await resolveIssueId(db, ref);
-  const [comment] = await db.insert(comments).values({ issueId, body, source }).returning();
+  const [comment] = await db
+    .insert(comments)
+    .values({ issueId, body, ...actor })
+    .returning();
   return comment!;
 }
 
@@ -721,7 +752,8 @@ export async function addComment(ref: string, body: string, source = 'user') {
  * title/description/url are refreshed — status, priority, etc. you set in the app are never
  * overwritten by a re-sync.
  */
-export async function upsertFromExternal(source: string, input: ExternalIssueInput) {
+export async function upsertFromExternal(input: ExternalIssueInput, actor: Actor) {
+  const { source } = actor;
   const create = createIssueInput.parse({
     teamKey: input.teamKey,
     title: input.title,
@@ -761,12 +793,12 @@ export async function upsertFromExternal(source: string, input: ExternalIssueInp
           .set({ url: input.url ?? link.url, metadata: input.metadata ?? link.metadata })
           .where(eq(externalLinks.id, link.id));
       }
-      await recordChanges(tx, link.issueId, before, source);
+      await recordChanges(tx, link.issueId, before, actor);
       await notifyIssue(tx, { type: 'upsert', id: link.issueId });
       return { identifier: await identifierFor(tx, link.issueId), created: false };
     }
 
-    const issue = await createIssueTx(tx, create, source);
+    const issue = await createIssueTx(tx, create, actor);
     await tx.insert(externalLinks).values({
       issueId: issue.id,
       source,

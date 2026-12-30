@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
@@ -7,10 +8,11 @@ import { recordChanges, snapshotIssue } from './history';
 const { assignees, issues, users } = schema;
 
 /**
- * What the owner is called when typing a name (MCP, Obsidian): "me" always means the owner. Clients
- * that know who is meant send something else: the web and triage rules the assignee's id.
+ * What someone calls themselves when typing a name (Claude over MCP, the agent chat): the person the
+ * change is made for. Clients that know who is meant, like the web and triage rules, send the
+ * assignee's id instead.
  */
-export const OWNER_ALIAS = 'me';
+export const SELF_ALIAS = 'me';
 
 /**
  * Words that mean "no assignee", so a caller (an LLM over MCP, say) that writes
@@ -21,16 +23,19 @@ const UNASSIGNED = new Set(['none', 'null', 'nobody', 'unassigned', 'no assignee
 const isOwner = sql<boolean>`${users.role} is not distinct from 'owner'`;
 
 /**
- * The owner, then other people, then agents by name — with how many live issues each holds.
+ * The person asking (`userId`), then other people, then agents by name — with how many live issues
+ * each holds.
  * Deactivated people aren't offered; issues they hold keep them.
  */
-export async function listAssignees() {
+export async function listAssignees(userId: string | null) {
+  const isMe = sql<boolean>`${assignees.userId} is not distinct from ${userId}::uuid and ${assignees.userId} is not null`;
   const rows = await db
     .select({
       id: assignees.id,
       kind: assignees.kind,
       name: assignees.name,
       isOwner,
+      isMe,
       image: assignees.image,
       issueCount: sql<number>`count(${issues.id})::int`,
     })
@@ -40,7 +45,7 @@ export async function listAssignees() {
     .where(isNull(users.deactivatedAt))
     .groupBy(assignees.id, users.role)
     .orderBy(
-      sql`${isOwner} desc`,
+      sql`(${isMe}) desc`,
       sql`${assignees.kind} = 'person' desc`,
       asc(sql`lower(${assignees.name})`),
     );
@@ -53,7 +58,7 @@ const cleanName = (name: string, who: 'agent' | 'person') => {
     throw new BadRequestError(who === 'agent' ? 'An agent needs a name' : 'Enter a name');
   if (trimmed.length > 60) throw new BadRequestError('Names are at most 60 characters');
   const lower = trimmed.toLowerCase();
-  if (lower === OWNER_ALIAS) {
+  if (lower === SELF_ALIAS) {
     throw new BadRequestError(
       who === 'agent' ? '"Me" is you, not an agent' : '"Me" would be confusing with several people',
     );
@@ -81,7 +86,7 @@ export async function createAgent(name: string, ex: Executor = db) {
  */
 export async function setPersonName(userId: string, name: string) {
   const alone = (await db.$count(users)) === 1;
-  const clean = alone && name.trim().toLowerCase() === OWNER_ALIAS ? 'Me' : cleanPersonName(name);
+  const clean = alone && name.trim().toLowerCase() === SELF_ALIAS ? 'Me' : cleanPersonName(name);
   const [clash] = await db
     .select({ id: assignees.id })
     .from(assignees)
@@ -99,11 +104,26 @@ export async function setPersonName(userId: string, name: string) {
 const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_IMAGE_CHARS = 60_000;
 
-/** An agent's picture: a small `data:image/png|jpeg|webp` URL (the web resizes it), or null to clear. */
-export async function setAgentImage(id: string, image: string | null) {
+/** A picture is a small `data:image/png|jpeg|webp` URL (the web resizes it), or null to clear. */
+function checkImage(image: string | null) {
   if (image !== null && (image.length > MAX_IMAGE_CHARS || !IMAGE.test(image))) {
     throw new BadRequestError('The image must be a small PNG, JPEG or WebP');
   }
+}
+
+/** A person's own picture. */
+export async function setPersonImage(userId: string, image: string | null) {
+  checkImage(image);
+  const [row] = await db
+    .update(assignees)
+    .set({ image })
+    .where(eq(assignees.userId, userId))
+    .returning({ id: assignees.id });
+  if (!row) throw new NotFoundError('Account not found');
+}
+
+export async function setAgentImage(id: string, image: string | null) {
+  checkImage(image);
   const [row] = await db
     .update(assignees)
     .set({ image })
@@ -117,7 +137,7 @@ export async function setAgentImage(id: string, image: string | null) {
  * its timeline says so and connectors hear it; recurring templates fall back to unassigned via
  * the foreign key.
  */
-export async function deleteAgent(id: string, source = 'user') {
+export async function deleteAgent(id: string, actor: Actor) {
   await db.transaction(async (tx) => {
     const [agent] = await tx
       .select()
@@ -131,7 +151,7 @@ export async function deleteAgent(id: string, source = 'user') {
         .update(issues)
         .set({ assigneeId: null, updatedAt: new Date() })
         .where(eq(issues.id, issueId));
-      await recordChanges(tx, issueId, before, source);
+      await recordChanges(tx, issueId, before, actor);
       await notifyIssue(tx, { type: 'upsert', id: issueId });
     }
     await tx.delete(assignees).where(eq(assignees.id, id));
@@ -141,7 +161,8 @@ export async function deleteAgent(id: string, source = 'user') {
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
- * A name to an assignee id: "me" is the owner, anything else a person or an agent by name
+ * A name to an assignee id: "me" is `userId` (who the change is made for; refused when
+ * there is nobody), anything else a person or an agent by name
  * (case-insensitive). An unknown name creates the agent when `create` (MCP), else is rejected.
  * An assignee's id works too and never creates anything: the web sends it, since a name it has cached
  * may have changed. Someone whose access was removed is refused unless `inactive` (to look up what they
@@ -150,19 +171,20 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export async function resolveAssignee(
   ex: Executor,
   name: string | null,
+  userId: string | null,
   { create = true, inactive = false } = {},
 ): Promise<string | null> {
   if (name === null) return null;
   const wanted = name.trim();
   if (!wanted || UNASSIGNED.has(wanted.toLowerCase())) return null;
-  if (wanted.toLowerCase() === OWNER_ALIAS) {
-    const [owner] = await ex
+  if (wanted.toLowerCase() === SELF_ALIAS) {
+    if (!userId) throw new BadRequestError('"me" needs a person: use a name');
+    const [self] = await ex
       .select({ id: assignees.id })
       .from(assignees)
-      .innerJoin(users, eq(users.id, assignees.userId))
-      .where(eq(users.role, 'owner'));
-    if (!owner) throw new Error('The owner account is missing (migration 0032 creates it)');
-    return owner.id;
+      .where(eq(assignees.userId, userId));
+    if (!self) throw new NotFoundError('Account not found');
+    return self.id;
   }
   const [row] = await ex
     .select({ id: assignees.id, name: assignees.name, deactivatedAt: users.deactivatedAt })
@@ -177,12 +199,15 @@ export async function resolveAssignee(
   return (await createAgent(wanted, ex)).id;
 }
 
-/** The name an automation assigns by, or null when that assignee is gone or lost access. */
-export async function assignableName(ex: Executor, id: string): Promise<string | null> {
+/**
+ * The assignee an automation may give work to: null when it is gone or lost access. By id, not by
+ * name: an owner on their own is called "Me", which means nobody to an automation.
+ */
+export async function assignableId(ex: Executor, id: string): Promise<string | null> {
   const [row] = await ex
-    .select({ name: assignees.name })
+    .select({ id: assignees.id })
     .from(assignees)
     .leftJoin(users, eq(users.id, assignees.userId))
     .where(and(eq(assignees.id, id), isNull(users.deactivatedAt)));
-  return row?.name ?? null;
+  return row?.id ?? null;
 }

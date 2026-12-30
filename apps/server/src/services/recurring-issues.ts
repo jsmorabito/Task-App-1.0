@@ -1,7 +1,8 @@
 import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { addDays, addMonths, addWeeks, addYears, todayISO } from '../lib/dates';
-import { assignableName, resolveAssignee } from './assignees';
+import type { Actor } from './actor';
+import { assignableId, resolveAssignee } from './assignees';
 import { NotFoundError } from './errors';
 import { presentDates } from './fuzzy-columns';
 import { createIssueTx, projectFor, projectForMilestone } from './issues';
@@ -70,7 +71,11 @@ export async function listRecurringIssues() {
   return rows.map(present).toSorted((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
 }
 
-async function createRecurringIssueTx(ex: Executor, input: CreateRecurringIssueInput) {
+async function createRecurringIssueTx(
+  ex: Executor,
+  input: CreateRecurringIssueInput,
+  actor: Actor,
+) {
   const team = await resolveTeam(ex, input);
   const projectId = await projectFor(ex, input);
 
@@ -81,7 +86,7 @@ async function createRecurringIssueTx(ex: Executor, input: CreateRecurringIssueI
       title: input.title,
       description: input.description,
       priority: input.priority ?? 0,
-      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee) : null,
+      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee, actor.userId) : null,
       projectId,
       milestoneId: input.milestoneId,
       intervalCount: input.intervalCount,
@@ -94,8 +99,8 @@ async function createRecurringIssueTx(ex: Executor, input: CreateRecurringIssueI
   return row!;
 }
 
-export async function createRecurringIssue(input: CreateRecurringIssueInput) {
-  const row = await db.transaction((tx) => createRecurringIssueTx(tx, input));
+export async function createRecurringIssue(input: CreateRecurringIssueInput, actor: Actor) {
+  const row = await db.transaction((tx) => createRecurringIssueTx(tx, input, actor));
   // Due today (or already overdue): spawn its first issue now rather than waiting for the next
   // timer tick, up to INTERVAL_MS away. Awaited (not fire-and-forget) so callers — including a
   // rapid follow-up like pausing right after create — see settled state; a failure here is
@@ -104,7 +109,11 @@ export async function createRecurringIssue(input: CreateRecurringIssueInput) {
   return getRecurringIssue(row.id);
 }
 
-export async function updateRecurringIssue(id: string, patch: UpdateRecurringIssueInput) {
+export async function updateRecurringIssue(
+  id: string,
+  patch: UpdateRecurringIssueInput,
+  actor: Actor,
+) {
   await db.transaction(async (tx) => {
     const [current] = await tx.select().from(recurringIssues).where(eq(recurringIssues.id, id));
     if (!current) throw new NotFoundError(`Recurring issue ${id} not found`);
@@ -113,7 +122,8 @@ export async function updateRecurringIssue(id: string, patch: UpdateRecurringIss
     if (patch.title !== undefined) set.title = patch.title;
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.priority !== undefined) set.priority = patch.priority;
-    if (patch.assignee !== undefined) set.assigneeId = await resolveAssignee(tx, patch.assignee);
+    if (patch.assignee !== undefined)
+      set.assigneeId = await resolveAssignee(tx, patch.assignee, actor.userId);
     if (patch.projectId !== undefined) {
       set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
     }
@@ -210,7 +220,7 @@ export async function runDueRecurringIssues() {
           .where(eq(recurringIssueLabels.recurringIssueId, template.id));
 
         // Someone who lost access isn't given new work: the issue is spawned unassigned.
-        const assignee = template.assigneeId && (await assignableName(tx, template.assigneeId));
+        const assignee = template.assigneeId && (await assignableId(tx, template.assigneeId));
 
         // Re-validate against the same schema every other issue-creation path goes through
         // (createIssueTx itself doesn't), so a future tightening of createIssueInput still covers
@@ -226,7 +236,7 @@ export async function runDueRecurringIssues() {
           dueDate: template.nextRunAt,
           labels: templateLabels.map((l) => l.name),
         });
-        await createIssueTx(tx, spawn, 'recurring');
+        await createIssueTx(tx, spawn, { source: 'recurring', userId: null });
 
         const nextRunAt = advance(
           template.nextRunAt,

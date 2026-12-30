@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER, via } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -24,16 +25,22 @@ test(
     await ensureDefaultTeam();
     const project = await createProject({ name: 'Trash test' });
     try {
-      const parent = await issues.createIssue({
-        title: 'parent',
-        projectId: project.id,
-        dueDate: '2099-01-01',
-      });
-      const child = await issues.createIssue({ title: 'child', parentRef: parent.identifier });
+      const parent = await issues.createIssue(
+        {
+          title: 'parent',
+          projectId: project.id,
+          dueDate: '2099-01-01',
+        },
+        USER,
+      );
+      const child = await issues.createIssue(
+        { title: 'child', parentRef: parent.identifier },
+        USER,
+      );
       // Something other than the owner touched it, so it is in the inbox.
-      await issues.addComment(parent.id, 'from Claude', 'mcp');
-      const done = await issues.createIssue({ title: 'done', projectId: project.id });
-      await issues.updateIssue(done.id, { state: 'Done' });
+      await issues.addComment(parent.id, 'from Claude', via('mcp'));
+      const done = await issues.createIssue({ title: 'done', projectId: project.id }, USER);
+      await issues.updateIssue(done.id, { state: 'Done' }, USER);
 
       const listed = async () => (await issues.listIssues({ limit: 1000 })).map((i) => i.id);
       const inInbox = async () => (await listInbox()).some((r) => r.issue.id === parent.id);
@@ -45,7 +52,7 @@ test(
       assert.ok(await inCalendar());
       assert.equal(await projectProgress(db, project.id), 50);
 
-      await issues.deleteIssue(parent.identifier);
+      await issues.deleteIssue(parent.identifier, USER);
 
       // Gone from every view…
       assert.ok(!(await listed()).includes(parent.id));
@@ -55,11 +62,14 @@ test(
       assert.equal((await issues.getIssue(child.id)).parent, null);
       // …not editable, not deletable twice, not a parent…
       await assert.rejects(() => issues.getIssue(parent.id), /in the trash/);
-      await assert.rejects(() => issues.updateIssue(parent.id, { title: 'x' }), /in the trash/);
-      await assert.rejects(() => issues.addComment(parent.id, 'x'), /in the trash/);
-      await assert.rejects(() => issues.deleteIssue(parent.id), /in the trash/);
       await assert.rejects(
-        () => issues.createIssue({ title: 'y', parentRef: parent.identifier }),
+        () => issues.updateIssue(parent.id, { title: 'x' }, USER),
+        /in the trash/,
+      );
+      await assert.rejects(() => issues.addComment(parent.id, 'x', USER), /in the trash/);
+      await assert.rejects(() => issues.deleteIssue(parent.id, USER), /in the trash/);
+      await assert.rejects(
+        () => issues.createIssue({ title: 'y', parentRef: parent.identifier }, USER),
         /in the trash/,
       );
       // …but its page still opens, and it is in the trash with its purge date.
@@ -76,7 +86,7 @@ test(
 
       // Restoring brings everything back, comments and the parent link included; undoing one's
       // own delete right away leaves no trace in the history.
-      const restored = await issues.restoreIssue(parent.identifier);
+      const restored = await issues.restoreIssue(parent.identifier, USER);
       assert.equal(restored.deletedAt, null);
       assert.equal(restored.comments.length, 1);
       assert.ok(!restored.history.some((h) => h.field === 'deleted' || h.field === 'restored'));
@@ -84,11 +94,11 @@ test(
       assert.ok(await inInbox());
       assert.equal(await projectProgress(db, project.id), 50);
       // Restoring an issue that isn't in the trash is a no-op.
-      await issues.restoreIssue(parent.id);
+      await issues.restoreIssue(parent.id, USER);
 
       // The purge takes only what has been in the trash past the retention.
-      await issues.deleteIssue(parent.id);
-      await issues.deleteIssue(done.id);
+      await issues.deleteIssue(parent.id, USER);
+      await issues.deleteIssue(done.id, USER);
       const old = new Date(Date.now() - (issues.TRASH_RETENTION_DAYS + 1) * 86_400_000);
       await db.update(schema.issues).set({ deletedAt: old }).where(eq(schema.issues.id, parent.id));
       assert.equal(await issues.purgeDeletedIssues(), 1);
@@ -96,10 +106,10 @@ test(
       assert.equal((await issues.getIssue(child.id)).parentId, null);
       await issues.purgeIssue(done.id);
       await assert.rejects(() => issues.getIssue(done.id, { includeDeleted: true }), /not found/);
-      await issues.deleteIssue(child.id);
+      await issues.deleteIssue(child.id, USER);
       await issues.purgeIssue(child.id);
     } finally {
-      await deleteProject(project.id);
+      await deleteProject(project.id, USER);
       await purgeProject(project.id);
       await pool.end();
     }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER, via } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so), e.g.
@@ -13,6 +14,7 @@ test(
   { skip: !safe && 'set TEST_DATABASE_URL to a test/scratch database' },
   async () => {
     process.env.DATABASE_URL = url; // read when `db` is first imported, below
+    const { ownerUser } = await import('./users');
     const { runMigrations } = await import('../db/migrate');
     const { db, schema, pool } = await import('../db');
     const { createIssue, updateIssue } = await import('./issues');
@@ -30,28 +32,31 @@ test(
     await ensureDefaultTeam();
     const project = await createProject({ name: 'Activity test' });
     try {
-      const a = await createIssue({ title: 'a', projectId: project.id });
-      const b = await createIssue({ title: 'b', projectId: project.id });
-      await createIssue({ title: 'c', projectId: project.id });
+      const a = await createIssue({ title: 'a', projectId: project.id }, USER);
+      const b = await createIssue({ title: 'b', projectId: project.id }, USER);
+      await createIssue({ title: 'c', projectId: project.id }, USER);
 
       assert.deepEqual(await getComposerContext(project.id), { progress: 0, lastUpdate: null });
 
-      const first = await postProjectUpdate({
-        projectId: project.id,
-        health: 'on_track',
-        body: '',
-      });
+      const first = await postProjectUpdate(
+        {
+          projectId: project.id,
+          health: 'on_track',
+          body: '',
+        },
+        USER,
+      );
       assert.equal(first.progress, 0);
       assert.equal(first.previousProgress, null);
       assert.equal(first.previousAt, null);
 
       // 1 of 2 non-canceled issues completed; the canceled one doesn't count.
-      await updateIssue(a.id, { state: 'Done' });
-      await updateIssue(b.id, { state: 'Canceled' });
-      const comment = await addProjectComment({ projectId: project.id, body: 'hi' }, 'mcp');
+      await updateIssue(a.id, { state: 'Done' }, USER);
+      await updateIssue(b.id, { state: 'Canceled' }, USER);
+      const comment = await addProjectComment({ projectId: project.id, body: 'hi' }, via('mcp'));
       const second = await postProjectUpdate(
         { projectId: project.id, health: 'at_risk', body: 'late' },
-        'mcp',
+        via('mcp'),
       );
       assert.equal(second.progress, 50);
       assert.equal(second.previousProgress, 0);
@@ -69,20 +74,23 @@ test(
       );
 
       // The delta stays what it was when the earlier update is deleted.
-      await deleteProjectUpdate(first.id);
+      await deleteProjectUpdate(first.id, await ownerUser());
       const kept = (await listProjectActivity(project.id)).find((e) => e.id === second.id);
       assert.equal(kept?.kind === 'update' && kept.row.previousProgress, 0);
 
       // A missing project is a 404 (NotFoundError), not a raw FK error.
       const missing = crypto.randomUUID();
       await assert.rejects(
-        () => postProjectUpdate({ projectId: missing, health: 'on_track', body: '' }),
+        () => postProjectUpdate({ projectId: missing, health: 'on_track', body: '' }, USER),
         /not found/,
       );
-      await assert.rejects(() => addProjectComment({ projectId: missing, body: 'x' }), /not found/);
+      await assert.rejects(
+        () => addProjectComment({ projectId: missing, body: 'x' }, USER),
+        /not found/,
+      );
       await assert.rejects(() => listProjectActivity(missing), /not found/);
     } finally {
-      await deleteProject(project.id);
+      await deleteProject(project.id, USER);
       await purgeProject(project.id);
     }
     // Deleting the project for good deletes its entries.

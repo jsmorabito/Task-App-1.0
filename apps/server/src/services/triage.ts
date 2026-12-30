@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { getIssuesByIds, resolveIssueRef, updateIssueTx } from './issues';
@@ -50,13 +51,17 @@ export async function enableTriage(teamId: string) {
  * `replacementStateId` (default: the team's default status) through the history, and the Triage
  * status is deleted.
  */
-export async function disableTriage(teamId: string, replacementStateId?: string, source = 'user') {
+export async function disableTriage(
+  teamId: string,
+  replacementStateId: string | undefined,
+  actor: Actor,
+) {
   await db.transaction(async (tx) => {
     await regularTeam(tx, teamId);
     const triage = await triageStateOf(tx, teamId);
     if (!triage) return;
     const replacementId = replacementStateId ?? (await resolveState(tx, teamId, {})).id;
-    await deleteStateTx(tx, { id: triage.id, replacementId }, source);
+    await deleteStateTx(tx, { id: triage.id, replacementId }, actor);
   });
 }
 
@@ -101,7 +106,7 @@ export async function enableWorkspaceTriage(input: { key?: string }) {
  * Turns workspace triage off. Refused while unrouted issues are waiting (snoozed ones too); issues
  * in the trash are moved to Canceled. New issues without a team go to the first team again.
  */
-export async function disableWorkspaceTriage(source = 'user') {
+export async function disableWorkspaceTriage(actor: Actor) {
   await db.transaction(async (tx) => {
     const team = await activeIntakeTeam(tx);
     if (!team) return;
@@ -122,7 +127,7 @@ export async function disableWorkspaceTriage(source = 'user') {
         .where(and(eq(workflowStates.teamId, team.id), eq(workflowStates.type, 'canceled')));
       return first!;
     });
-    await deleteStateTx(tx, { id: triage.id, replacementId: canceled.id }, source);
+    await deleteStateTx(tx, { id: triage.id, replacementId: canceled.id }, actor);
   });
   return getWorkspaceTriage();
 }
@@ -145,9 +150,9 @@ async function triageIssue(ex: Executor, ref: string) {
   return row;
 }
 
-async function comment(ex: Executor, issueId: string, body: string | undefined, source: string) {
+async function comment(ex: Executor, issueId: string, body: string | undefined, actor: Actor) {
   const text = body?.trim();
-  if (text) await ex.insert(comments).values({ issueId, body: text, source });
+  if (text) await ex.insert(comments).values({ issueId, body: text, ...actor });
 }
 
 /**
@@ -158,24 +163,24 @@ async function comment(ex: Executor, issueId: string, body: string | undefined, 
 export async function acceptIssue(
   ref: string,
   input: { comment?: string; teamKey?: string } = {},
-  source = 'user',
+  actor: Actor,
 ) {
   const id = await db.transaction(async (tx) => {
     const { issue, team } = await triageIssue(tx, ref);
     if (team.kind === 'intake' || (input.teamKey && input.teamKey.toUpperCase() !== team.key)) {
       if (!input.teamKey) throw new BadRequestError('Choose the team to accept it into');
-      return routeTx(tx, issue.id, { teamKey: input.teamKey, accept: true }, input.comment, source);
+      return routeTx(tx, issue.id, { teamKey: input.teamKey, accept: true }, input.comment, actor);
     }
     const state = await resolveState(tx, team.id, {});
-    await updateIssueTx(tx, issue.id, { stateId: state.id }, source);
-    await comment(tx, issue.id, input.comment, source);
+    await updateIssueTx(tx, issue.id, { stateId: state.id }, actor);
+    await comment(tx, issue.id, input.comment, actor);
     return issue.id;
   });
   return (await getIssuesByIds([id]))[0]!;
 }
 
 /** Declines a triage issue: its team's first canceled status, with an optional comment. */
-export async function declineIssue(ref: string, input: { comment?: string } = {}, source = 'user') {
+export async function declineIssue(ref: string, input: { comment?: string } = {}, actor: Actor) {
   const id = await db.transaction(async (tx) => {
     const { issue, team } = await triageIssue(tx, ref);
     const [canceled] = await tx
@@ -184,8 +189,8 @@ export async function declineIssue(ref: string, input: { comment?: string } = {}
       .where(and(eq(workflowStates.teamId, team.id), eq(workflowStates.type, 'canceled')))
       .orderBy(asc(workflowStates.position))
       .limit(1);
-    await updateIssueTx(tx, issue.id, { stateId: canceled!.id }, source);
-    await comment(tx, issue.id, input.comment, source);
+    await updateIssueTx(tx, issue.id, { stateId: canceled!.id }, actor);
+    await comment(tx, issue.id, input.comment, actor);
     return issue.id;
   });
   return (await getIssuesByIds([id]))[0]!;
@@ -199,7 +204,7 @@ export async function declineIssue(ref: string, input: { comment?: string } = {}
 export async function routeIssue(
   ref: string,
   input: { teamKey: string; accept?: boolean; comment?: string },
-  source = 'user',
+  actor: Actor,
 ) {
   const id = await db.transaction(async (tx) => {
     const { issue } = await triageIssue(tx, ref);
@@ -208,7 +213,7 @@ export async function routeIssue(
       issue.id,
       { teamKey: input.teamKey, accept: !!input.accept },
       input.comment,
-      source,
+      actor,
     );
   });
   return (await getIssuesByIds([id]))[0]!;
@@ -219,14 +224,14 @@ async function routeTx(
   issueId: string,
   input: { teamKey: string; accept: boolean },
   body: string | undefined,
-  source: string,
+  actor: Actor,
 ) {
   const target = await resolveTeam(tx, { teamKey: input.teamKey });
   if (target.kind === 'intake') throw new BadRequestError('Route it to a team');
   const triage = await triageStateOf(tx, target.id);
   const state = !input.accept && triage ? triage : await resolveState(tx, target.id, {});
-  await updateIssueTx(tx, issueId, { teamId: target.id, stateId: state.id }, source);
-  await comment(tx, issueId, body, source);
+  await updateIssueTx(tx, issueId, { teamId: target.id, stateId: state.id }, actor);
+  await comment(tx, issueId, body, actor);
   return issueId;
 }
 

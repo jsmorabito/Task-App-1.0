@@ -83,13 +83,15 @@ names as that team's labels; the cycle is dropped. The old identifier keeps reso
 ### Activity history (`services/history.ts`, `history-diff.ts`, web `components/IssueActivity.tsx`)
 
 `issue_history` records each change to an issue (created, team, status, title, description, priority, due date, project,
-milestone, labels, deleted/restored, links added/removed) with a `source` like `comments.source` (`user`, `mcp`, or a connector id — `createIssue`/`updateIssue`
-take it as a last argument). Writers snapshot the issue before the write and `recordChanges()` diffs it after, inside
+milestone, labels, deleted/restored, links added/removed) with a `source` like `comments.source` (`user`, `mcp`, or a connector id) and the person it was for
+(`user_id`, null for webhooks and automations) — `createIssue`/`updateIssue` take both as an `Actor`, their last argument. Reads
+replace `user_id` with `by: { id, name } | null` (`withPeople`, the current name, deactivated people too); the web's `actorName`
+turns that into "You", "Sam" or "Claude (Sam)". Writers snapshot the issue before the write and `recordChanges()` diffs it after, inside
 the same transaction, so every path (tRPC, MCP, connectors, the week board's `placeIssues`, `upsertFromExternal`) is
 covered without per-field bookkeeping. `from`/`to` are display snapshots (a status's name, not its id) so the timeline
-survives renames and deletes. A burst of edits to one field by one source within 5 minutes updates the newest entry
+survives renames and deletes. A burst of edits to one field by one person through one source (`sameActor`) within 5 minutes updates the newest entry
 instead of adding one (Obsidian autosaves every ~2s), and a burst that ends where it started deletes it. The diff is
-pure and unit-tested (`history-diff.test.ts`). Issues from before the table have no `created` row; the UI synthesizes one.
+pure and unit-tested (`history-diff.test.ts`). Issues from before the table have no `created` row; `getIssue` synthesizes one, by the owner.
 
 ### Connectors (`packages/connectors`)
 
@@ -152,8 +154,10 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
 - **Invites and resets** (`account_links`): single-use `/join#<token>` links an admin sends themselves (no email service),
   7 days / 24 hours, stored as SHA-256 hashes, consumed by a conditional `UPDATE` inside the join transaction (a taken name
   rolls back, so the link still works). Unused ones die with their creator's admin role or access.
-- **Until PR 2 of `openspec/changes/team-workspaces`** writes aren't attributed to a person: history says "You" for everyone,
-  `"me"` always means the owner (so the web sends an assignee's id), and the inbox, reminders, favorites and checklist are shared.
+- **Who did it** (`services/actor.ts`): every service that writes takes a required `Actor` (`{ source, userId }`), never
+  defaulted. Routers pass `ctx.actor` (the API token acts for the owner; `ctx.person` is that person), tools their `ctx`;
+  Obsidian, `/mcp` and the stdio server act for the owner (`ownerActor`), webhooks and automations for nobody (`userId: null`).
+- **Until PR 3 of `openspec/changes/team-workspaces`** the inbox, reminders, favorites and checklist are shared.
 - **Two credentials, two audiences.** Browser → session cookie. Machines → `Authorization: Bearer API_TOKEN` (`/webhooks/*`,
   `/connectors*`, `/mcp`, and plain `procedure`s on `/trpc`). A session doesn't open the webhooks. A third, read-only one:
   `?token=CALENDAR_TOKEN` for `/calendar.ics` (calendar apps can't send headers).
@@ -587,16 +591,16 @@ pairing is `pairBlocks`, unit-tested); desktop only. Obsidian ignores relations.
 
 Linear's assignee. `assignees` holds one `person` row per account (`user_id`; the name set in Settings → Profile) plus
 `agent` rows (Claude, a local model, …), unique on `lower(name)` across both. Credentials are in `users`, never here. `issues.assigneeId` (and `recurring_issues.assigneeId`, copied onto each spawned issue) is a nullable FK,
-`SET NULL`. The API/MCP speak **names**: `"me"` is the owner whatever their name; an unknown name is an agent, **created
-on first use** (`resolveAssignee`); the web sends the assignee's **id** (a cached name may be stale), which never creates one; a deactivated person is refused (but can be filtered by), and automations skip them (`assignableName`); `null`, `""`, `none`/`unassigned`/`nobody`/`null` unassign and are not valid agent
+`SET NULL`. The API/MCP speak **names**: `"me"` is the person acting (refused for a webhook or automation); an unknown name is an agent, **created
+on first use** (`resolveAssignee`); the web sends the assignee's **id** (a cached name may be stale), which never creates one; a deactivated person is refused (but can be filtered by), and automations skip them (`assignableId`; automations assign by id, since an owner on their own is called "Me"); `null`, `""`, `none`/`unassigned`/`nobody`/`null` unassign and are not valid agent
 names; `list_issues({ assignee })` filters (`"none"` = unassigned) and never creates. History field `assignee` (`{ name, kind }`)
 is diffed like any other, so every write path is covered. Deleting an agent goes through the history (`deleteAgent`) so
 timelines and connectors hear it — never delete the row directly.
 
-- **Pictures** (`assignees.image`, a ≤60k `data:image/` URL the web resizes to 64px in Settings → Agents) are **kept out of
+- **Pictures** (`assignees.image`, a ≤60k `data:image/` URL the web resizes to 64px; one's own in Settings → Profile, agents' in Settings → Agents) are **kept out of
   issue payloads** (`columns: { image: false }` in `issues.ts`/`history.ts`/`recurring-issues.ts`): every list row would carry
   a copy. `AssigneeIcon` reads them from the cached `assignee.list` by `id`; an agent named "Claude" without a picture gets
-  `public/agents/claude.svg` (Anthropic's press-kit icon, unaltered). Pass `id` to `AssigneeIcon` for an agent.
+  `public/agents/claude.svg` (Anthropic's press-kit icon, unaltered). Always pass `id` to `AssigneeIcon`. `assignee.list` puts the caller first (`isMe`).
 - Web: `AssigneePicker` (`variant` field/chip/icon; `onChange(id, picked)`) is on the issue page (`A`), phone page, create
   dialog/sheet, list rows, week-board cards, Next actions rows and the right-click menu. Rows keep their own mutation for it
   (like labels) rather than widening each page's `Patch`. `useListOnOpen` is the shared lazy fetch for pickers.
@@ -643,7 +647,7 @@ The previous update's progress and time are **copied onto the new row**, not joi
 delta survives deleting the earlier update. `projectActivity.composer` returns what the composer previews (current
 progress + last update) so web and MCP agree with what posting records; "Due today / in 3 days / 2 days overdue" is
 `dueState()` in `lib/dates.ts` (hidden for completed/canceled projects); the composer query has `staleTime: 0`. `source` is `user` or `mcp`, like issue comments. MCP: `list_project_activity`,
-`add_project_comment`, `post_project_update` (delete is web-only). Not in the Inbox, no editing, no replies.
+`add_project_comment`, `post_project_update` (delete is web-only, for its author or an admin). Not in the Inbox, no editing, no replies.
 The snapshot/cascade behavior has a Postgres integration test (`project-activity.db.test.ts`) that is skipped unless
 `TEST_DATABASE_URL` points at a scratch database whose name contains `test`/`scratch` (never the real one). The project
 page's Overview description is keyed by its saved value (uncontrolled field that remounts per tab), and the layout
@@ -915,7 +919,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 
 ## Not built yet (planned)
 
-Optimistic updates / true local-first sync · per-person attribution and inboxes (PRs 2 and 3 of `openspec/changes/team-workspaces`) · an Obsidian sync agent for a _hosted_ deployment (the
+Optimistic updates / true local-first sync · per-person inboxes (PR 3 of `openspec/changes/team-workspaces`) · an Obsidian sync agent for a _hosted_ deployment (the
 same connector running on the Mac against the hosted API) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·

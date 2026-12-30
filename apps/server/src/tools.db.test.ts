@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { via } from './test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -35,7 +36,7 @@ test(
 
     // Over MCP: the write is attributed to 'mcp' and is inbox news.
     const [a, b] = InMemoryTransport.createLinkedPair();
-    await createMcpServer().connect(a);
+    await createMcpServer(async () => via('mcp')).connect(a);
     const client = new Client({ name: 'test', version: '1' });
     await client.connect(b);
     const res = await client.callTool({
@@ -53,13 +54,10 @@ test(
     // From the agent chat: same tool, its own source, and not in the inbox.
     const viaAgent = (await tool('create_issue').run(
       { title: `agent ${suffix}`, teamKey: team.key },
-      { source: 'agent-chat' },
+      via('agent-chat'),
     )) as { id: string; identifier: string };
     assert.equal((await created(viaAgent.id))[0]?.source, 'agent-chat');
-    await tool('update_issue').run(
-      { ref: viaAgent.identifier, priority: 2 },
-      { source: 'agent-chat' },
-    );
+    await tool('update_issue').run({ ref: viaAgent.identifier, priority: 2 }, via('agent-chat'));
     const inboxIds = (await listInbox()).map((row) => row.issue.id);
     assert.ok(inboxIds.includes(viaMcp.id), 'MCP writes are inbox news');
     assert.ok(!inboxIds.includes(viaAgent.id), 'agent-chat writes are not');
@@ -69,7 +67,7 @@ test(
     await assert.rejects(() =>
       tool('update_issue').run(
         { ref: viaAgent.identifier, labels: [`Group ${suffix}`] },
-        { source: 'agent-chat' },
+        via('agent-chat'),
       ),
     );
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -105,7 +106,7 @@ test(
       assert.equal((await initiatives.getInitiative(ini.id)).startDate, '2026-Q3');
 
       // Issues: a target that isn't a day, independent of the due date.
-      const issue = await createIssue({ ...inTeam, title: 'Target', targetDate: '2026-11' });
+      const issue = await createIssue({ ...inTeam, title: 'Target', targetDate: '2026-11' }, USER);
       assert.equal(issue.targetDate, '2026-11');
       assert.equal(issue.targetResolution, 'month');
       assert.equal(
@@ -113,12 +114,15 @@ test(
         false,
       );
       assert.equal(updateIssueInput.safeParse({ targetDate: '2026-11-12' }).success, false);
-      await assert.rejects(() => updateIssue(issue.id, { targetDate: '2026-11-12' }), /not a day/);
-      let after = await updateIssue(issue.id, { dueDate: '2026-12-15' });
+      await assert.rejects(
+        () => updateIssue(issue.id, { targetDate: '2026-11-12' }, USER),
+        /not a day/,
+      );
+      let after = await updateIssue(issue.id, { dueDate: '2026-12-15' }, USER);
       assert.equal(after.targetDate, '2026-11', 'due date leaves the target alone');
-      after = await updateIssue(issue.id, { title: 'Renamed' });
+      after = await updateIssue(issue.id, { title: 'Renamed' }, USER);
       assert.equal(after.targetDate, '2026-11');
-      after = await updateIssue(issue.id, { targetDate: '2026-Q4' });
+      after = await updateIssue(issue.id, { targetDate: '2026-Q4' }, USER);
       assert.equal(after.dueDate, '2026-12-15', 'target leaves the due date alone');
       // History: the burst of edits is one `target` entry, as tokens (the create recorded no
       // target change), erased when it ends where it started.
@@ -127,14 +131,14 @@ test(
       let history = targetRows((await getIssue(issue.id)).history);
       assert.equal(history.length, 1);
       assert.deepEqual([history[0]!.from, history[0]!.to], ['2026-11', '2026-Q4']);
-      after = await updateIssue(issue.id, { targetDate: null });
+      after = await updateIssue(issue.id, { targetDate: null }, USER);
       assert.equal(after.targetDate, null);
       history = targetRows((await getIssue(issue.id)).history);
       assert.deepEqual([history.length, history[0]!.from, history[0]!.to], [1, '2026-11', null]);
-      await updateIssue(issue.id, { targetDate: '2026-11' });
+      await updateIssue(issue.id, { targetDate: '2026-11' }, USER);
       history = targetRows((await getIssue(issue.id)).history);
       assert.equal(history.length, 0, 'back where it started within the burst window');
-      after = await updateIssue(issue.id, { dueDate: null });
+      after = await updateIssue(issue.id, { dueDate: null }, USER);
       assert.equal(after.targetDate, '2026-11', 'clearing the due date leaves the target');
 
       // Next actions: an unstarted issue with a future target is parked.
@@ -142,38 +146,47 @@ test(
       projectIds.push(na.id);
       const find = async () => (await projects.listNextActions()).find((x) => x.id === na.id);
       for (const n of [1, 2, 3]) {
-        await createIssue({
-          ...inTeam,
-          title: `later ${n}`,
-          projectId: na.id,
-          state: 'Todo',
-          priority: 1,
-          targetDate: '2099',
-        });
+        await createIssue(
+          {
+            ...inTeam,
+            title: `later ${n}`,
+            projectId: na.id,
+            state: 'Todo',
+            priority: 1,
+            targetDate: '2099',
+          },
+          USER,
+        );
       }
       let row = await find();
       assert.equal(row?.nextAction, null);
       assert.equal(row?.eligible, 0);
       assert.equal(row?.parked, 3);
-      const past = await createIssue({
-        ...inTeam,
-        title: 'past target',
-        projectId: na.id,
-        state: 'Todo',
-        targetDate: '2020-Q1',
-      });
-      const startedLater = await createIssue({
-        ...inTeam,
-        title: 'started, future target',
-        projectId: na.id,
-        state: 'In Progress',
-        targetDate: '2099',
-      });
+      const past = await createIssue(
+        {
+          ...inTeam,
+          title: 'past target',
+          projectId: na.id,
+          state: 'Todo',
+          targetDate: '2020-Q1',
+        },
+        USER,
+      );
+      const startedLater = await createIssue(
+        {
+          ...inTeam,
+          title: 'started, future target',
+          projectId: na.id,
+          state: 'In Progress',
+          targetDate: '2099',
+        },
+        USER,
+      );
       row = await find();
       assert.equal(row?.eligible, 2);
       assert.equal(row?.parked, 3);
       assert.equal(row?.nextAction?.id, startedLater.id, 'a started issue is never parked');
-      await updateIssue(startedLater.id, { state: 'Done' });
+      await updateIssue(startedLater.id, { state: 'Done' }, USER);
       assert.equal((await find())?.nextAction?.id, past.id);
     } finally {
       await db.delete(schema.initiatives).where(inArray(schema.initiatives.id, initiativeIds));

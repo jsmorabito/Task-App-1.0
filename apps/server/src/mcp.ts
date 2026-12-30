@@ -8,8 +8,9 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { pool } from './db';
 import { createMcpServer } from './mcp-tools';
+import { ownerActor } from './services/actor';
 
-await createMcpServer().connect(new StdioServerTransport());
+await createMcpServer(() => ownerActor('mcp')).connect(new StdioServerTransport());
 
 // Let the pool close so the process exits when the client disconnects.
 process.stdin.on('close', () => void pool.end());

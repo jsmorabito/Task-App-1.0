@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER, via } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -19,9 +20,9 @@ test(
 
     await runMigrations();
     await ensureDefaultTeam();
-    const a = await issues.createIssue({ title: 'blocked one' });
-    const b = await issues.createIssue({ title: 'blocker' });
-    const c = await issues.createIssue({ title: 'dupe', state: 'Todo' });
+    const a = await issues.createIssue({ title: 'blocked one' }, USER);
+    const b = await issues.createIssue({ title: 'blocker' }, USER);
+    const c = await issues.createIssue({ title: 'dupe', state: 'Todo' }, USER);
     const ids = [a.id, b.id, c.id];
     const team = await createTeam({ key: `R${Date.now() % 10000}`, name: 'Relations test' });
     const relations = async (ref: string) => (await issues.getIssue(ref)).relations;
@@ -29,7 +30,7 @@ test(
       (await issues.getIssue(ref)).history.filter((h) => h.field === 'relation');
     try {
       // Blocked by, seen from both sides; refs may be identifiers.
-      await rel.addRelation({ ref: a.identifier, kind: 'blockedBy', otherRef: b.identifier });
+      await rel.addRelation({ ref: a.identifier, kind: 'blockedBy', otherRef: b.identifier }, USER);
       assert.deepEqual(
         (await relations(a.id)).blockedBy.map((r) => r.identifier),
         [b.identifier],
@@ -45,17 +46,17 @@ test(
       );
 
       // The same relation from the other side is a no-op: no new history.
-      await rel.addRelation({ ref: b.id, kind: 'blocking', otherRef: a.id });
+      await rel.addRelation({ ref: b.id, kind: 'blocking', otherRef: a.id }, USER);
       assert.equal((await history(a.id)).length, 1);
 
       // Self is refused.
       await assert.rejects(
-        () => rel.addRelation({ ref: a.id, kind: 'related', otherRef: a.id }),
+        () => rel.addRelation({ ref: a.id, kind: 'related', otherRef: a.id }, USER),
         /itself/,
       );
 
       // A new kind replaces the old (the user's own add within 5 min is erased, not "removed").
-      await rel.addRelation({ ref: b.id, kind: 'related', otherRef: a.id });
+      await rel.addRelation({ ref: b.id, kind: 'related', otherRef: a.id }, USER);
       const replaced = await relations(a.id);
       assert.equal(replaced.blockedBy.length, 0);
       assert.deepEqual(
@@ -67,17 +68,17 @@ test(
       assert.equal((only?.to as { kind: string }).kind, 'related');
 
       // A trashed issue's relations are hidden, and come back on restore.
-      await issues.deleteIssue(b.id);
+      await issues.deleteIssue(b.id, USER);
       assert.equal((await relations(a.id)).related.length, 0);
       await assert.rejects(
-        () => rel.addRelation({ ref: a.id, kind: 'blocking', otherRef: b.id }),
+        () => rel.addRelation({ ref: a.id, kind: 'blocking', otherRef: b.id }, USER),
         /trash/,
       );
-      await issues.restoreIssue(b.id);
+      await issues.restoreIssue(b.id, USER);
       assert.equal((await relations(a.id)).related.length, 1);
 
       // A team move shows the new identifier.
-      const moved = await issues.updateIssue(b.id, { teamId: team.id });
+      const moved = await issues.updateIssue(b.id, { teamId: team.id }, USER);
       assert.deepEqual(
         (await relations(a.id)).related.map((r) => r.identifier),
         [moved.identifier],
@@ -85,7 +86,7 @@ test(
 
       // Removing one's own add right away leaves no trace — unless something happened in between
       // (b moved team), in which case the removal is recorded there.
-      await rel.removeRelation({ ref: a.id, otherRef: b.id });
+      await rel.removeRelation({ ref: a.id, otherRef: b.id }, USER);
       assert.equal((await relations(a.id)).related.length, 0);
       assert.equal((await relations(b.id)).related.length, 0);
       assert.equal((await history(a.id)).length, 0);
@@ -98,15 +99,15 @@ test(
       );
 
       // Another source's removal is recorded.
-      await rel.addRelation({ ref: a.id, kind: 'blocking', otherRef: b.id }, 'mcp');
-      await rel.removeRelation({ ref: b.id, otherRef: a.id });
+      await rel.addRelation({ ref: a.id, kind: 'blocking', otherRef: b.id }, via('mcp'));
+      await rel.removeRelation({ ref: b.id, otherRef: a.id }, USER);
       const removed = await history(a.id);
       assert.equal(removed.length, 2);
       assert.equal(removed[1]?.to, null);
       assert.equal(removed[1]?.source, 'user');
 
       // A duplicate that is open is canceled; a done one is left alone.
-      await rel.addRelation({ ref: c.id, kind: 'duplicateOf', otherRef: a.id });
+      await rel.addRelation({ ref: c.id, kind: 'duplicateOf', otherRef: a.id }, USER);
       const dup = await issues.getIssue(c.id);
       assert.equal(dup.state.type, 'canceled');
       assert.deepEqual(
@@ -117,10 +118,10 @@ test(
         (await relations(a.id)).duplicates.map((r) => r.id),
         [c.id],
       );
-      await rel.removeRelation({ ref: c.id, otherRef: a.id });
+      await rel.removeRelation({ ref: c.id, otherRef: a.id }, USER);
       assert.equal((await issues.getIssue(c.id)).state.type, 'canceled');
-      await issues.updateIssue(b.id, { state: 'Done' });
-      await rel.addRelation({ ref: b.id, kind: 'duplicateOf', otherRef: a.id });
+      await issues.updateIssue(b.id, { state: 'Done' }, USER);
+      await rel.addRelation({ ref: b.id, kind: 'duplicateOf', otherRef: a.id }, USER);
       assert.equal((await issues.getIssue(b.id)).state.type, 'completed');
     } finally {
       await db.delete(schema.issues).where(inArray(schema.issues.id, ids));

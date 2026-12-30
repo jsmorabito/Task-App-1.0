@@ -284,6 +284,7 @@ function IssueMenuItems({
             {(assignees.data ?? []).map((a) => (
               <ContextMenuRadioItem key={a.id} value={a.id}>
                 <AssigneeIcon kind={a.kind} id={a.id} /> {a.name}
+                {a.isMe && a.name !== 'Me' && ' (you)'}
               </ContextMenuRadioItem>
             ))}
           </ContextMenuRadioGroup>

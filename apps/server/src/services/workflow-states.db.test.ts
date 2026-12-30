@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so). See recurring-issues.db.test.ts.
@@ -51,18 +52,18 @@ test(
       await assert.rejects(reorderStates({ teamId: team.id, ids: ids.slice(1) }), /exactly once/);
 
       // Renaming: issues keep their status; names stay unique case-insensitively.
-      const issue = await createIssue({ teamId: team.id, title: 'a', stateId: review.id });
+      const issue = await createIssue({ teamId: team.id, title: 'a', stateId: review.id }, USER);
       await updateState({ id: review.id, name: 'Code Review' });
       assert.equal((await getIssue(issue.id)).state.name, 'Code Review');
       await assert.rejects(updateState({ id: review.id, name: 'done' }), /already has/);
 
       // Deleting moves the issues (trashed ones too) through the history; a change of type
       // restamps completedAt.
-      const trashed = await createIssue({ teamId: team.id, title: 'b', stateId: review.id });
-      await deleteIssue(trashed.id);
+      const trashed = await createIssue({ teamId: team.id, title: 'b', stateId: review.id }, USER);
+      await deleteIssue(trashed.id, USER);
       const done = states.find((s) => s.type === 'completed')!;
       assert.deepEqual(await stateIssueCounts(team.id), { [review.id]: 1 });
-      await deleteState({ id: review.id, replacementId: done.id });
+      await deleteState({ id: review.id, replacementId: done.id }, USER);
       const moved = await getIssue(issue.id);
       assert.equal(moved.state.id, done.id);
       assert.ok(moved.completedAt);
@@ -77,19 +78,19 @@ test(
 
       // The last status of a type can't go; the replacement must be another of the team's.
       await assert.rejects(
-        deleteState({ id: done.id, replacementId: states[0]!.id }),
+        deleteState({ id: done.id, replacementId: states[0]!.id }, USER),
         /at least one completed/,
       );
       const extra = await createState({ teamId: team.id, name: 'Shipped', type: 'completed' });
       await assert.rejects(
-        deleteState({ id: extra.id, replacementId: extra.id }),
+        deleteState({ id: extra.id, replacementId: extra.id }, USER),
         /another status/,
       );
 
       // A new identifier renames every issue; the old identifier still resolves.
       const oldIdentifier = moved.identifier;
       const newKey = k('N');
-      await updateTeam({ id: team.id, key: newKey, name: 'Renamed' });
+      await updateTeam({ id: team.id, key: newKey, name: 'Renamed' }, USER);
       const renamed = await getIssue(oldIdentifier);
       assert.equal(renamed.id, issue.id);
       assert.equal(renamed.identifier, `${newKey}-${moved.number}`);
@@ -105,8 +106,8 @@ test(
         name: 'Statuses',
         identifier: renamed.identifier,
       });
-      await assert.rejects(updateTeam({ id: team.id, key: 'tsk' }), /already in use/);
-      await updateIssue(oldIdentifier, { title: 'still editable by the old id' });
+      await assert.rejects(updateTeam({ id: team.id, key: 'tsk' }, USER), /already in use/);
+      await updateIssue(oldIdentifier, { title: 'still editable by the old id' }, USER);
     } finally {
       await db.delete(schema.issues).where(eq(schema.issues.teamId, team.id));
       await db.delete(schema.teams).where(eq(schema.teams.id, team.id));

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so), e.g.
@@ -67,13 +68,16 @@ test(
     try {
       // Minimal creation. Future-dated so `createRecurringIssue`'s own eager spawn check never
       // touches it, and these assertions see exactly what was requested.
-      const minimal = await createRecurringIssue({
-        teamId: team!.id,
-        title: t('Water the plants'),
-        firstDueDate: FAR_FUTURE,
-        intervalCount: 1,
-        intervalUnit: 'week',
-      });
+      const minimal = await createRecurringIssue(
+        {
+          teamId: team!.id,
+          title: t('Water the plants'),
+          firstDueDate: FAR_FUTURE,
+          intervalCount: 1,
+          intervalUnit: 'week',
+        },
+        USER,
+      );
       assert.equal(minimal.active, true);
       assert.equal(minimal.nextRunAt, FAR_FUTURE);
       assert.equal(minimal.description, null);
@@ -83,32 +87,38 @@ test(
       const countBefore = (await listRecurringIssues()).length;
       await assert.rejects(
         () =>
-          createRecurringIssue({
-            teamId: team!.id,
-            title: t('Bad'),
-            projectId: otherProject.id,
-            milestoneId: milestone.id,
-            firstDueDate: FAR_FUTURE,
-            intervalCount: 1,
-            intervalUnit: 'week',
-          }),
+          createRecurringIssue(
+            {
+              teamId: team!.id,
+              title: t('Bad'),
+              projectId: otherProject.id,
+              milestoneId: milestone.id,
+              firstDueDate: FAR_FUTURE,
+              intervalCount: 1,
+              intervalUnit: 'week',
+            },
+            USER,
+          ),
         /not in project/,
       );
       assert.equal((await listRecurringIssues()).length, countBefore);
 
       // Pause/resume doesn't backfill: nextRunAt jumps to today, not left in the past. Created
       // future-dated, then backdated directly so creation itself doesn't spawn anything.
-      const stale = await createRecurringIssue({
-        teamId: team!.id,
-        title: t('Stale schedule'),
-        firstDueDate: FAR_FUTURE,
-        intervalCount: 1,
-        intervalUnit: 'day',
-      });
+      const stale = await createRecurringIssue(
+        {
+          teamId: team!.id,
+          title: t('Stale schedule'),
+          firstDueDate: FAR_FUTURE,
+          intervalCount: 1,
+          intervalUnit: 'day',
+        },
+        USER,
+      );
       await backdate(stale.id, '2020-01-01');
-      const paused = await updateRecurringIssue(stale.id, { active: false });
+      const paused = await updateRecurringIssue(stale.id, { active: false }, USER);
       assert.equal(paused.nextRunAt, '2020-01-01'); // pausing alone doesn't touch the schedule
-      const resumed = await updateRecurringIssue(stale.id, { active: true });
+      const resumed = await updateRecurringIssue(stale.id, { active: true }, USER);
       // Resuming jumps to today and (since it's now due and active) spawns immediately, advancing
       // past today by one more interval — either way, never left in the past.
       assert.ok(resumed.nextRunAt >= today, `expected ${resumed.nextRunAt} >= ${today}`);
@@ -120,41 +130,53 @@ test(
       // template is created would let that other create's sweep process it early. Backdating only
       // after every create/update is done means only the explicit `runDueRecurringIssues()` call
       // below triggers the spawns under test.
-      const due = await createRecurringIssue({
-        teamId: team!.id,
-        title: t('Due template'),
-        description: 'stamped body',
-        priority: 2,
-        projectId: project.id,
-        milestoneId: milestone.id,
-        labels: ['chore'],
-        firstDueDate: FAR_FUTURE,
-        intervalCount: 2,
-        intervalUnit: 'day',
-      });
-      const notYetDue = await createRecurringIssue({
-        teamId: team!.id,
-        title: t('Future template'),
-        firstDueDate: '2099-06-01',
-        intervalCount: 1,
-        intervalUnit: 'week',
-      });
-      const longOverdue = await createRecurringIssue({
-        teamId: team!.id,
-        // Avoid "...due template" as a substring (would collide with listIssues's search below).
-        title: t('Ancient chore template'),
-        firstDueDate: FAR_FUTURE,
-        intervalCount: 3,
-        intervalUnit: 'day',
-      });
-      const inactive = await createRecurringIssue({
-        teamId: team!.id,
-        title: t('Inactive template'),
-        firstDueDate: FAR_FUTURE,
-        intervalCount: 1,
-        intervalUnit: 'day',
-      });
-      await updateRecurringIssue(inactive.id, { active: false });
+      const due = await createRecurringIssue(
+        {
+          teamId: team!.id,
+          title: t('Due template'),
+          description: 'stamped body',
+          priority: 2,
+          projectId: project.id,
+          milestoneId: milestone.id,
+          labels: ['chore'],
+          firstDueDate: FAR_FUTURE,
+          intervalCount: 2,
+          intervalUnit: 'day',
+        },
+        USER,
+      );
+      const notYetDue = await createRecurringIssue(
+        {
+          teamId: team!.id,
+          title: t('Future template'),
+          firstDueDate: '2099-06-01',
+          intervalCount: 1,
+          intervalUnit: 'week',
+        },
+        USER,
+      );
+      const longOverdue = await createRecurringIssue(
+        {
+          teamId: team!.id,
+          // Avoid "...due template" as a substring (would collide with listIssues's search below).
+          title: t('Ancient chore template'),
+          firstDueDate: FAR_FUTURE,
+          intervalCount: 3,
+          intervalUnit: 'day',
+        },
+        USER,
+      );
+      const inactive = await createRecurringIssue(
+        {
+          teamId: team!.id,
+          title: t('Inactive template'),
+          firstDueDate: FAR_FUTURE,
+          intervalCount: 1,
+          intervalUnit: 'day',
+        },
+        USER,
+      );
+      await updateRecurringIssue(inactive.id, { active: false }, USER);
 
       await backdate(due.id, today);
       await backdate(longOverdue.id, '2020-01-01');
@@ -203,7 +225,7 @@ test(
       await db.delete(schema.issues).where(like(schema.issues.title, `% ${run}`));
       await db.delete(schema.recurringIssues).where(like(schema.recurringIssues.title, `% ${run}`));
       for (const p of [project, otherProject]) {
-        await deleteProject(p.id);
+        await deleteProject(p.id, USER);
         await purgeProject(p.id);
       }
     }

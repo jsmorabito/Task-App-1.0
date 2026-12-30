@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -17,6 +18,7 @@ test(
     const { simulateReadableStream } = await import('ai');
     const { runAgentTurn } = await import('./agent');
     const { getChat } = await import('./agent-chats');
+    const { ownerUser } = await import('./users');
     const { createIssue } = await import('./issues');
     const { ensureDefaultTeam } = await import('./teams');
 
@@ -29,7 +31,7 @@ test(
       .where(eq(schema.teams.kind, 'team'))
       .limit(1);
     const suffix = Date.now().toString(36);
-    const page = await createIssue({ title: `page ${suffix}`, teamKey: team!.key });
+    const page = await createIssue({ title: `page ${suffix}`, teamKey: team!.key }, USER);
 
     const usage = {
       inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -80,6 +82,7 @@ test(
         message: { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Make an issue' }] },
         context: { kind: 'issue', id: page.identifier, label: page.identifier },
       },
+      await ownerUser(),
       new AbortController().signal,
       { model },
     );
@@ -132,6 +135,7 @@ test(
     const { MockLanguageModelV4 } = await import('ai/test');
     const { runAgentTurn } = await import('./agent');
     const { getChat } = await import('./agent-chats');
+    const { ownerUser } = await import('./users');
     await runMigrations();
 
     const controller = new AbortController();
@@ -153,6 +157,7 @@ test(
         chatId,
         message: { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Slow one' }] },
       },
+      await ownerUser(),
       controller.signal,
       { model },
     );

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER, via } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so). See recurring-issues.db.test.ts.
@@ -40,16 +41,19 @@ test(
       );
 
       // A group's labels are exclusive: the last one listed wins. A group itself can't be applied.
-      const issue = await createIssue({ teamId: team.id, title: 'a', labels: ['Bug', 'Feature'] });
+      const issue = await createIssue(
+        { teamId: team.id, title: 'a', labels: ['Bug', 'Feature'] },
+        USER,
+      );
       assert.deepEqual(await names(issue.id), ['Feature']);
-      await updateIssue(issue.id, { labels: ['Feature', 'Bug', 'Docs'] });
+      await updateIssue(issue.id, { labels: ['Feature', 'Bug', 'Docs'] }, USER);
       assert.deepEqual(await names(issue.id), ['Bug', 'Docs']);
-      await assert.rejects(updateIssue(issue.id, { labels: ['Type'] }), /is a label group/);
+      await assert.rejects(updateIssue(issue.id, { labels: ['Type'] }, USER), /is a label group/);
       // A connector's (Obsidian's) group name is dropped, not allowed to block the rest of the sync.
       await updateIssue(
         issue.id,
         { title: 'from a note', labels: ['Type', 'Bug', 'Docs'] },
-        'obsidian',
+        via('obsidian'),
       );
       assert.equal((await getIssue(issue.id)).title, 'from a note');
       assert.deepEqual(await names(issue.id), ['Bug', 'Docs']);
@@ -59,7 +63,7 @@ test(
         (await listTeamLabels(team.id)).find((l) => l.name === name)!.lastAppliedAt;
       const bugApplied = await appliedAt('Bug');
       assert.ok(bugApplied);
-      await updateIssue(issue.id, { labels: ['Bug', 'Docs'] });
+      await updateIssue(issue.id, { labels: ['Bug', 'Docs'] }, USER);
       assert.deepEqual(await appliedAt('Bug'), bugApplied);
 
       // Counts: a group's is its labels'.
@@ -70,7 +74,7 @@ test(
 
       // Another team picking a grouped label gets a copy inside its own group of that name.
       assert.ok((await listLabelsFor(db, other.id)).some((l) => l.name === 'Type' && l.isGroup));
-      const elsewhere = await createIssue({ teamId: other.id, title: 'b', labels: ['Bug'] });
+      const elsewhere = await createIssue({ teamId: other.id, title: 'b', labels: ['Bug'] }, USER);
       const [copy] = (await getIssue(elsewhere.id)).labels;
       assert.notEqual(copy!.id, bug.id);
       const [otherGroup] = await db
@@ -84,27 +88,30 @@ test(
       const third = await createTeam({ key: k('M'), name: 'Mover' });
       teamIds.push(third.id);
       await createLabel({ teamId: third.id, name: 'Docs', isGroup: true });
-      const moving = await createIssue({ teamId: team.id, title: 'c', labels: ['Docs', 'Bug'] });
-      const moved = await updateIssue(moving.id, { teamId: third.id });
+      const moving = await createIssue(
+        { teamId: team.id, title: 'c', labels: ['Docs', 'Bug'] },
+        USER,
+      );
+      const moved = await updateIssue(moving.id, { teamId: third.id }, USER);
       assert.equal(moved.teamId, third.id);
       assert.deepEqual(await names(moving.id), ['Bug']);
 
       // Moving a label into a group is refused while an issue would hold two of its labels.
       const docs = (await listTeamLabels(team.id)).find((l) => l.name === 'Docs')!;
       await assert.rejects(updateLabel({ id: docs.id, parentId: type.id }), /are exclusive/);
-      await updateIssue(issue.id, { labels: ['Docs'] });
+      await updateIssue(issue.id, { labels: ['Docs'] }, USER);
       await updateLabel({ id: docs.id, parentId: type.id, name: 'Documentation' });
       assert.deepEqual(await names(issue.id), ['Documentation']);
 
       // Deleting a label takes it off its issues through the history; deleting a group ungroups.
-      await deleteLabel(docs.id);
+      await deleteLabel(docs.id, USER);
       const after = await getIssue(issue.id);
       assert.deepEqual(after.labels, []);
       assert.deepEqual(after.history.filter((h) => h.field === 'labels').at(-1)?.to, {
         added: [],
         removed: ['Documentation'],
       });
-      await deleteLabel(type.id);
+      await deleteLabel(type.id, USER);
       const left = await listTeamLabels(team.id);
       assert.deepEqual(
         left.map((l) => [l.name, l.parentId]),

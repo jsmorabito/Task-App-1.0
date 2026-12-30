@@ -101,7 +101,7 @@ Added to `issue_history`, `comments`, `project_comments` and `project_updates`. 
 
 ### 8. "me" is resolved from the actor
 
-`resolveAssignee` takes the actor. With no person behind it, `"me"` is rejected. Two callers convert the owner to `"me"` with nobody asking, the triage rule action and the recurring spawn, and must use the assignee's name instead. The web sends `"me"` only for the signed-in person and a name for everyone else.
+`resolveAssignee` takes the actor. With no person behind it, `"me"` is rejected. Two callers convert the owner to `"me"` with nobody asking, the triage rule action and the recurring spawn, and must use the assignee's id instead (not the name: an owner on their own is called "Me"). The web sends the assignee's id for everyone, since a cached name may be stale.
 
 An unknown name still creates an agent, so a person's name can already be taken by an agent. Joining with a taken name is refused with a message.
 

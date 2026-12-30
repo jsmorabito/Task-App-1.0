@@ -27,7 +27,6 @@ import {
   saveMessage,
   type StoredMessage,
 } from './agent-chats';
-import { listAssignees } from './assignees';
 import { BadRequestError, NotFoundError } from './errors';
 import { getInitiative } from './initiatives';
 import { getIssue } from './issues';
@@ -39,6 +38,7 @@ import {
   type PageContextKind,
 } from './agent-prompt';
 import { listTeams } from './teams';
+import type { SessionUser } from './users';
 
 export const AGENT_SOURCE = 'agent-chat';
 /** Most model steps (each may call tools) in one turn. */
@@ -84,8 +84,8 @@ export async function agentStatus() {
   return { configured: true as const, provider: config.provider, model: config.model };
 }
 
-/** The tool table as AI SDK tools, writing as the agent. */
-function agentTools(): ToolSet {
+/** The tool table as AI SDK tools, writing as the agent for `userId`. */
+function agentTools(userId: string): ToolSet {
   return Object.fromEntries(
     TOOLS.map((t) => [
       t.name,
@@ -93,7 +93,7 @@ function agentTools(): ToolSet {
         description: t.description,
         inputSchema: z.object(t.input ?? {}),
         execute: async (args: Record<string, unknown>) =>
-          fitResult(await t.run(args, { source: AGENT_SOURCE })),
+          fitResult(await t.run(args, { source: AGENT_SOURCE, userId })),
       }),
     ]),
   );
@@ -125,6 +125,7 @@ const textOf = (parts: { type: string; text?: unknown }[]) =>
 /** Run one turn of a chat and return the streaming response. Creates the chat on its first message. */
 export async function runAgentTurn(
   input: z.infer<typeof agentChatInput>,
+  user: Pick<SessionUser, 'id' | 'name'>,
   signal: AbortSignal,
   /** Tests pass a mock model; otherwise it comes from the environment. */
   deps: { model?: LanguageModel } = {},
@@ -150,15 +151,13 @@ export async function runAgentTurn(
   }
   await saveMessage(input.chatId, userMessage);
 
-  const [{ messages }, teams, assignees, page] = await Promise.all([
+  const [{ messages }, teams, page] = await Promise.all([
     getChat(input.chatId),
     listTeams(),
-    listAssignees(),
     loadPage(input.context),
   ]);
-  const ownerName = assignees.find((a) => a.isOwner)?.name ?? 'Me';
   const history = messages as UIMessage[];
-  const tools = agentTools();
+  const tools = agentTools(user.id);
 
   const anthropic = config.provider === 'anthropic';
   const claudeCode = config.provider === 'claude-code' && !deps.model;
@@ -180,7 +179,7 @@ export async function runAgentTurn(
     },
     {
       role: 'system',
-      content: turnInstructions({ today: todayISO(), ownerName, teams, page }),
+      content: turnInstructions({ today: todayISO(), ownerName: user.name, teams, page }),
     },
   ];
 

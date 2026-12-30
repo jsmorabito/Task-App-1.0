@@ -11,7 +11,6 @@ import {
   type ProjectStatus,
   type StateType,
 } from '../lib/meta';
-import { SESSION_KEY, type SessionInfo } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
 import {
   HealthIcon,
@@ -134,9 +133,6 @@ export function AssigneePicker({
     open,
   );
 
-  // Read, not observed: a list has this picker on every row.
-  const myName = useQueryClient().getQueryData<SessionInfo>(SESSION_KEY)?.user?.name;
-
   const none: PickerOption<string> = {
     value: '',
     label: 'No assignee',
@@ -153,9 +149,9 @@ export function AssigneePicker({
     none,
     ...(list ?? []).map((a) => ({
       value: a.id,
-      label: a.name,
+      label: a.isMe && a.name !== 'Me' ? `${a.name} (you)` : a.name,
       icon: <AssigneeIcon kind={a.kind} id={a.id} />,
-      keywords: [a.name, a.kind === 'agent' ? 'agent' : a.name === myName ? 'me' : 'person'],
+      keywords: [a.name, a.kind === 'agent' ? 'agent' : a.isMe ? 'me' : 'person'],
     })),
   ];
 

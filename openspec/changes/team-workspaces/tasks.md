@@ -23,18 +23,18 @@ Three PRs, in order. Database tests are `*.db.test.ts` files run with `TEST_DATA
 
 ## 3. PR 2: Actor and attribution
 
-- [ ] 3.1 Replace the `source` argument with a required `Actor` across services, routers, the tool table, connectors and runtimes, with no behavior change. Verify no `source = 'user'` default remains and all existing tests pass.
-- [ ] 3.2 Add `user_id` to `issue_history`, `comments`, `project_comments` and `project_updates`, backfill the owner, and run `pnpm db:generate`. Verify on a scratch copy that webhook rows stay empty and owner, Claude, agent and Obsidian rows are filled.
-- [ ] 3.3 Record the person on every write, and compare the person in all four merge/erase checks in `history.ts`. Verify with a database test covering the two-person scenarios in `activity-attribution`.
-- [ ] 3.4 Resolve "me" from the actor; make triage rules and recurring issues assign by name; refuse deactivated people. Verify with a database test for a rule and a recurring issue assigned to a colleague.
-- [ ] 3.5 Let only the author or an admin delete a project comment or update. Verify with a router test.
+- [x] 3.1 Replace the `source` argument with a required `Actor` across services, routers, the tool table, connectors and runtimes, with no behavior change. Verify no `source = 'user'` default remains and all existing tests pass.
+- [x] 3.2 Add `user_id` to `issue_history`, `comments`, `project_comments` and `project_updates`, backfill the owner, and run `pnpm db:generate`. Verify on a scratch copy that webhook rows stay empty and owner, Claude, agent and Obsidian rows are filled.
+- [x] 3.3 Record the person on every write, and compare the person in all four merge/erase checks in `history.ts`. Verify with a database test covering the two-person scenarios in `activity-attribution`.
+- [x] 3.4 Resolve "me" from the actor; make triage rules and recurring issues assign by id; refuse deactivated people. Verify with a database test for a rule and a recurring issue assigned to a colleague.
+- [x] 3.5 Let only the author or an admin delete a project comment or update. Verify with a router test.
 
 ## 4. PR 2: Identity on the web
 
-- [ ] 4.1 Return the person with activity and comments, and show "You", "Sam", "Claude (Sam)" and "Agent (Sam)" in both timelines, including the Humongous avatars. Verify in the browser as two people.
-- [ ] 4.2 List yourself, then people, then agents in every assignee picker and the right-click menu, sending "me" only for yourself. Verify assigning to a colleague from the issue page, a list row, the create dialog and the phone page.
-- [ ] 4.3 Let each person set their own name and picture. Verify the change appears for the other person after a refocus.
-- [ ] 4.4 Update CLAUDE.md (Activity history, Assignees), then run `pnpm typecheck` and `pnpm test`. Verify both pass.
+- [x] 4.1 Return the person with activity and comments, and show "You", "Sam", "Claude (Sam)" and "Agent (Sam)" in both timelines, including the Humongous avatars. Verify in the browser as two people.
+- [x] 4.2 List yourself, then people, then agents in every assignee picker and the right-click menu, sending the assignee's id. Verify assigning to a colleague from the issue page, a list row, the create dialog and the phone page.
+- [x] 4.3 Let each person set their own name and picture. Verify the change appears for the other person after a refocus.
+- [x] 4.4 Update CLAUDE.md (Activity history, Assignees), then run `pnpm typecheck` and `pnpm test`. Verify both pass.
 
 ## 5. PR 3: Per-person data
 

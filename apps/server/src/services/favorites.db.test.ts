@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -22,7 +23,9 @@ test(
     // Start from an empty favorites list (it's a scratch database).
     await db.delete(schema.favorites);
     await db.delete(schema.favoriteFolders);
-    const made = await Promise.all(['a', 'b', 'c'].map((title) => issues.createIssue({ title })));
+    const made = await Promise.all(
+      ['a', 'b', 'c'].map((title) => issues.createIssue({ title }, USER)),
+    );
     const [a, b, c] = made;
     const top = async () => {
       const { folders, favorites } = await fav.listFavorites();

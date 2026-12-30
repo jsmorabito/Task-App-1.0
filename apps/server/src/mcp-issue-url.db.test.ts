@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { via } from './test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -30,7 +31,7 @@ test(
     if (!team) throw new Error('no team');
 
     const [a, b] = InMemoryTransport.createLinkedPair();
-    await createMcpServer().connect(a);
+    await createMcpServer(async () => via('mcp')).connect(a);
     const client = new Client({ name: 'test', version: '1' });
     await client.connect(b);
     const call = async (name: string, args: Record<string, unknown>) => {

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { db, schema } from '../db';
+import { withPeople } from './people';
 import { getIssuesByIds, resolveIssueRef } from './issues';
 import { OWN_SOURCES } from './sources';
 
@@ -15,6 +16,7 @@ type ActivityRow = {
   to: unknown;
   body: string | null;
   source: string;
+  user_id: string | null;
   created_at: Date | string;
   unread_count: number | string;
   read_at: Date | string | null;
@@ -33,14 +35,14 @@ export async function listInbox() {
   );
   const { rows } = await db.execute<ActivityRow>(sql`
     with activity as (
-      select issue_id, 'history' as kind, field, "from", "to", null::text as body, source, created_at
+      select issue_id, 'history' as kind, field, "from", "to", null::text as body, source, user_id, created_at
         from issue_history where source not in (${own})
       union all
-      select issue_id, 'comment', null, null, null, body, source, created_at
+      select issue_id, 'comment', null, null, null, body, source, user_id, created_at
         from comments where source not in (${own})
       union all
       -- A reminder is news at its time whoever set it (usually the owner); see services/reminders.ts.
-      select issue_id, 'reminder', null, null, null, null, source, remind_at
+      select issue_id, 'reminder', null, null, null, null, source, null::uuid, remind_at
         from issue_reminders where remind_at <= now()
     ),
     visible as (
@@ -57,10 +59,13 @@ export async function listInbox() {
      order by issue_id, created_at desc
   `);
 
-  const latest = rows
-    .map((r) => ({ ...r, created_at: new Date(r.created_at) }))
-    .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
-    .slice(0, LIMIT);
+  const latest = await withPeople(
+    db,
+    rows
+      .map(({ user_id, ...r }) => ({ ...r, userId: user_id, created_at: new Date(r.created_at) }))
+      .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+      .slice(0, LIMIT),
+  );
   const issuesById = new Map(
     (await getIssuesByIds(latest.map((r) => r.issue_id))).map((i) => [i.id, i]),
   );
@@ -81,6 +86,7 @@ export async function listInbox() {
           to: r.to,
           body: r.body,
           source: r.source,
+          by: r.by,
           createdAt: r.created_at,
         },
       },

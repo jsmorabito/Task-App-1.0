@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like trash.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -28,14 +29,17 @@ test(
     let initiativeId: string | undefined;
     try {
       const milestone = await createMilestone({ projectId: project.id, name: 'M1' });
-      const inMilestone = await issues.createIssue({
-        title: 'in milestone',
-        milestoneId: milestone.id,
-      });
-      const plain = await issues.createIssue({ title: 'plain', projectId: project.id });
-      const moved = await issues.createIssue({ title: 'moved', projectId: project.id });
-      const trashed = await issues.createIssue({ title: 'trashed', projectId: project.id });
-      await issues.deleteIssue(trashed.id);
+      const inMilestone = await issues.createIssue(
+        {
+          title: 'in milestone',
+          milestoneId: milestone.id,
+        },
+        USER,
+      );
+      const plain = await issues.createIssue({ title: 'plain', projectId: project.id }, USER);
+      const moved = await issues.createIssue({ title: 'moved', projectId: project.id }, USER);
+      const trashed = await issues.createIssue({ title: 'trashed', projectId: project.id }, USER);
+      await issues.deleteIssue(trashed.id, USER);
       ids.push(inMilestone.id, plain.id, moved.id, trashed.id);
       const initiative = await createInitiative({ name: 'Trash init', projectIds: [project.id] });
       initiativeId = initiative.id;
@@ -43,24 +47,27 @@ test(
       const listed = async () => (await projects.listProjects()).map((p) => p.id);
       assert.ok((await listed()).includes(project.id));
 
-      const { unassignedIssues } = await projects.deleteProject(project.id);
+      const { unassignedIssues } = await projects.deleteProject(project.id, USER);
       assert.equal(unassignedIssues, 3);
 
       // Hidden: not listed, not readable, not writable, nothing can be attached to it…
       assert.ok(!(await listed()).includes(project.id));
       await assert.rejects(() => projects.getProject(project.id), /in the trash/);
       await assert.rejects(() => projects.updateProject(project.id, { name: 'x' }), /not found/);
-      await assert.rejects(() => projects.deleteProject(project.id), /not found/);
+      await assert.rejects(() => projects.deleteProject(project.id, USER), /not found/);
       await assert.rejects(
-        () => issues.createIssue({ title: 'x', projectId: project.id }),
+        () => issues.createIssue({ title: 'x', projectId: project.id }, USER),
         /in the trash/,
       );
       await assert.rejects(
-        () => issues.updateIssue(plain.id, { milestoneId: milestone.id }),
+        () => issues.updateIssue(plain.id, { milestoneId: milestone.id }, USER),
         /in the trash/,
       );
       await assert.rejects(() => createMilestone({ projectId: project.id, name: 'x' }), /trash/);
-      await assert.rejects(() => addProjectComment({ projectId: project.id, body: 'x' }), /trash/);
+      await assert.rejects(
+        () => addProjectComment({ projectId: project.id, body: 'x' }, USER),
+        /trash/,
+      );
       assert.deepEqual((await getInitiative(initiative.id)).projects, []);
       // …but its own page can still read it.
       const page = await projects.getProject(project.id, { includeDeleted: true });
@@ -75,9 +82,9 @@ test(
       }
 
       // One is given another project meanwhile: it stays there on restore.
-      await issues.updateIssue(moved.id, { projectId: other.id });
+      await issues.updateIssue(moved.id, { projectId: other.id }, USER);
 
-      await projects.restoreProject(project.id);
+      await projects.restoreProject(project.id, USER);
       assert.ok((await listed()).includes(project.id));
       const back = await issues.getIssue(inMilestone.id);
       assert.equal(back.projectId, project.id);
@@ -100,11 +107,11 @@ test(
         .where(eq(schema.issueHistory.issueId, plain.id));
       assert.ok(!history.some((h) => h.field === 'project'));
       // Restoring a project that isn't in the trash is a no-op.
-      await projects.restoreProject(project.id);
+      await projects.restoreProject(project.id, USER);
 
       // Delete for good: only from the trash, and it takes the milestones with it.
       await assert.rejects(() => projects.purgeProject(project.id), /trash before/);
-      await projects.deleteProject(project.id);
+      await projects.deleteProject(project.id, USER);
       await projects.purgeProject(project.id);
       await assert.rejects(
         () => projects.getProject(project.id, { includeDeleted: true }),
@@ -128,9 +135,11 @@ test(
         await client.query('begin');
         await client.query('select 1 from projects where id = $1 for update', [racing.id]);
         let settled = false;
-        const create = issues.createIssue({ title: 'race', projectId: racing.id }).finally(() => {
-          settled = true;
-        });
+        const create = issues
+          .createIssue({ title: 'race', projectId: racing.id }, USER)
+          .finally(() => {
+            settled = true;
+          });
         await new Promise((r) => setTimeout(r, 300));
         assert.equal(settled, false, 'the check waits for the lock');
         await client.query('update projects set deleted_at = now() where id = $1', [racing.id]);
@@ -142,7 +151,7 @@ test(
       }
 
       // The retention sweep purges old ones only.
-      await projects.deleteProject(other.id);
+      await projects.deleteProject(other.id, USER);
       assert.equal(await projects.purgeDeletedProjects(), 0);
       const later = new Date(Date.now() + (issues.TRASH_RETENTION_DAYS + 1) * 86_400_000);
       assert.ok((await projects.purgeDeletedProjects(later)) >= 1);
@@ -151,7 +160,7 @@ test(
       if (initiativeId) await deleteInitiative(initiativeId).catch(() => {});
       for (const id of ids) await db.delete(schema.issues).where(eq(schema.issues.id, id));
       for (const p of [project, other]) {
-        await projects.deleteProject(p.id).catch(() => {});
+        await projects.deleteProject(p.id, USER).catch(() => {});
         await projects.purgeProject(p.id).catch(() => {});
       }
       await pool.end();

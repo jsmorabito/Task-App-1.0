@@ -31,8 +31,12 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
   return (await c.req.parseBody().catch(() => ({}))) as Record<string, unknown>;
 }
 
-function oauthError(c: Context, error: unknown) {
+/** One line per connect step, so a failed connection can be traced. Never a code or a token. */
+const log = (step: string, result: string) => console.log(`oauth: ${step} ${result}`);
+
+function oauthError(c: Context, step: string, error: unknown) {
   if (error instanceof OAuthError) {
+    log(step, `refused (${error.code}: ${error.message})`);
     return c.json({ error: error.code, error_description: error.message }, error.status, noStore);
   }
   throw error;
@@ -73,9 +77,11 @@ if (env.API_TOKEN) {
   // ── registration (RFC 7591) ────────────────────────────────────────────────────
   oauthRoutes.post('/oauth/register', async (c) => {
     try {
-      return c.json(await registerClient(await readBody(c)), 201, noStore);
+      const client = await registerClient(await readBody(c));
+      log('register', 'ok');
+      return c.json(client, 201, noStore);
     } catch (error) {
-      return oauthError(c, error);
+      return oauthError(c, 'register', error);
     }
   });
 
@@ -97,8 +103,10 @@ if (env.API_TOKEN) {
     } catch (e) {
       // A bad client or redirect URI: say so here, never redirect to an untrusted address.
       const message = e instanceof Error ? e.message : 'Invalid request';
+      log('authorize', `refused (${message})`);
       return c.text(`Can't connect: ${message}`, e instanceof NotFoundError ? 404 : 400);
     }
+    log('authorize', error ? `refused (${error})` : 'ok, asking for consent');
     if (error) {
       const back = new URL(request.redirectUri);
       back.searchParams.set('error', error);
@@ -112,10 +120,14 @@ if (env.API_TOKEN) {
 
   // ── tokens ─────────────────────────────────────────────────────────────────────
   oauthRoutes.post('/oauth/token', async (c) => {
+    const body = await readBody(c);
+    const step = `token ${body.grant_type === 'refresh_token' ? 'refresh' : 'exchange'}`;
     try {
-      return c.json(await exchangeToken(await readBody(c)), 200, noStore);
+      const tokens = await exchangeToken(body);
+      log(step, 'ok');
+      return c.json(tokens, 200, noStore);
     } catch (error) {
-      return oauthError(c, error);
+      return oauthError(c, step, error);
     }
   });
 

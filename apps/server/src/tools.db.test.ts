@@ -62,6 +62,17 @@ test(
     assert.ok(inboxIds.includes(viaMcp.id), 'MCP writes are inbox news');
     assert.ok(!inboxIds.includes(viaAgent.id), 'agent-chat writes are not');
 
+    // Pictures are for the web: a model gets the names without the base64.
+    const image = `data:image/png;base64,${'A'.repeat(12_000)}`;
+    const [agent] = await db
+      .insert(schema.assignees)
+      .values({ kind: 'agent', name: `Pictured ${suffix}`, image })
+      .returning();
+    const listed = (await tool('list_assignees').run({}, via('agent-chat'))) as { id: string }[];
+    assert.ok(listed.some((row) => row.id === agent!.id));
+    assert.ok(!JSON.stringify(listed).includes('data:image/'));
+    await db.delete(schema.assignees).where(eq(schema.assignees.id, agent!.id));
+
     // Label groups are refused for the agent, like for the owner and MCP (not silently dropped).
     await createLabel({ teamId: team.id, name: `Group ${suffix}`, isGroup: true });
     await assert.rejects(() =>

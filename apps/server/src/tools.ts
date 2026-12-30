@@ -369,7 +369,9 @@ export const TOOLS: ToolDef[] = [
     write: false,
     description:
       'List who issues can be assigned to: the people in the workspace and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" for the person you act for, or a name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
-    run: async (_args, ctx) => await listAssignees(ctx.userId),
+    // Without the pictures: base64 only the web can use, big enough to crowd out the people.
+    run: async (_args, ctx) =>
+      (await listAssignees(ctx.userId)).map(({ image: _image, ...a }) => a),
   }),
 
   tool({

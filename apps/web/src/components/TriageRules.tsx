@@ -782,7 +782,7 @@ function ActionRow({
                   ? { id: a.assigneeId, name: a.assigneeName ?? '…', kind: 'agent' }
                   : null;
             })()}
-            onChange={(_name, picked) =>
+            onChange={(_id, picked) =>
               onChange({
                 type: 'assignee',
                 assigneeId: picked?.id ?? null,

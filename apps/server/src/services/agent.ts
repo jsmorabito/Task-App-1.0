@@ -156,7 +156,7 @@ export async function runAgentTurn(
     listAssignees(),
     loadPage(input.context),
   ]);
-  const ownerName = assignees.find((a) => a.kind === 'owner')?.name ?? 'Me';
+  const ownerName = assignees.find((a) => a.isOwner)?.name ?? 'Me';
   const history = messages as UIMessage[];
   const tools = agentTools();
 

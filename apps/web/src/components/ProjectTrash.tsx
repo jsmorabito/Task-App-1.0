@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { cn } from 'cn';
+import { useRole } from '../lib/auth';
 import { toast } from '../lib/toast';
 import { useTRPC, useTRPCClient } from '../lib/trpc';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -96,6 +97,7 @@ export function ProjectTrashedBanner({
   project: TrashedProject & { purgeAt: Date | null };
   className?: string;
 }) {
+  const { isAdmin } = useRole();
   const navigate = useNavigate();
   const { restore, purge, pending, dialog } = useProjectTrashActions({
     onPurged: () => navigate('/trash', { replace: true }),
@@ -123,9 +125,11 @@ export function ProjectTrashedBanner({
         <Button size="sm" disabled={pending} onClick={() => restore(project)}>
           <RotateCcw /> Restore
         </Button>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => purge(project)}>
-          Delete for good
-        </Button>
+        {isAdmin && (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => purge(project)}>
+            Delete for good
+          </Button>
+        )}
       </div>
       {dialog}
     </div>

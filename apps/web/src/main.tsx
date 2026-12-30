@@ -15,7 +15,7 @@ import { App } from './App';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
-import { SESSION_KEY } from './lib/auth';
+import { showLogin } from './lib/auth';
 import { installPixelCursors } from './lib/pixelCursors';
 import { installPixelImages } from './lib/pixelImages';
 import { initTheme } from './lib/theme';
@@ -34,7 +34,7 @@ function Root() {
       error instanceof TRPCClientError && error.data?.code === 'UNAUTHORIZED';
     const onError = (error: unknown) => {
       if (unauthorized(error)) {
-        client.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: false });
+        showLogin(client);
       }
     };
     const client: QueryClient = new QueryClient({

@@ -4,9 +4,7 @@
 //   echo 'a long passphrase' | pnpm auth:hash   # non-interactive
 //
 // Prompts go to stderr, the result to stdout, so `pnpm auth:hash >> .env` works.
-import { hashPassword } from '../src/auth';
-
-const MIN_LENGTH = 12;
+import { hashPassword, MIN_PASSWORD_LENGTH as MIN_LENGTH } from '../src/auth-core';
 
 const CTRL_C = String.fromCharCode(3);
 const CTRL_D = String.fromCharCode(4);

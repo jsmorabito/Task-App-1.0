@@ -201,7 +201,11 @@ export async function listIssues(filter: ListIssuesInput = {}) {
     conditions.push(
       filter.assignee.toLowerCase() === 'none'
         ? isNull(issues.assigneeId)
-        : eq(issues.assigneeId, (await resolveAssignee(db, filter.assignee, { create: false }))!),
+        : eq(
+            issues.assigneeId,
+            // Someone without access still holds issues, which is why one would look.
+            (await resolveAssignee(db, filter.assignee, { create: false, inactive: true }))!,
+          ),
     );
   }
   if (filter.projectId) conditions.push(eq(issues.projectId, filter.projectId));

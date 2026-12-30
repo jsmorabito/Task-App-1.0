@@ -24,7 +24,7 @@ describe('diffSnapshots', () => {
 
   it('records an assignee: set, swap between agents, clear', () => {
     const claude: IssueSnapshot = { ...base, assignee: { name: 'Claude', kind: 'agent' } };
-    const me: IssueSnapshot = { ...base, assignee: { name: 'Me', kind: 'owner' } };
+    const me: IssueSnapshot = { ...base, assignee: { name: 'Me', kind: 'person' } };
     assert.deepEqual(diffSnapshots(base, claude), [
       { field: 'assignee', from: null, to: claude.assignee },
     ]);

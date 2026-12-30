@@ -7,7 +7,7 @@ import { trpcServer } from '@hono/trpc-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
-import { hasApiToken, isAuthenticated } from './auth';
+import { hasApiToken, sessionUser } from './auth';
 import { runMigrations } from './db/migrate';
 import { env, isProduction } from './env';
 import { agentRoutes } from './routes/agent';
@@ -20,9 +20,11 @@ import { startConnectors, stopConnectors } from './services/connector-runtime';
 import { startRecurringRuntime, stopRecurringRuntime } from './services/recurring-runtime';
 import { startTrashRuntime, stopTrashRuntime } from './services/trash-runtime';
 import { ensureDefaultTeam } from './services/teams';
+import { applyOwnerPassword } from './services/users';
 import { appRouter } from './trpc';
 
 await runMigrations();
+await applyOwnerPassword(env.OWNER_PASSWORD_HASH);
 await ensureDefaultTeam();
 
 const app = new Hono();
@@ -38,9 +40,9 @@ app.use(
   trpcServer({
     router: appRouter,
     endpoint: '/trpc',
-    createContext: (_opts, c) => {
-      const session = isAuthenticated(c);
-      return { authed: session || hasApiToken(c), session };
+    createContext: async (_opts, c) => {
+      const user = await sessionUser(c);
+      return { authed: !!user || hasApiToken(c), user };
     },
   }),
 );

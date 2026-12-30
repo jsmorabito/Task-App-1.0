@@ -28,7 +28,7 @@ import {
   updateIssueInput,
   updateIssueResourceInput,
 } from '../../services/schemas';
-import { procedure, router } from '../trpc';
+import { adminProcedure, procedure, router } from '../trpc';
 
 export const issueRouter = router({
   list: procedure.input(listIssuesInput).query(({ input }) => listIssuesWithBlocks(input)),
@@ -48,7 +48,7 @@ export const issueRouter = router({
   restore: procedure
     .input(z.object({ ref: issueRef }))
     .mutation(({ input }) => restoreIssue(input.ref)),
-  purge: procedure
+  purge: adminProcedure
     .input(z.object({ ref: issueRef }))
     .mutation(({ input }) => purgeIssue(input.ref)),
   addComment: procedure

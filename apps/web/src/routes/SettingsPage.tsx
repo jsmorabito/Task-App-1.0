@@ -40,8 +40,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
+import { AccountSection, PeopleSection } from '../components/PeopleSettings';
 import { WorkspaceTriageSection } from '../components/TriageSettings';
-import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
+import { SESSION_KEY, useRole, useSession } from '../lib/auth';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 
@@ -77,20 +78,23 @@ const CRT_ACCENTS = [
 ] as const;
 
 export function SettingsPage() {
+  const { isOwner, isAdmin } = useRole();
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
       <h1 className="mb-8 text-xl font-semibold tracking-tight">Settings</h1>
       <AppearanceSection />
       <ThemeSection />
       <IntegrationsSection />
-      <ObsidianPluginSection />
-      <ClaudeSection />
+      {/* These act for the owner, or show a secret that does. */}
+      {isOwner && <ObsidianPluginSection />}
+      {isOwner && <ClaudeSection />}
       <ProfileSection />
+      {isAdmin && <PeopleSection />}
       <AgentsSection />
       <LabelsSection />
       <WorkspaceTriageSection />
       <RecurringSection />
-      <CalendarSection />
+      {isOwner && <CalendarSection />}
       <TrashSection />
       <AccountSection />
     </div>
@@ -278,33 +282,6 @@ function ThemeSection() {
           </RadioGroup>
         </>
       )}
-    </section>
-  );
-}
-
-function AccountSection() {
-  const queryClient = useQueryClient();
-  const { data } = useQuery({ queryKey: SESSION_KEY, queryFn: fetchSession, staleTime: Infinity });
-  const signOut = useMutation({
-    mutationFn: logout,
-    onSuccess: () => {
-      // Drop the cached tasks so none linger for the next sign-in — but not the session query
-      // itself (clear() would): AuthGate is watching it, and would never hear it change.
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] });
-      queryClient.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: false });
-    },
-  });
-
-  // No sign-in configured (local development): nothing to show.
-  if (!data?.authEnabled) return null;
-
-  return (
-    <section className="mt-10">
-      <h2 className="text-sm font-medium">Account</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">You're signed in on this device.</p>
-      <Button variant="outline" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
-        {signOut.isPending ? 'Signing out…' : 'Sign out'}
-      </Button>
     </section>
   );
 }
@@ -622,27 +599,28 @@ function RecurringSection() {
 function ProfileSection() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const { data: assignees } = useQuery(trpc.assignee.list.queryOptions());
-  const owner = assignees?.find((a) => a.kind === 'owner');
+  const me = useSession()?.user;
   const [draft, setDraft] = useState<string | null>(null);
-  const value = draft ?? owner?.name ?? '';
+  const value = draft ?? me?.name ?? '';
   const save = useMutation(
-    trpc.assignee.setOwnerName.mutationOptions({
-      meta: { errorToast: "Couldn't save the nickname" },
+    trpc.assignee.setMyName.mutationOptions({
+      meta: { errorToast: "Couldn't save your name" },
       onSuccess: () => {
         setDraft(null);
+        queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+        queryClient.invalidateQueries({ queryKey: trpc.user.pathKey() });
         // The assignee's name is embedded in issues and the picker's list.
         queryClient.invalidateQueries({ queryKey: trpc.assignee.pathKey() });
         queryClient.invalidateQueries({ queryKey: trpc.issue.pathKey() });
       },
     }),
   );
-  const dirty = !!owner && value.trim() !== '' && value.trim() !== owner.name;
+  const dirty = !!me && value.trim() !== '' && value.trim() !== me.name;
   return (
     <section className="mt-10">
       <h2 className="text-sm font-medium">Profile</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Your nickname shows instead of "Me" when you assign an issue to yourself.
+        Your name, as shown when an issue is assigned to you.
       </p>
       <form
         className="flex gap-2"
@@ -654,10 +632,10 @@ function ProfileSection() {
         <Input
           value={value}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Nickname"
-          aria-label="Nickname"
+          placeholder="Your name"
+          aria-label="Your name"
           maxLength={60}
-          disabled={!owner}
+          disabled={!me}
           className="max-w-64"
         />
         <Button type="submit" variant="outline" disabled={!dirty || save.isPending}>

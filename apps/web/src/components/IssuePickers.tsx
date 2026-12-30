@@ -11,6 +11,7 @@ import {
   type ProjectStatus,
   type StateType,
 } from '../lib/meta';
+import { SESSION_KEY, type SessionInfo } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
 import {
   HealthIcon,
@@ -107,8 +108,9 @@ function useListOnOpen<O extends { queryKey: DataTag<QueryKey, unknown, unknown>
 
 /**
  * Who the issue is assigned to: no one, you ("Me") or an agent. The list is app-wide and short, so
- * it's fetched on open (like `ProjectPicker`), and `onChange` hands back the name the API takes
- * ("me" for the owner) or null to unassign. Agents are added in Settings or by assigning to a new
+ * it's fetched on open (like `ProjectPicker`), and `onChange` hands back the assignee's id (never the
+ * name: a cached one may be out of date, and the API makes an agent of an unknown name) or null to
+ * unassign. Agents are added in Settings or by assigning to a new
  * name over MCP.
  */
 export function AssigneePicker({
@@ -132,6 +134,9 @@ export function AssigneePicker({
     open,
   );
 
+  // Read, not observed: a list has this picker on every row.
+  const myName = useQueryClient().getQueryData<SessionInfo>(SESSION_KEY)?.user?.name;
+
   const none: PickerOption<string> = {
     value: '',
     label: 'No assignee',
@@ -150,7 +155,7 @@ export function AssigneePicker({
       value: a.id,
       label: a.name,
       icon: <AssigneeIcon kind={a.kind} id={a.id} />,
-      keywords: [a.name, a.kind === 'agent' ? 'agent' : 'me owner'],
+      keywords: [a.name, a.kind === 'agent' ? 'agent' : a.name === myName ? 'me' : 'person'],
     })),
   ];
 
@@ -163,7 +168,7 @@ export function AssigneePicker({
       fallback={current}
       onChange={(id) => {
         const picked = (list ?? []).find((a) => a.id === id);
-        onChange(picked ? (picked.kind === 'owner' ? 'me' : picked.name) : null, picked ?? null);
+        onChange(picked?.id ?? null, picked ?? null);
       }}
       placeholder="Assign to…"
       searchable

@@ -145,7 +145,9 @@ export function historyIcon(row: Pick<HistoryRow, 'field' | 'from' | 'to'>): Rea
   }
   if (row.field === 'assignee') {
     const kind = (row.to as { kind?: unknown } | null)?.kind;
-    return <AssigneeIcon kind={kind === 'agent' || kind === 'owner' ? kind : null} size={14} />;
+    // 'owner' is how rows from before accounts name the one person there was.
+    const shown = kind === 'agent' ? kind : kind === 'person' || kind === 'owner' ? 'person' : null;
+    return <AssigneeIcon kind={shown} size={14} />;
   }
   if (row.field === 'priority' && typeof row.to === 'number') {
     return <PriorityIcon priority={row.to} />;

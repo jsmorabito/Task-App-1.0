@@ -1,43 +1,94 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { LoginError, SESSION_KEY, login } from '../lib/auth';
+import { authErrorText, login, signedIn, useSession } from '../lib/auth';
 
-function messageFor(error: Error): string {
-  if (error instanceof LoginError && error.retryAfterSeconds) {
-    const minutes = Math.max(1, Math.ceil(error.retryAfterSeconds / 60));
-    return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
-  }
-  return error.message;
-}
-
-export function LoginPage() {
-  const queryClient = useQueryClient();
-  const [password, setPassword] = useState('');
-
-  const signIn = useMutation({
-    mutationFn: login,
-    meta: { errorToast: false }, // shown under the password field
-    onSuccess: async () => {
-      queryClient.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: true });
-      // Anything that failed as UNAUTHORIZED while signed out should load fresh.
-      await queryClient.invalidateQueries();
-    },
-  });
-
+/** The centered card-less form the signed-out pages share (sign in, join, new password). */
+export function SignedOutForm({
+  hint,
+  error,
+  submitLabel,
+  pending,
+  disabled,
+  onSubmit,
+  children,
+}: {
+  hint: ReactNode;
+  error: Error | null;
+  submitLabel: string;
+  pending: boolean;
+  disabled: boolean;
+  onSubmit: () => void;
+  children: ReactNode;
+}) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (password && !signIn.isPending) signIn.mutate(password);
+    if (!disabled && !pending) onSubmit();
   };
-
   return (
     <div className="flex h-full items-center justify-center bg-background px-6">
       <form onSubmit={submit} className="w-full max-w-sm">
         <h1 className="mb-1 text-xl font-semibold tracking-tight">Tasks</h1>
-        <p className="mb-6 text-sm text-muted-foreground">Sign in to continue.</p>
+        <p className="mb-6 text-sm text-muted-foreground">{hint}</p>
+        <div className="flex flex-col gap-4">{children}</div>
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {authErrorText(error)}
+          </p>
+        )}
+        <Button type="submit" disabled={disabled || pending} className="mt-4 w-full">
+          {pending ? 'One moment…' : submitLabel}
+        </Button>
+      </form>
+    </div>
+  );
+}
 
-        {/* Lets password managers file the login under a name; there's only one account. */}
+export function LabeledInput({
+  id,
+  label,
+  hint,
+  ...props
+}: { id: string; label: string; hint?: string } & Omit<ComponentProps<'input'>, 'id'>) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
+      <Input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1 text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function LoginPage() {
+  const queryClient = useQueryClient();
+  const passwordOnly = !!useSession()?.passwordOnly;
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  const signIn = useMutation({
+    mutationFn: login,
+    meta: { errorToast: false }, // shown under the fields
+    onSuccess: () => signedIn(queryClient),
+  });
+
+  return (
+    <SignedOutForm
+      hint="Sign in to continue."
+      error={signIn.error}
+      submitLabel="Sign in"
+      pending={signIn.isPending}
+      disabled={!password || (!passwordOnly && !email.trim())}
+      onSubmit={() => signIn.mutate(passwordOnly ? { password } : { email, password })}
+    >
+      {passwordOnly ? (
+        // Lets password managers file the login under a name; there's only one account.
         <input
           type="text"
           name="username"
@@ -47,33 +98,28 @@ export function LoginPage() {
           aria-hidden
           className="sr-only"
         />
-
-        <label
-          htmlFor="password"
-          className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground"
-        >
-          Password
-        </label>
-        <Input
-          id="password"
-          type="password"
-          name="password"
-          autoComplete="current-password"
+      ) : (
+        <LabeledInput
+          id="email"
+          label="Email"
+          type="email"
+          name="email"
+          autoComplete="username"
           autoFocus
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
         />
-
-        {signIn.error && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {messageFor(signIn.error)}
-          </p>
-        )}
-
-        <Button type="submit" disabled={!password || signIn.isPending} className="mt-4 w-full">
-          {signIn.isPending ? 'Signing in…' : 'Sign in'}
-        </Button>
-      </form>
-    </div>
+      )}
+      <LabeledInput
+        id="password"
+        label="Password"
+        type="password"
+        name="password"
+        autoComplete="current-password"
+        autoFocus={passwordOnly}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+    </SignedOutForm>
   );
 }

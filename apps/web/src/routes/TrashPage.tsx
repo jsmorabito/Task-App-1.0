@@ -7,6 +7,7 @@ import { ProjectStatusIcon, StatusIcon } from '../components/Icons';
 import { useProjectTrashActions } from '../components/ProjectTrash';
 import { Loading } from '../components/Loading';
 import { formatPurgeDate, useTrashActions } from '../components/TrashedBanner';
+import { useRole } from '../lib/auth';
 import { formatMonthDay, toISODate } from '../lib/dates';
 import { useTabTitle } from '../lib/tabs';
 import { useTRPC } from '../lib/trpc';
@@ -19,6 +20,7 @@ import { useIsPhone } from '../lib/useViewport';
 export function TrashPage() {
   const trpc = useTRPC();
   const phone = useIsPhone();
+  const { isAdmin } = useRole();
   const { data: issues, isPending, error } = useQuery(trpc.issue.trash.queryOptions());
   const { data: projects, error: projectsError } = useQuery(trpc.project.trash.queryOptions());
   const { restore, purge, pending } = useTrashActions();
@@ -99,7 +101,7 @@ export function TrashPage() {
               >
                 <RotateCcw /> Restore
               </Button>
-              {!phone && (
+              {!phone && isAdmin && (
                 <Button
                   size="xs"
                   variant="ghost"
@@ -161,7 +163,7 @@ export function TrashPage() {
           >
             <RotateCcw /> Restore
           </Button>
-          {!phone && (
+          {!phone && isAdmin && (
             <Button
               size="xs"
               variant="ghost"

@@ -366,7 +366,7 @@ export const TOOLS: ToolDef[] = [
     name: 'list_assignees',
     write: false,
     description:
-      'List who issues can be assigned to: the owner ("Me") and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" or an agent name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
+      'List who issues can be assigned to: the people in the workspace and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" for the owner, or a name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
     run: async () => await listAssignees(),
   }),
 

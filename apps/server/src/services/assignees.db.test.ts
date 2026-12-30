@@ -28,9 +28,10 @@ test(
     const owners = await db
       .select()
       .from(schema.assignees)
-      .where(eq(schema.assignees.kind, 'owner'));
+      .innerJoin(schema.users, eq(schema.users.id, schema.assignees.userId))
+      .where(eq(schema.users.role, 'owner'));
     assert.equal(owners.length, 1);
-    assert.equal(await assignees.resolveAssignee(db, 'ME'), owners[0]!.id);
+    assert.equal(await assignees.resolveAssignee(db, 'ME'), owners[0]!.assignees.id);
 
     // Words that mean "no one" unassign instead of creating an agent called "none".
     for (const word of ['none', 'Unassigned', 'null', '']) {
@@ -59,7 +60,7 @@ test(
     const issue = await issues.createIssue({ title: `assign ${suffix}`, assignee: agentName });
     assert.equal(issue.assignee?.id, agentId);
     const mine = await issues.updateIssue(issue.id, { assignee: 'me' });
-    assert.equal(mine.assignee?.kind, 'owner');
+    assert.equal(mine.assignee?.kind, 'person');
     assert.deepEqual(
       (await issues.listIssues({ assignee: 'me', query: `assign ${suffix}` })).map((i) => i.id),
       [issue.id],

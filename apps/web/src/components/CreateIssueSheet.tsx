@@ -203,7 +203,7 @@ export function CreateIssueSheet({
               <AssigneePicker
                 variant="chip"
                 assignee={f.assignee.value}
-                onChange={(_name, picked) => f.assignee.onChange(picked)}
+                onChange={(_id, picked) => f.assignee.onChange(picked)}
               />
               {!f.recurring.enabled && (
                 <>

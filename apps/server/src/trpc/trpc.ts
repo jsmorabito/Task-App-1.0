@@ -1,10 +1,11 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { z, ZodError } from 'zod';
-import { BadRequestError, NotFoundError } from '../services/errors';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../services/errors';
+import { isAdmin, type SessionUser } from '../services/users';
 
-/** `authed`: a browser session or the API token. `session`: a browser session only. */
-export type Context = { authed: boolean; session: boolean };
+/** `authed`: a browser session or the API token. `user`: who is signed in; null for the API token. */
+export type Context = { authed: boolean; user: SessionUser | null };
 
 const t = initTRPC.context<Context>().create({ transformer: superjson });
 
@@ -23,6 +24,9 @@ const mapDomainErrors = t.middleware(async ({ next }) => {
     if (cause instanceof NotFoundError) {
       throw new TRPCError({ code: 'NOT_FOUND', message: cause.message });
     }
+    if (cause instanceof ForbiddenError) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: cause.message });
+    }
     if (cause instanceof BadRequestError) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: cause.message });
     }
@@ -34,11 +38,28 @@ const mapDomainErrors = t.middleware(async ({ next }) => {
 });
 
 const requireSession = t.middleware(({ ctx, next }) => {
-  if (!ctx.session) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
-  return next();
+  if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
+  return next({ ctx: { user: ctx.user } });
 });
 
 export const router = t.router;
 export const procedure = t.procedure.use(requireAuth).use(mapDomainErrors);
-/** Browser session only: the API token (for machines) doesn't open these (the agent chat's history). */
+/** Browser session only: the API token (for machines) doesn't open these. `ctx.user` is who it is. */
 export const sessionProcedure = procedure.use(requireSession);
+/** The owner and admins: managing people, deleting for good. */
+export const adminProcedure = sessionProcedure.use(({ ctx, next }) => {
+  if (!isAdmin(ctx.user)) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'Only an admin can do this' });
+  }
+  return next();
+});
+/**
+ * The owner alone: the owner's private areas that aren't per-person yet (agent chats, connected
+ * apps, the calendar URL), and the server's API token, which acts for the owner.
+ */
+export const ownerProcedure = sessionProcedure.use(({ ctx, next }) => {
+  if (ctx.user.role !== 'owner') {
+    throw new TRPCError({ code: 'FORBIDDEN', message: "Only the workspace's owner can do this" });
+  }
+  return next();
+});

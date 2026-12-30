@@ -19,7 +19,7 @@ export const issueTargetToken = fuzzyToken.refine(
   (t) => !isFuzzyToken(t) || fuzzyResolution(t) !== 'day',
   'An issue target is a month, quarter, half-year or year (YYYY-MM, YYYY-Qn, YYYY-Hn, YYYY); use dueDate for a day',
 );
-/** Who an issue is assigned to: "me" (the owner) or an agent's name. */
+/** Who an issue is assigned to: "me" (the owner), a person's or agent's name, or an assignee id. */
 export const assigneeName = z.string().trim().min(1).max(60);
 /** An issue uuid or its identifier, e.g. "TSK-12". */
 export const issueRef = z.string().min(1);

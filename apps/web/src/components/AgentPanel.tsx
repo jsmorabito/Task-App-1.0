@@ -40,7 +40,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { SESSION_KEY } from '../lib/auth';
+import { showLogin, useRole } from '../lib/auth';
 import { agentPanel, useAgentPanel } from '../lib/agentPanel';
 import { describeStep } from '../lib/agentSteps';
 import { useAgentContext, type AgentContext } from '../lib/useAgentContext';
@@ -60,8 +60,10 @@ export function AgentPanel() {
   // Mounted from the first open on, then only hidden: a hidden panel's chats keep streaming
   // (unmounting useChat would end them).
   const [mounted, setMounted] = useState(false);
+  // Chats are the owner's until they belong to a person.
+  const { isOwner } = useRole();
   if (panel.open && !mounted) setMounted(true);
-  if (!mounted) return null;
+  if (!mounted || !isOwner) return null;
   return phone ? <PhoneSheet /> : <DesktopPanel />;
 }
 
@@ -318,7 +320,7 @@ function Conversation({
       }),
       onError: (err) => {
         if (/Sign-in required/.test(err.message)) {
-          queryClient.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: false });
+          showLogin(queryClient);
         }
       },
       onFinish: () => {

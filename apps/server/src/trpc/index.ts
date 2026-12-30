@@ -19,7 +19,8 @@ import { reminderRouter } from './routers/reminder';
 import { triageRouter } from './routers/triage';
 import { triageRuleRouter } from './routers/triage-rules';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
-import { procedure, router } from './trpc';
+import { userRouter } from './routers/user';
+import { ownerProcedure, procedure, router } from './trpc';
 
 export const appRouter = router({
   team: teamRouter,
@@ -42,8 +43,9 @@ export const appRouter = router({
   oauth: oauthRouter,
   apiAccess: apiAccessRouter,
   agent: agentRouter,
-  /** Settings shows the subscribe URL; the session guards it like everything else. */
-  calendar: router({ feed: procedure.query(() => calendarFeed()) }),
+  user: userRouter,
+  /** Settings shows the subscribe URL. It holds a secret with no person attached, so owner only. */
+  calendar: router({ feed: ownerProcedure.query(() => calendarFeed()) }),
   ai: router({
     parseQuickAdd: procedure
       .input(z.object({ text: z.string().trim().min(1) }))

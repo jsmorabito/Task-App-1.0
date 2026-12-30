@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { AuthGate } from './components/AuthGate';
 import { ChecklistPage } from './routes/ChecklistPage';
 import { ConnectPage } from './routes/ConnectPage';
@@ -19,6 +19,7 @@ import { ProjectListPage } from './routes/ProjectListPage';
 import { TeamListPage } from './routes/TeamListPage';
 import { TeamSettingsPage } from './routes/TeamSettingsPage';
 import { TrashPage } from './routes/TrashPage';
+import { JoinPage } from './routes/JoinPage';
 import { LabelSettingsPage } from './routes/LabelSettingsPage';
 import { SettingsPage } from './routes/SettingsPage';
 import { UpcomingListPage, UpcomingMonthPage } from './routes/UpcomingPage';
@@ -27,6 +28,8 @@ import { Layout } from './routes/Layout';
 import { TabsProvider } from './lib/tabs';
 
 export function App() {
+  // Outside the gate: someone opening an invite has no account to sign in with.
+  if (useLocation().pathname === '/join') return <JoinPage />;
   return (
     <AuthGate>
       <TabsProvider>

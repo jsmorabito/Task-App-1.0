@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A personal, local-first, open-source Linear alternative. Single user for now. Goals that shape decisions:
+A personal, local-first, open-source Linear alternative. One workspace, which its owner can invite people to. Goals that shape decisions:
 Linear-style data model and speed, lots of integrations with the owner's other apps (Mail, Trainer, News),
 local LLMs (Ollama / LM Studio), and Obsidian. The server is meant to run on the owner's Mac (so it can reach
 Ollama and the vault), optionally reached from a phone over Tailscale.
@@ -31,7 +31,7 @@ pnpm db:push         # apply schema directly (dev shortcut); db:studio opens Dri
 pnpm typecheck       # all packages
 pnpm test            # unit tests: Obsidian merge/frontmatter (connectors) + auth (server), node:test
                      # (server files run one at a time: the opt-in *.db.test.ts files share one scratch DB)
-pnpm auth:hash       # prompt for a password → the OWNER_PASSWORD_HASH setting
+pnpm auth:hash       # prompt for a password → the OWNER_PASSWORD_HASH setting (the owner's password)
 docker build -t task-app .   # the production image (see Deploy below)
 pnpm mcp             # run the MCP server on stdio (for MCP clients, not for humans)
 ```
@@ -127,25 +127,43 @@ per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants
 - Unknown properties and YAML comments in a note are preserved (`yaml` Document API).
 - Guarded: refuses a vault path without `.obsidian/`, and a sync folder equal to the vault root.
 
-### Auth (`apps/server/src/auth.ts`, `routes/auth.ts`, `apps/web/src/components/AuthGate.tsx`)
+### Auth and accounts (`apps/server/src/auth.ts`, `auth-core.ts`, `services/users.ts`, `invites.ts`, `routes/auth.ts`, web `AuthGate`, `JoinPage`, `PeopleSettings`)
 
-Single owner, no user table. `OWNER_PASSWORD_HASH` (scrypt, made by `pnpm auth:hash`) + a signed stateless session
-cookie (HttpOnly, SameSite=Lax, Secure in production, 30 days). **Opt-in:** with no `OWNER_PASSWORD_HASH` there is no
-login, so local dev is unchanged; with `NODE_ENV=production` the server _refuses to start_ without
-`OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `API_TOKEN` (fail closed — see `env.ts`).
+People have accounts (`users`: email, scrypt hash, role `owner | admin | member`, `session_version`, `deactivated_at`) in
+**one shared workspace**: everyone sees and edits everything; a role only decides who manages people and deletes for good.
+Exactly one owner (partial unique index), who can't be demoted, deactivated or reset. A person's name lives on their
+`assignees` row (`user_id`); **never return a `users` row to a client**. Accounts are deactivated, never deleted.
+**Opt-in:** with no `OWNER_PASSWORD_HASH` there is no login and every request is the owner; with `NODE_ENV=production` the
+server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `API_TOKEN` (fail closed — see `env.ts`).
 
-- **tRPC is protected by default.** `trpc/trpc.ts` exports `procedure` (session or API token) and `sessionProcedure`
-  (browser session only — the agent chat's router uses it). Don't add an
-  unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why.
-- **Two credentials, two audiences.** Browser → session cookie (`/trpc`). Machines → `Authorization: Bearer API_TOKEN`
-  (`/webhooks/*`, `/connectors*`, `/mcp`). A session doesn't open the webhooks and the token doesn't open `/trpc`.
-  A third, read-only one: `?token=CALENDAR_TOKEN` for `/calendar.ics` (calendar apps can't send headers).
-- Sessions are stateless, so they can't be revoked one by one: sign-out clears the cookie on that browser; to sign
-  out everywhere, change `SESSION_SECRET`. Login is rate-limited (8 failures / 15 min, keyed by the last
-  X-Forwarded-For hop). To support more than one person, replace `isAuthenticated`/`checkPassword`/`newSessionToken` —
-  nothing else knows how sessions work.
-- Web: `AuthGate` wraps the routes; any UNAUTHORIZED response flips it to the login screen (`main.tsx`). 401/403/404/400
-  are never retried (retrying a 401 delays the login screen ~7s).
+- **Pick the procedure by audience** (`trpc/trpc.ts`): `procedure` (session or API token), `sessionProcedure` (a person:
+  `ctx.user`), `adminProcedure` (people, `purge`, initiative delete), `ownerProcedure` (the owner's areas that aren't
+  per-person yet — agent chats, OAuth approval/connections, the calendar URL — and `apiAccess`). There is no
+  unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why. `useRole()`
+  (`lib/auth.ts`) hides what the server would refuse; it is never the check.
+- **`API_TOKEN` acts for the owner**, so anything that reveals it must stay `ownerProcedure`, for good.
+- **Sessions** are a signed cookie `{ uid, v, exp }` (HttpOnly, SameSite=Lax, Secure in production, 30 days), checked against
+  the account on every request. Raising `session_version` signs a person out everywhere (password change, reset,
+  deactivation); changing `SESSION_SECRET` signs out everyone.
+- **`OWNER_PASSWORD_HASH` seeds the owner's password** at boot (`applyOwnerPassword`), once per value (`seed_hash`): a
+  password changed in Settings survives restarts, and setting a new hash is the way back in after losing it; it also clears the
+  owner's email (never verified, so it may be a typo). While the owner has no email, an address nobody else has signs in as
+  the owner (`signInAccount`), and the login page asks for the password alone if there is no other account (`passwordOnly`); inviting requires an email and a name other than "Me".
+- **Invites and resets** (`account_links`): single-use `/join#<token>` links an admin sends themselves (no email service),
+  7 days / 24 hours, stored as SHA-256 hashes, consumed by a conditional `UPDATE` inside the join transaction (a taken name
+  rolls back, so the link still works). Unused ones die with their creator's admin role or access.
+- **Until PR 2 of `openspec/changes/team-workspaces`** writes aren't attributed to a person: history says "You" for everyone,
+  `"me"` always means the owner (so the web sends an assignee's id), and the inbox, reminders, favorites and checklist are shared.
+- **Two credentials, two audiences.** Browser → session cookie. Machines → `Authorization: Bearer API_TOKEN` (`/webhooks/*`,
+  `/connectors*`, `/mcp`, and plain `procedure`s on `/trpc`). A session doesn't open the webhooks. A third, read-only one:
+  `?token=CALENDAR_TOKEN` for `/calendar.ics` (calendar apps can't send headers).
+- Password guesses are rate-limited per address (8 failures / 15 min, keyed by the last X-Forwarded-For hop) and per account
+  (40, from all addresses). `takeAttempt` counts **before** the slow scrypt check; a success refunds only its own attempt from
+  the address, never clears it. An unknown email costs the same scrypt as a wrong password.
+- Changing a password by any route (`setPassword`) cancels that account's unused reset links.
+- Web: `AuthGate` wraps the routes except `/join`; any UNAUTHORIZED response flips it to the login screen (`showLogin`).
+  Signing in drops the previous person's cached data (`signedIn`). 401/403/404/400 are never retried (retrying a 401 delays
+  the login screen ~7s).
 
 ### Deploy (`Dockerfile`, `render.yaml`)
 
@@ -567,11 +585,10 @@ pairing is `pairBlocks`, unit-tested); desktop only. Obsidian ignores relations.
 
 ### Assignees (`services/assignees.ts`, web `components/AssigneeIcon.tsx`, `AssigneePicker` in `IssuePickers.tsx`)
 
-Linear's assignee, for handing issues to agents. `assignees` is **not a user table**: one `owner` row (seeded by migration
-0024, renamed from "Me" by the nickname in Settings → Profile) plus `agent` rows (Claude, a local model, …), unique on
-`lower(name)`. `issues.assigneeId` (and `recurring_issues.assigneeId`, copied onto each spawned issue) is a nullable FK,
-`SET NULL`. The API/MCP speak **names**: `"me"` is the owner whatever its nickname; any other name is an agent, **created
-on first use** (`resolveAssignee`); `null`, `""`, `none`/`unassigned`/`nobody`/`null` unassign and are not valid agent
+Linear's assignee. `assignees` holds one `person` row per account (`user_id`; the name set in Settings → Profile) plus
+`agent` rows (Claude, a local model, …), unique on `lower(name)` across both. Credentials are in `users`, never here. `issues.assigneeId` (and `recurring_issues.assigneeId`, copied onto each spawned issue) is a nullable FK,
+`SET NULL`. The API/MCP speak **names**: `"me"` is the owner whatever their name; an unknown name is an agent, **created
+on first use** (`resolveAssignee`); the web sends the assignee's **id** (a cached name may be stale), which never creates one; a deactivated person is refused (but can be filtered by), and automations skip them (`assignableName`); `null`, `""`, `none`/`unassigned`/`nobody`/`null` unassign and are not valid agent
 names; `list_issues({ assignee })` filters (`"none"` = unassigned) and never creates. History field `assignee` (`{ name, kind }`)
 is diffed like any other, so every write path is covered. Deleting an agent goes through the history (`deleteAgent`) so
 timelines and connectors hear it — never delete the row directly.
@@ -580,7 +597,7 @@ timelines and connectors hear it — never delete the row directly.
   issue payloads** (`columns: { image: false }` in `issues.ts`/`history.ts`/`recurring-issues.ts`): every list row would carry
   a copy. `AssigneeIcon` reads them from the cached `assignee.list` by `id`; an agent named "Claude" without a picture gets
   `public/agents/claude.svg` (Anthropic's press-kit icon, unaltered). Pass `id` to `AssigneeIcon` for an agent.
-- Web: `AssigneePicker` (`variant` field/chip/icon; `onChange(name, picked)`) is on the issue page (`A`), phone page, create
+- Web: `AssigneePicker` (`variant` field/chip/icon; `onChange(id, picked)`) is on the issue page (`A`), phone page, create
   dialog/sheet, list rows, week-board cards, Next actions rows and the right-click menu. Rows keep their own mutation for it
   (like labels) rather than widening each page's `Patch`. `useListOnOpen` is the shared lazy fetch for pickers.
 - Behavior spec: the OpenSpec capability `assignees`.
@@ -898,7 +915,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 
 ## Not built yet (planned)
 
-Optimistic updates / true local-first sync · multi-user auth · an Obsidian sync agent for a _hosted_ deployment (the
+Optimistic updates / true local-first sync · per-person attribution and inboxes (PRs 2 and 3 of `openspec/changes/team-workspaces`) · an Obsidian sync agent for a _hosted_ deployment (the
 same connector running on the Mac against the hosted API) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·

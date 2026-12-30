@@ -4,9 +4,9 @@ import {
   deleteAgent,
   listAssignees,
   setAgentImage,
-  setOwnerName,
+  setPersonName,
 } from '../../services/assignees';
-import { procedure, router } from '../trpc';
+import { procedure, router, sessionProcedure } from '../trpc';
 
 export const assigneeRouter = router({
   list: procedure.query(() => listAssignees()),
@@ -16,9 +16,10 @@ export const assigneeRouter = router({
   setAgentImage: procedure
     .input(z.object({ id: z.uuid(), image: z.string().nullable() }))
     .mutation(({ input }) => setAgentImage(input.id, input.image)),
-  setOwnerName: procedure
+  /** The signed-in person's own name. */
+  setMyName: sessionProcedure
     .input(z.object({ name: z.string().trim().min(1).max(60) }))
-    .mutation(({ input }) => setOwnerName(input.name)),
+    .mutation(({ ctx, input }) => setPersonName(ctx.user.id, input.name)),
   deleteAgent: procedure
     .input(z.object({ id: z.uuid() }))
     .mutation(({ input }) => deleteAgent(input.id)),

@@ -28,6 +28,7 @@ import {
 import { LabelsChip, LabelsField } from '../components/Labels';
 import { Loading } from '../components/Loading';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
+import { useRole } from '../lib/auth';
 import { todayISO } from '../lib/dates';
 import { useFavoriteToggle } from '../lib/favorites';
 import { SHORTCUTS } from '../lib/shortcuts';
@@ -119,6 +120,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   );
 
   const patch = (p: InitiativePatch) => update.mutate({ id: initiative.id, patch: p });
+  const { isAdmin } = useRole();
   const confirmDelete = () => setDeleting(true);
   const projectCount = initiative.projects.length;
   // Permanent, unlike a project's delete: initiatives have no trash.
@@ -383,9 +385,11 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
           </div>
         </Field>
 
-        <Button variant="destructive" onClick={confirmDelete} className="mt-4">
-          <Trash2 /> Delete initiative
-        </Button>
+        {isAdmin && (
+          <Button variant="destructive" onClick={confirmDelete} className="mt-4">
+            <Trash2 /> Delete initiative
+          </Button>
+        )}
         {deleteDialog}
       </aside>
     </div>
@@ -393,6 +397,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
 }
 
 function InitiativeMenu({ onDelete }: { onDelete: () => void }) {
+  const { isAdmin } = useRole();
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
   // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
   const deleting = useRef(false);
@@ -416,10 +421,14 @@ function InitiativeMenu({ onDelete }: { onDelete: () => void }) {
         <DropdownMenuItem onSelect={copyLink}>
           <Link2 /> Copy link
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => (deleting.current = true)}>
-          <Trash2 /> Delete initiative
-        </DropdownMenuItem>
+        {isAdmin && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => (deleting.current = true)}>
+              <Trash2 /> Delete initiative
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

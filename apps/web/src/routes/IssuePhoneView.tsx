@@ -61,6 +61,7 @@ import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useVisualViewport } from '../lib/useViewport';
+import { useRole } from '../lib/auth';
 import type { IssuePatch } from './IssueDetailPage';
 
 /**
@@ -290,6 +291,7 @@ function IssueMenu({
   onMarkAs?: (kind: RelationKind) => void;
   onDelete?: () => void;
 }) {
+  const { isOwner } = useRole();
   const navigate = useNavigate();
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
   const share = () =>
@@ -323,9 +325,11 @@ function IssueMenu({
             <Share /> Share…
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={later(agentPanel.open)}>
-          <Sparkles /> Ask agent
-        </DropdownMenuItem>
+        {isOwner && (
+          <DropdownMenuItem onSelect={later(agentPanel.open)}>
+            <Sparkles /> Ask agent
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => copy(issue.identifier)}>
           <Copy /> Copy ID

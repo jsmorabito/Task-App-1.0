@@ -125,7 +125,17 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 **Prefer Render's own Postgres?** It only works on a paid plan. Add a `databases:` block to `render.yaml` and set
 `DATABASE_URL` with `fromDatabase` (see Render's Blueprint spec); drop `DATABASE_SSL` there.
 
-**Sign out everywhere:** change `SESSION_SECRET`. **Run the image yourself:** `docker build -t task-app .`, then run it
+**Invite people:** in Settings, set your email (Account) and your name (Profile), then create an invite link under
+**People** and send it yourself; the app sends no email. A link works once, for 7 days. Everyone sees and edits every team
+and issue; admins also manage people and delete things for good. For now, changes aren't labeled with who made them, the
+inbox, favorites, reminders and checklist are shared, and the agent chat and Claude connector are the owner's only.
+
+**Lost password:** an admin can create a reset link for anyone but the owner (Settings → People). The owner: run
+`pnpm auth:hash` again, replace `OWNER_PASSWORD_HASH` in the host's settings and restart. That also clears your email, in case it was mistyped: sign in
+with the new password (if an email is asked for, yours will do) and set it again in Settings. Restarting with the same value
+doesn't undo a password you changed in Settings.
+
+**Sign everyone out:** change `SESSION_SECRET`. **Run the image yourself:** `docker build -t task-app .`, then run it
 with the variables from `.env.example` (`NODE_ENV=production` needs `OWNER_PASSWORD_HASH`, `SESSION_SECRET`, `API_TOKEN`).
 
 **New connectors** live in `packages/connectors/src/connectors/` — implement `webhook()` and/or `pull()`, register it in

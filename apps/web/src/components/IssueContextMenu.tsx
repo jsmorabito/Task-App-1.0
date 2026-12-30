@@ -276,10 +276,7 @@ function IssueMenuItems({
         <ContextMenuSubContent>
           <ContextMenuRadioGroup
             value={issue.assignee?.id ?? ''}
-            onValueChange={(id) => {
-              const picked = assignees.data?.find((a) => a.id === id);
-              patch({ assignee: picked ? (picked.kind === 'owner' ? 'me' : picked.name) : null });
-            }}
+            onValueChange={(id) => patch({ assignee: id || null })}
           >
             <ContextMenuRadioItem value="">
               <AssigneeIcon kind={null} /> No assignee

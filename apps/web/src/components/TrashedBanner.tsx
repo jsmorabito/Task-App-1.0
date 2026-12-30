@@ -3,6 +3,7 @@ import { RotateCcw, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { cn } from 'cn';
+import { useRole } from '../lib/auth';
 import { formatMonthDay, toISODate } from '../lib/dates';
 import { useTRPC } from '../lib/trpc';
 
@@ -42,6 +43,7 @@ export function TrashedBanner({
   issue: { id: string; identifier: string; purgeAt: Date | null };
   className?: string;
 }) {
+  const { isAdmin } = useRole();
   const navigate = useNavigate();
   const { restore, purge, pending } = useTrashActions();
   return (
@@ -64,14 +66,16 @@ export function TrashedBanner({
         <Button size="sm" disabled={pending} onClick={() => void restore(issue.id)}>
           <RotateCcw /> Restore
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={async () => (await purge(issue)) && navigate('/trash', { replace: true })}
-        >
-          Delete for good
-        </Button>
+        {isAdmin && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={async () => (await purge(issue)) && navigate('/trash', { replace: true })}
+          >
+            Delete for good
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -80,6 +80,7 @@ import {
 } from '../lib/trpc';
 import { formatMonthDay } from '../lib/dates';
 import { useIsPhone } from '../lib/useViewport';
+import { useRole } from '../lib/auth';
 
 /** Where "New issue" was clicked: the page header, or a milestone's group (`''` = no milestone). */
 type Creating = { milestoneId: string } | null;
@@ -648,6 +649,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const TRASH_DAYS = 30;
 
 function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: boolean }) {
+  const { isOwner } = useRole();
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
   // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
   const deleting = useRef(false);
@@ -674,9 +676,11 @@ function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: bo
           onDelete();
         }}
       >
-        <DropdownMenuItem onSelect={agentPanel.open}>
-          <Sparkles /> Ask agent
-        </DropdownMenuItem>
+        {isOwner && (
+          <DropdownMenuItem onSelect={agentPanel.open}>
+            <Sparkles /> Ask agent
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={copyLink}>
           <Link2 /> Copy link
         </DropdownMenuItem>

@@ -68,7 +68,7 @@ export function CreateIssueDialog({
   const [assignee, setAssignee] = useState<{
     id: string;
     name: string;
-    kind: 'owner' | 'agent';
+    kind: 'person' | 'agent';
   } | null>(null);
   const [dueDate, setDueDate] = useState(defaultDueDate ?? '');
   const [dueTime, setDueTime] = useState('');
@@ -146,7 +146,6 @@ export function CreateIssueDialog({
     }),
   );
 
-  const assigneeName = assignee ? (assignee.kind === 'owner' ? 'me' : assignee.name) : undefined;
   const canSubmit = !!title.trim() && (!recurring || !!dueDate);
 
   const submit = (e?: FormEvent) => {
@@ -159,7 +158,7 @@ export function CreateIssueDialog({
         title,
         description: description || undefined,
         priority,
-        assignee: assigneeName,
+        assignee: assignee?.id,
         projectId: projectId || undefined,
         milestoneId: milestoneId || undefined,
         labels,
@@ -177,7 +176,7 @@ export function CreateIssueDialog({
       title,
       description: description || undefined,
       priority,
-      assignee: assigneeName,
+      assignee: assignee?.id,
       dueDate: dueDate || undefined,
       dueTime: (dueDate && dueTime) || undefined,
       targetDate: targetDate ?? undefined,
@@ -335,7 +334,7 @@ export function CreateIssueDialog({
               />
             )}
             <PriorityPicker value={priority} onChange={setPriority} />
-            <AssigneePicker assignee={assignee} onChange={(_name, picked) => setAssignee(picked)} />
+            <AssigneePicker assignee={assignee} onChange={(_id, picked) => setAssignee(picked)} />
             {recurring ? (
               <Button
                 type="button"

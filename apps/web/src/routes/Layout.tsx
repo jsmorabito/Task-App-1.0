@@ -41,7 +41,7 @@ import { FloatingMarkdownToolbar } from '../components/MarkdownToolbar';
 import { CommandPalette, type PalettePage } from '../components/CommandPalette';
 import { shortcutText } from '../components/ShortcutKeys';
 import { agentPanel } from '../lib/agentPanel';
-import { SESSION_KEY, fetchSession, logout } from '../lib/auth';
+import { logout, signedOut, useRole, useSession } from '../lib/auth';
 import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
@@ -253,7 +253,8 @@ export function Layout() {
   );
   useShortcut(SHORTCUTS.search, () => openPalette());
   // Works from a text field (like Linear's); the panel isn't a dialog, so not over one.
-  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true });
+  const { isOwner } = useRole();
+  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true, enabled: isOwner });
   useShortcut(SHORTCUTS.openIssue, () => openPalette('open-issue'));
   useShortcut(SHORTCUTS.openFavorite, () => openPalette('open-favorite'));
   useShortcut(SHORTCUTS.openProject, () => openPalette('open-project'));
@@ -287,18 +288,10 @@ export function Layout() {
   });
 
   // ⌥⇧Q, only when sign-in is on (there is nothing to sign out of otherwise).
-  const { data: session } = useQuery({
-    queryKey: SESSION_KEY,
-    queryFn: fetchSession,
-    staleTime: Infinity,
-  });
+  const session = useSession();
   const signOut = useMutation({
     mutationFn: logout,
-    onSuccess: () => {
-      // As Settings does: drop the cached data but keep the session query AuthGate watches.
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] });
-      queryClient.setQueryData(SESSION_KEY, { authEnabled: true, authenticated: false });
-    },
+    onSuccess: () => signedOut(queryClient),
   });
   useShortcut(SHORTCUTS.logout, () => signOut.mutate(), { enabled: !!session?.authEnabled });
 
@@ -362,19 +355,21 @@ export function Layout() {
           <Kbd>K</Kbd>
         </KbdGroup>
       </Button>
-      <Button
-        variant="ghost"
-        onClick={agentPanel.toggle}
-        className="-mt-2 justify-between text-muted-foreground hover:text-foreground"
-      >
-        <span className="flex items-center gap-2">
-          <Sparkles /> Ask agent
-        </span>
-        <KbdGroup>
-          <Kbd>{modKeyLabel()}</Kbd>
-          <Kbd>J</Kbd>
-        </KbdGroup>
-      </Button>
+      {isOwner && (
+        <Button
+          variant="ghost"
+          onClick={agentPanel.toggle}
+          className="-mt-2 justify-between text-muted-foreground hover:text-foreground"
+        >
+          <span className="flex items-center gap-2">
+            <Sparkles /> Ask agent
+          </span>
+          <KbdGroup>
+            <Kbd>{modKeyLabel()}</Kbd>
+            <Kbd>J</Kbd>
+          </KbdGroup>
+        </Button>
+      )}
 
       <nav className="flex flex-col gap-0.5">
         <SidebarNavLink to="/inbox">
@@ -634,7 +629,7 @@ export function Layout() {
             <Outlet />
           </main>
         </div>
-        <AgentBar />
+        {isOwner && <AgentBar />}
       </div>
 
       <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => openPalette()} />

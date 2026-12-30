@@ -18,7 +18,7 @@ import {
   projectRef,
   updateProjectInput,
 } from '../../services/schemas';
-import { procedure, router } from '../trpc';
+import { adminProcedure, procedure, router } from '../trpc';
 
 export const projectRouter = router({
   list: procedure.input(listProjectsInput.optional()).query(({ input }) => listProjects(input)),
@@ -37,7 +37,7 @@ export const projectRouter = router({
   restore: procedure
     .input(z.object({ id: projectRef }))
     .mutation(({ input }) => restoreProject(input.id)),
-  purge: procedure
+  purge: adminProcedure
     .input(z.object({ id: projectRef }))
     .mutation(({ input }) => purgeProject(input.id)),
   nextActions: procedure.query(() => listNextActions()),

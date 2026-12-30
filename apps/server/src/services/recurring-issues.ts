@@ -1,7 +1,7 @@
 import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import { addDays, addMonths, addWeeks, addYears, todayISO } from '../lib/dates';
-import { OWNER_ALIAS, resolveAssignee } from './assignees';
+import { assignableName, resolveAssignee } from './assignees';
 import { NotFoundError } from './errors';
 import { presentDates } from './fuzzy-columns';
 import { createIssueTx, projectFor, projectForMilestone } from './issues';
@@ -209,9 +209,8 @@ export async function runDueRecurringIssues() {
           .innerJoin(labels, eq(labels.id, recurringIssueLabels.labelId))
           .where(eq(recurringIssueLabels.recurringIssueId, template.id));
 
-        const [assignee] = template.assigneeId
-          ? await tx.select().from(assignees).where(eq(assignees.id, template.assigneeId))
-          : [];
+        // Someone who lost access isn't given new work: the issue is spawned unassigned.
+        const assignee = template.assigneeId && (await assignableName(tx, template.assigneeId));
 
         // Re-validate against the same schema every other issue-creation path goes through
         // (createIssueTx itself doesn't), so a future tightening of createIssueInput still covers
@@ -221,7 +220,7 @@ export async function runDueRecurringIssues() {
           title: template.title,
           description: template.description ?? undefined,
           priority: template.priority,
-          assignee: assignee && (assignee.kind === 'owner' ? OWNER_ALIAS : assignee.name),
+          assignee: assignee || undefined,
           projectId: template.projectId ?? undefined,
           milestoneId: template.milestoneId ?? undefined,
           dueDate: template.nextRunAt,

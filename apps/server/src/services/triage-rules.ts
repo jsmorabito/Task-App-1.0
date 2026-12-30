@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import type { TriageAction, TriageCondition, TriageRuleConflict } from '../db/schema';
 import { BadRequestError, NotFoundError } from './errors';
-import { resolveAssignee } from './assignees';
+import { assignableName, resolveAssignee } from './assignees';
 import { updateIssueTx } from './issues';
 import { liveProject, liveProjectById } from './live-projects';
 import type {
@@ -462,15 +462,12 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
   if (p.assigneeId !== undefined) {
     if (p.assigneeId === null) patch.assignee = null;
     else {
-      const [a] = await tx
-        .select({ name: assignees.name, kind: assignees.kind })
-        .from(assignees)
-        .where(eq(assignees.id, p.assigneeId));
-      if (a) patch.assignee = a.kind === 'owner' ? 'me' : a.name;
+      const name = await assignableName(tx, p.assigneeId);
+      if (name) patch.assignee = name;
       else
         note(
           ruleOf((x) => x.type === 'assignee')!,
-          'Skipped the assignee: it no longer exists',
+          'Skipped the assignee: it no longer exists or lost access',
         );
     }
   }

@@ -1,11 +1,11 @@
 import { env } from '../../env';
-import { procedure, router } from '../trpc';
+import { ownerProcedure, router } from '../trpc';
 
 /**
  * What Settings → Obsidian shows so the plugin can be connected without a trip to the host's dashboard. The token
- * is the same API_TOKEN that guards /mcp and /webhooks; like the calendar feed's secret URL, only a signed-in
- * owner (or someone who already holds the token) can read it.
+ * is the same API_TOKEN that guards /mcp and /webhooks. It acts for the owner, so only the owner can read it:
+ * anyone else holding it could read the owner's private data and undo their own access limits.
  */
 export const apiAccessRouter = router({
-  get: procedure.query(() => ({ token: env.API_TOKEN ?? null })),
+  get: ownerProcedure.query(() => ({ token: env.API_TOKEN ?? null })),
 });

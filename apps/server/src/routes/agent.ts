@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { isAuthenticated } from '../auth';
+import { sessionUser } from '../auth';
 import { agentChatInput, runAgentTurn } from '../services/agent';
 import { BadRequestError, NotFoundError } from '../services/errors';
 
@@ -8,7 +8,12 @@ export const agentRoutes = new Hono();
 // The in-app agent chat (services/agent.ts). Streams, so it is a plain route rather than tRPC.
 // Browser session only, like /trpc: the API token is for machines and does not open it.
 agentRoutes.post('/agent/chat', async (c) => {
-  if (!isAuthenticated(c)) return c.json({ error: 'Sign-in required' }, 401);
+  const user = await sessionUser(c);
+  if (!user) return c.json({ error: 'Sign-in required' }, 401);
+  // Chats don't belong to a person yet, so they are all the owner's.
+  if (user.role !== 'owner') {
+    return c.json({ error: "Only the workspace's owner can use the agent" }, 403);
+  }
   const parsed = agentChatInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   try {

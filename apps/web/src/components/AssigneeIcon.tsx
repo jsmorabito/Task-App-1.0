@@ -5,10 +5,10 @@ import { useTRPC } from '../lib/trpc';
 /** From Anthropic's press kit, unaltered. */
 const CLAUDE_ICON = '/agents/claude.svg';
 
-export type AssigneeKind = 'owner' | 'agent';
+export type AssigneeKind = 'person' | 'agent';
 
 /**
- * The assignee's glyph: you, an agent (its picture if it has one, else a bot), or an empty (dashed)
+ * The assignee's glyph: a person, an agent (its picture if it has one, else a bot), or an empty (dashed)
  * person for no assignee. Shapes differ, not colors, so it reads in the monochrome Console theme.
  * Pictures aren't in issue payloads (they can be KBs); they come from the cached assignee list, which
  * every row shares, so pass `id` for an agent.
@@ -36,7 +36,7 @@ export function AssigneeIcon({
     );
   }
   if (kind === 'agent') return <Bot size={size} />;
-  if (kind === 'owner') return <CircleUserRound size={size} />;
+  if (kind === 'person') return <CircleUserRound size={size} />;
   return <UserRound size={size} className="text-muted-foreground" strokeDasharray="2 2" />;
 }
 

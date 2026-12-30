@@ -251,15 +251,66 @@ export const labels = pgTable(
   (t) => [unique().on(t.teamId, t.name), index('labels_parent_idx').on(t.parentId)],
 );
 
-// Who an issue can be assigned to: the owner (one row, seeded by the migration; there is no user
-// table) or an agent — Claude, a local model, anything that works through MCP. Not a user table.
-export const assigneeKind = pgEnum('assignee_kind', ['owner', 'agent']);
+// People who can sign in (services/users.ts). One workspace, so no tenant column: everyone sees every
+// team. Exactly one `owner`, seeded by the migration; the rest join by invite. A person's name and
+// picture live on their `assignees` row, which is returned to clients — this table never is.
+export const userRole = pgEnum('user_role', ['owner', 'admin', 'member']);
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    // null only for an owner who hasn't set one yet: they sign in with the password alone.
+    email: text('email'),
+    passwordHash: text('password_hash'),
+    role: userRole('role').notNull(),
+    // Part of every session cookie: raising it signs the person out everywhere.
+    sessionVersion: integer('session_version').notNull().default(1),
+    // Owner only: the OWNER_PASSWORD_HASH last applied, so changing the setting resets the password
+    // but restarting with the same one doesn't undo a password changed in the app.
+    seedHash: text('seed_hash'),
+    // Access removed. Rows are never deleted, so names on old work keep resolving.
+    deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('users_email_idx').on(sql`lower(${t.email})`),
+    uniqueIndex('users_one_owner_idx')
+      .on(t.role)
+      .where(sql`${t.role} = 'owner'`),
+  ],
+);
+
+/** Single-use invite and password-reset links (services/invites.ts). Only the token's hash is stored. */
+export const accountLinkKind = pgEnum('account_link_kind', ['invite', 'reset']);
+export const accountLinks = pgTable('account_links', {
+  id: id(),
+  kind: accountLinkKind('kind').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  // An invite's email and role; a reset has the account instead.
+  email: text('email'),
+  role: userRole('role'),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+// Who an issue can be assigned to: a person (one row per account) or an agent — Claude, a local
+// model, anything that works through MCP. Names are unique across both.
+export const assigneeKind = pgEnum('assignee_kind', ['person', 'agent']);
 export const assignees = pgTable(
   'assignees',
   {
     id: id(),
     kind: assigneeKind('kind').notNull(),
     name: text('name').notNull(),
+    // The account behind a person; null for an agent.
+    userId: uuid('user_id')
+      .unique()
+      .references(() => users.id),
     // A small picture (a resized `data:image/...` URL), for agents. Kept out of issue payloads:
     // the web reads it from the assignee list.
     image: text('image'),
@@ -267,9 +318,7 @@ export const assignees = pgTable(
   },
   (t) => [
     uniqueIndex('assignees_name_idx').on(sql`lower(${t.name})`),
-    uniqueIndex('assignees_one_owner_idx')
-      .on(t.kind)
-      .where(sql`${t.kind} = 'owner'`),
+    check('assignees_person_has_user', sql`(${t.kind} = 'person') = (${t.userId} is not null)`),
   ],
 );
 

@@ -52,6 +52,7 @@ import { agentPanel } from '../lib/agentPanel';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useFavorites } from '../lib/favorites';
+import { useRole } from '../lib/auth';
 import { InitiativeStatusIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { FavoriteIcon, favoritePath } from './SidebarFavorites';
 import { needsAllIcons, TeamIcon, teamIconFor, useAllIcons } from './TeamIcon';
@@ -123,6 +124,7 @@ export function CommandPalette({
   onCreateTeam: () => void;
   onShowShortcuts: () => void;
 }) {
+  const { isOwner } = useRole();
   const trpc = useTRPC();
   const navigate = useNavigate();
   const appearance = useAppearance();
@@ -314,14 +316,18 @@ export function CommandPalette({
       opensDialog: true,
       run: onCreateTeam,
     },
-    {
-      id: 'ask-agent',
-      label: 'Ask agent',
-      keywords: ['agent', 'ai', 'chat', 'claude', 'assistant', 'ask'],
-      Icon: Sparkles,
-      opensDialog: true,
-      run: agentPanel.open,
-    },
+    ...(isOwner
+      ? [
+          {
+            id: 'ask-agent',
+            label: 'Ask agent',
+            keywords: ['agent', 'ai', 'chat', 'claude', 'assistant', 'ask'],
+            Icon: Sparkles,
+            opensDialog: true,
+            run: agentPanel.open,
+          },
+        ]
+      : []),
     {
       id: 'show-shortcuts',
       label: 'Keyboard shortcuts',

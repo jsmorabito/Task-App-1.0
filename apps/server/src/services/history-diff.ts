@@ -39,7 +39,8 @@ export type IssueSnapshot = {
   description: string | null;
   status: StateSnapshot;
   priority: number;
-  assignee: { name: string; kind: 'owner' | 'agent' } | null;
+  // Rows from before accounts say 'owner' for the one person there was; the web reads it as 'person'.
+  assignee: { name: string; kind: 'person' | 'agent' } | null;
   dueDate: string | null;
   dueTime: string | null;
   /** The target as a token (`2026-Q4`), so the timeline reads the same whatever is stored. */

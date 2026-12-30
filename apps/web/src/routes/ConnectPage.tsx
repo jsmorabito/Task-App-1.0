@@ -1,16 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Loading } from '../components/Loading';
 import { Button } from '@/components/ui/button';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
-
-/** Opened as an installed app (Safari's Add to Dock, a Home Screen app), not a browser tab. */
-const inInstalledApp = () =>
-  window.matchMedia('(display-mode: standalone)').matches ||
-  (navigator as { standalone?: boolean }).standalone === true;
 
 const copyLink = (url: string) =>
   navigator.clipboard.writeText(url).then(
@@ -25,7 +20,9 @@ const copyLink = (url: string) =>
  * kept through it. Standalone, no Layout: it's a hand-off, not part of the app.
  *
  * macOS opens links to this site in the installed web app when there is one. The way back to the
- * client then starts from a window that isn't signed in to it, so the page says to use the browser.
+ * client then starts from a window that isn't signed in to it, so the page offers its link for the
+ * browser. Always, on desktop: without a web app manifest that window can't be told from a tab. And
+ * since the window can come back on an old request, it says when the app is connected already.
  */
 export function ConnectPage() {
   const trpc = useTRPC();
@@ -39,8 +36,8 @@ export function ConnectPage() {
     state: params.get('state') ?? undefined,
   };
   const check = useQuery(trpc.oauth.request.queryOptions(request, { retry: false }));
+  const connections = useQuery(trpc.oauth.connections.queryOptions());
   const [leaving, setLeaving] = useState(false);
-  const [installed] = useState(inInstalledApp);
   // Still here a few seconds after leaving: the hand-back opened elsewhere, or nowhere.
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
@@ -66,6 +63,7 @@ export function ConnectPage() {
   );
 
   const name = check.data?.clientName ?? 'An app';
+  const connected = !!connections.data?.connections.some((c) => c.name === name);
   const busy = allow.isPending || leaving;
   const stranded = stuck && allow.isSuccess;
 
@@ -102,25 +100,26 @@ export function ConnectPage() {
                 you're signed in to it.
               </p>
             ) : (
-              installed && (
+              connected &&
+              !busy && (
                 <div className="mt-3 rounded-md border border-border bg-raised p-3 text-sm">
                   <p>
-                    This opened in the installed Tasks app. {name} may not be able to finish from
-                    here: copy the link and open it in the browser where you're signed in to {name}.
+                    {name} is already connected. Unless you just chose to connect it again, there's
+                    nothing to approve here.
                   </p>
-                  <Button
-                    className="mt-2"
-                    variant="outline"
-                    onClick={() => copyLink(window.location.href)}
-                  >
-                    Copy link
+                  <Button asChild className="mt-2" variant="outline">
+                    <Link to="/">Open Tasks</Link>
                   </Button>
                 </div>
               )
             )}
             <div className="mt-5 flex flex-col gap-2">
               <Button onClick={() => allow.mutate(request)} disabled={busy}>
-                {stranded ? 'Approved' : busy ? 'Connecting…' : 'Allow'}
+                {stranded
+                  ? 'Approved'
+                  : allow.isPending || allow.isSuccess
+                    ? 'Connecting…'
+                    : 'Allow'}
               </Button>
               <Button
                 variant="outline"
@@ -130,6 +129,19 @@ export function ConnectPage() {
                 Deny
               </Button>
             </div>
+            {!busy && (
+              <p className="mt-4 text-xs text-muted-foreground phone:hidden">
+                In the installed Tasks app, not your browser?{' '}
+                <Button
+                  variant="link"
+                  className="h-auto p-0 text-xs"
+                  onClick={() => copyLink(window.location.href)}
+                >
+                  Copy this link
+                </Button>{' '}
+                and open it where you're signed in to {name}, or it may not finish connecting.
+              </p>
+            )}
           </>
         )}
       </div>

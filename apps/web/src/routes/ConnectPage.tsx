@@ -1,11 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { Loading } from '../components/Loading';
+import { PickerField } from '../components/Picker';
 import { Button } from '@/components/ui/button';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
+import { baseOf } from '../lib/workspacePath';
 
 const copyLink = (url: string) =>
   navigator.clipboard.writeText(url).then(
@@ -34,9 +36,14 @@ export function ConnectPage() {
     codeChallengeMethod: params.get('code_challenge_method') ?? '',
     responseType: params.get('response_type') ?? '',
     state: params.get('state') ?? undefined,
+    // The connector's address: `/mcp/<slug>` settles the workspace.
+    resource: params.get('resource') ?? undefined,
   };
   const check = useQuery(trpc.oauth.request.queryOptions(request, { retry: false }));
-  const connections = useQuery(trpc.oauth.connections.queryOptions());
+  // Offered by the server: the one in the connector's address, else all of theirs, the first suggested.
+  const workspaces = check.data?.workspaces ?? [];
+  const [picked, setPicked] = useState<string>();
+  const workspace = workspaces.find((w) => w.slug === picked) ?? workspaces[0];
   const [leaving, setLeaving] = useState(false);
   // Still here a few seconds after leaving: the hand-back opened elsewhere, or nowhere.
   const [stuck, setStuck] = useState(false);
@@ -63,7 +70,7 @@ export function ConnectPage() {
   );
 
   const name = check.data?.clientName ?? 'An app';
-  const connected = !!connections.data?.connections.some((c) => c.name === name);
+  const connected = !!workspace?.connected;
   const busy = allow.isPending || leaving;
   const stranded = stuck && allow.isSuccess;
 
@@ -84,10 +91,33 @@ export function ConnectPage() {
             <ShieldCheck className="size-6 text-primary" aria-hidden />
             <h1 className="mt-3 text-base font-semibold">Connect {name} to Tasks?</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              {name} will be able to read and change your tasks: list, create and update issues,
-              projects and initiatives, comment, and set reminders. Its changes show up in your
-              inbox. You can disconnect it anytime in Settings.
+              {name} will be able to read and change the tasks of one workspace: list, create and
+              update issues, projects and initiatives, comment, and set reminders. Its changes show
+              up in the inbox there. You can disconnect it anytime in that workspace's Settings.
             </p>
+            {workspaces.length > 1 ? (
+              <div className="mt-4">
+                <div className="mb-1 text-xs text-muted-foreground">Workspace</div>
+                <PickerField
+                  label="Workspace"
+                  value={workspace?.slug ?? ''}
+                  options={workspaces.map((w) => ({ value: w.slug, label: w.name }))}
+                  onChange={setPicked}
+                  disabled={busy}
+                />
+                {!request.resource && (
+                  // An app that doesn't say its address: a wrong pick is refused at /mcp/<workspace>.
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    If the URL you gave {name} ends in a workspace's address, like /mcp/
+                    {workspace?.slug}, pick that workspace.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm">
+                Workspace: <span className="font-medium">{workspace?.name}</span>
+              </p>
+            )}
             {allow.error && (
               <p role="alert" className="mt-3 text-sm text-destructive">
                 {allow.error.message}
@@ -104,17 +134,20 @@ export function ConnectPage() {
               !busy && (
                 <div className="mt-3 rounded-md border border-border bg-raised p-3 text-sm">
                   <p>
-                    {name} is already connected. Unless you just chose to connect it again, there's
-                    nothing to approve here.
+                    {name} is already connected to {workspace?.name}. Unless you just chose to
+                    connect it again, there's nothing to approve here.
                   </p>
                   <Button asChild className="mt-2" variant="outline">
-                    <Link to="/">Open Tasks</Link>
+                    <a href={`${baseOf(workspace!.slug)}/`}>Open {workspace!.name}</a>
                   </Button>
                 </div>
               )
             )}
             <div className="mt-5 flex flex-col gap-2">
-              <Button onClick={() => allow.mutate(request)} disabled={busy}>
+              <Button
+                onClick={() => allow.mutate({ ...request, workspace: workspace?.slug })}
+                disabled={busy}
+              >
                 {stranded
                   ? 'Approved'
                   : allow.isPending || allow.isSuccess

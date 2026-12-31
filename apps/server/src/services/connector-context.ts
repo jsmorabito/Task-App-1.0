@@ -5,7 +5,7 @@ import { ownerActor, type Actor } from './actor';
 import { NotFoundError } from './errors';
 import { issueEvents, type IssueEvent } from './events';
 import { createIssue, getIssue, listAllIssues, updateIssue, upsertFromExternal } from './issues';
-import type { Scope } from './scope';
+import { FIRST_WORKSPACE, type Scope } from './scope';
 import { inWorkspace } from './scoped';
 import { createIssueInput, updateIssueInput } from './schemas';
 
@@ -14,7 +14,10 @@ const { connectorState } = schema;
 const statuses = new Map<string, ConnectorStatus>();
 const statusKey = (id: string, scope: Scope) => `${scope.workspaceId}:${id}`;
 
-/** Connectors without a long-running part (webhooks) are simply "active". */
+/**
+ * What a connector last said about itself. Those without a long-running part (webhooks) are simply
+ * "active". To show it, use `connectorStatus` (connector-runtime.ts): it knows where the others run.
+ */
 export const getConnectorStatus = (id: string, scope: Scope): ConnectorStatus =>
   statuses.get(statusKey(id, scope)) ?? { state: 'active' };
 
@@ -60,6 +63,8 @@ export function createConnectorContext(
       : { ...scope, source: connectorId, userId: null };
 
   return {
+    workspace: { id: workspaceId, isFirst: workspaceId === FIRST_WORKSPACE.workspaceId },
+
     upsertIssue: async (input) => upsertFromExternal(input, await actor()),
 
     async getState() {
@@ -98,11 +103,14 @@ export function createConnectorContext(
     setStatus: (status) => void statuses.set(statusKey(connectorId, scope), status),
 
     issues: {
+      // Reading also takes the actor: one who lost access to the workspace may not go on copying it.
       async list(opts) {
+        await actor();
         return (await listAllIssues(scope, opts)).map(toConnectorIssue);
       },
 
       async get(ref) {
+        await actor();
         try {
           return toConnectorIssue(await getIssue(ref, scope));
         } catch (err) {

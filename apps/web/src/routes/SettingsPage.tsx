@@ -44,7 +44,7 @@ import { AccountSection, PeopleSection } from '../components/PeopleSettings';
 import { WorkspaceTriageSection } from '../components/TriageSettings';
 import { ServerSection } from '../components/ServerSettings';
 import { SESSION_KEY, useRole, useSession, useWorkspaces } from '../lib/auth';
-import { isFirstWorkspace } from '../lib/workspace';
+import { isFirstWorkspace, workspaceSlug } from '../lib/workspace';
 import { baseOf } from '../lib/workspacePath';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
@@ -87,11 +87,11 @@ export function SettingsPage() {
       <h1 className="mb-8 text-xl font-semibold tracking-tight">Settings</h1>
       <AppearanceSection />
       <ThemeSection />
-      {/* Connections reach the first workspace only, until they can be pointed at another. */}
-      {isFirstWorkspace && <IntegrationsSection />}
-      {/* These act for the server owner, or show a secret that does. */}
+      <IntegrationsSection />
+      {/* These act for the server owner, or show a secret that does. The plugin's own requests name no
+          workspace, so it reaches the first one only. */}
       {isFirstWorkspace && isServerOwner && <ObsidianPluginSection />}
-      {isFirstWorkspace && isServerOwner && <ClaudeSection />}
+      {isServerOwner && <ClaudeSection />}
       <ProfileSection />
       {isAdmin && <WorkspaceSection />}
       {isAdmin && <PeopleSection />}
@@ -99,7 +99,7 @@ export function SettingsPage() {
       <LabelsSection />
       <WorkspaceTriageSection />
       <RecurringSection />
-      {isFirstWorkspace && isServerOwner && <CalendarSection />}
+      {isServerOwner && <CalendarSection />}
       <TrashSection />
       <AccountSection />
       {isServerOwner && <ServerSection />}
@@ -377,7 +377,10 @@ function ClaudeSection() {
     }),
   );
   const [copied, setCopied] = useState(false);
-  const url = `${window.location.origin}/mcp`;
+  const { current } = useWorkspaces();
+  const name = current?.name ?? 'this workspace';
+  // This workspace's own address, so another one can be a second connector.
+  const url = `${window.location.origin}/mcp/${workspaceSlug}`;
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 
   const copy = async () => {
@@ -400,8 +403,8 @@ function ClaudeSection() {
         <>
           <p className="mb-3 mt-1 text-sm text-muted-foreground">
             In Claude, go to Settings → Connectors → Add custom connector and paste this URL. You'll
-            be sent here to approve it. Then Claude can read and change your tasks in the web,
-            desktop and mobile apps.
+            be sent here to approve it. Then Claude can read and change the tasks of {name} in the
+            web, desktop and mobile apps. Each workspace has its own URL.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
@@ -429,7 +432,7 @@ function ClaudeSection() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{c.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      Connected {shortDate.format(c.connectedAt)}
+                      {name} · connected {shortDate.format(c.connectedAt)}
                       {c.lastUsedAt && ` · last used ${shortDate.format(c.lastUsedAt)}`}
                     </div>
                   </div>
@@ -947,9 +950,10 @@ function CalendarSection() {
     <section className="mt-10">
       <h2 className="text-sm font-medium">Calendar</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Subscribe to this feed and open issues with a due date show up as all-day events in your
-        calendar. Completing or canceling an issue removes its event. Calendar apps check for
-        changes on their own schedule, from every few minutes (Apple) to every few hours (Google).
+        Subscribe to this feed and this workspace's open issues with a due date show up as all-day
+        events in your calendar. Completing or canceling an issue removes its event. Calendar apps
+        check for changes on their own schedule, from every few minutes (Apple) to every few hours
+        (Google).
       </p>
 
       {error && <p className="text-sm text-destructive">Couldn't load the feed: {error.message}</p>}
@@ -977,7 +981,10 @@ function CalendarSection() {
           <p className="mt-2 text-xs text-muted-foreground">
             {local
               ? 'This is a localhost address, which only this computer can reach. Open Settings from the address your phone uses (e.g. your Tailscale name) to get a URL it can subscribe to.'
-              : 'The URL contains a secret: anyone with it can read your due tasks. To revoke it, set CALENDAR_TOKEN to a new value.'}
+              : 'The URL contains a secret: anyone with it can read your due tasks. To revoke it, ' +
+                (isFirstWorkspace
+                  ? 'set CALENDAR_TOKEN to a new value.'
+                  : 'change SESSION_SECRET, which also signs everyone out.')}
           </p>
         </>
       )}

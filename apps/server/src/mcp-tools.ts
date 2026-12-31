@@ -11,12 +11,19 @@ const json = (data: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
 });
 
-/** `actor`: who the tools act as, looked up per call so a client can start before the database. */
-export function createMcpServer(actor: () => Promise<Actor>) {
+/**
+ * `actor`: who the tools act as, looked up per call so a client can start before the database.
+ * `slug`: their workspace's address, so issue links open there; without it they open the first one.
+ */
+export function createMcpServer(actor: () => Promise<Actor>, slug?: string) {
+  const webBase = () =>
+    env.PUBLIC_BASE_URL && slug
+      ? `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/w/${slug}`
+      : env.PUBLIC_BASE_URL;
   const server = new McpServer({ name: 'task-app', version: '0.1.0' });
   for (const t of TOOLS) {
     const run = async (args: Record<string, unknown>) =>
-      json(withIssueUrls(await t.run(args, await actor()), env.PUBLIC_BASE_URL));
+      json(withIssueUrls(await t.run(args, await actor()), webBase()));
     if (t.input) {
       server.registerTool(t.name, { description: t.description, inputSchema: t.input }, run);
     } else {

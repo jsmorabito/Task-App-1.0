@@ -26,6 +26,7 @@ curl -X POST localhost:4100/webhooks/generic \
 
 Fields: `title` (required), `source`, `externalId`, `url`, `description`, `priority` (0 none · 1 urgent · 2 high · 3 medium · 4 low), `dueDate` (`YYYY-MM-DD`), `labels[]`, `teamKey`.
 Set `API_TOKEN` in `.env` and send `Authorization: Bearer <token>` to protect it.
+Issues go to the first workspace; add `?workspace=<address>` (the part after `/w/`) for another one you're in.
 
 **Claude / any MCP client → tasks.** Tools: `list_teams`, `list_issues`, `get_issue`, `create_issue`, `update_issue`, `add_comment`.
 
@@ -41,6 +42,8 @@ claude mcp add task-app -- pnpm --silent -C "$(pwd)" mcp
 ```bash
 # .env — the folder that contains .obsidian; notes go in <vault>/Tasks
 OBSIDIAN_VAULT_PATH=/Users/you/Documents/My Vault
+# optional: which workspace to sync with (the part after /w/ in its address); the first one if unset
+OBSIDIAN_WORKSPACE=main
 ```
 
 Restart the API, then check **Settings → Integrations**. Each issue is a note like `TSK-12 Read the paper.md`:
@@ -114,7 +117,8 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 
 - _Webhooks_ (Mail, News, Trainer, scripts): `POST https://<host>/webhooks/generic` with `Authorization: Bearer <API_TOKEN>`.
 - _Claude (web, desktop, phone):_ Claude → Settings → Connectors → **Add custom connector**, URL
-  `https://<host>/mcp`. Claude sends you to Task App to sign in and **Allow** it (OAuth); Settings → Claude lists
+  `https://<host>/mcp/<workspace>` (Settings → Claude shows it). Each workspace has its own; at plain `/mcp` you pick one
+  when you approve. Claude sends you to Task App to sign in and **Allow** it (OAuth); Settings → Claude lists
   connected apps and disconnects them. Every Claude app on your account then has the tools.
 - _Claude Code:_ `claude mcp add --transport http task-app https://<host>/mcp --header "Authorization: Bearer <API_TOKEN>"`
   (stateless HTTP; the same tools as the local server). Leave out `--header` to sign in with OAuth instead.

@@ -1,17 +1,21 @@
-import { and, desc, eq, gt, isNull, lt, max, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import { NO_WORKSPACE } from '../auth';
 import { BadRequestError, NotFoundError } from './errors';
 import type { Scope } from './scope';
 import { inWorkspace } from './scoped';
+import { personIn } from './users';
+import { listWorkspacesOf } from './workspaces';
 import {
   generateToken,
   hashToken,
   isValidRedirectUri,
   OAUTH_SCOPE,
   verifyPkce,
+  workspaceOfResource,
 } from './oauth-core';
 
-const { oauthClients, oauthCodes, oauthTokens } = schema;
+const { oauthClients, oauthCodes, oauthTokens, workspaces } = schema;
 
 /**
  * OAuth 2.1 authorization server for remote MCP clients — what lets Task App be added as a custom
@@ -24,8 +28,9 @@ const { oauthClients, oauthCodes, oauthTokens } = schema;
  *    which calls `approve()` over tRPC (session required) and redirects back with a code.
  * 3. The client exchanges the code + PKCE verifier for an access/refresh pair at `/oauth/token`.
  *
- * A connection reads and writes one workspace, the one it was approved in. Only the server owner can
- * approve one, so there is no user id anywhere: a valid token means they said yes.
+ * A connection reads and writes one workspace: the one its address names (`/mcp/<slug>`), else the one
+ * picked on the consent page. Only the server owner can approve one, so there is no user id anywhere: a
+ * valid token means they said yes. It works only while they are in that workspace (routes/mcp.ts).
  */
 
 export class OAuthError extends Error {
@@ -119,6 +124,57 @@ export async function checkAuthorizeRequest(req: AuthorizeRequest) {
   if (req.responseType !== 'code') error = 'unsupported_response_type';
   else if (req.codeChallengeMethod !== 'S256' || !req.codeChallenge) error = 'invalid_request';
   return { clientName: client.clientName, error };
+}
+
+/** Which workspace a connection is for: what its address says, and what was picked on the page. */
+export type ConsentChoice = { resource?: string; workspace?: string };
+
+/**
+ * The workspaces to offer on the consent page: only the one in the connector's address if it names one,
+ * else all of theirs. `connected`: an app of this name already reaches it.
+ */
+export async function consentWorkspaces(userId: string, clientName: string, resource?: string) {
+  const named = workspaceOfResource(resource);
+  const theirs = (await listWorkspacesOf(userId)).filter((w) => !named || w.slug === named);
+  if (!theirs.length) throw new NotFoundError(NO_WORKSPACE);
+  const connected = await db
+    .selectDistinct({ slug: workspaces.slug })
+    .from(oauthTokens)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, oauthTokens.clientId))
+    .innerJoin(workspaces, eq(workspaces.id, oauthTokens.workspaceId))
+    .where(
+      and(
+        eq(oauthClients.clientName, clientName),
+        inArray(
+          workspaces.slug,
+          theirs.map((w) => w.slug),
+        ),
+        isNull(oauthTokens.revokedAt),
+        gt(oauthTokens.refreshExpiresAt, sql`now()`),
+      ),
+    );
+  return theirs.map(({ slug, name }) => ({
+    slug,
+    name,
+    connected: connected.some((c) => c.slug === slug),
+  }));
+}
+
+/** The workspace someone is approving, checked: the address decides, and it must be one they are in. */
+export async function chosenWorkspace(
+  userId: string,
+  { resource, workspace }: ConsentChoice,
+  otherwise: Scope,
+): Promise<Scope> {
+  const named = workspaceOfResource(resource);
+  if (named && workspace && named !== workspace) {
+    throw new BadRequestError("The connector's address is for another workspace");
+  }
+  const slug = named ?? workspace;
+  if (slug === undefined) return otherwise;
+  const person = await personIn(userId, { slug });
+  if (!person) throw new NotFoundError(NO_WORKSPACE);
+  return { workspaceId: person.workspaceId };
 }
 
 /** The owner clicked Allow (the caller holds a session): mint a single-use code. */

@@ -550,9 +550,10 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'checklist.setDone': [(a) => ({ id: a.item, done: true })],
   'checklist.remove': [(a) => ({ ids: [a.item] })],
   'connector.list': [none],
-  // Connectors run in the first workspace only.
+  // It runs in the one workspace OBSIDIAN_WORKSPACE names (connectors.db.test.ts).
   'connector.sync': { refused: /can't be synced/, input: { id: 'obsidian' } },
-  'oauth.request': { exempt: "an app's registration, which belongs to no workspace" },
+  'oauth.request': { exempt: "an app's registration, and the caller's own workspaces" },
+  // Approving for another workspace one is in: mcp-workspaces.db.test.ts.
   'oauth.approve': [(_a, b) => b.authorize],
   'oauth.connections': [none],
   'oauth.disconnect': [(a) => ({ clientId: a.client })],
@@ -577,7 +578,7 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'server.suspend': { exempt: 'the server owner, for any account' },
   'server.restore': { exempt: 'the server owner, for any account' },
   'server.resetLink': { exempt: 'the server owner, for any account' },
-  'calendar.feed': { exempt: "the server's calendar address; its events are checked below" },
+  'calendar.feed': [none],
   'ai.parseQuickAdd': { exempt: 'only turns its own text into fields' },
 };
 let invitedEmail = '';

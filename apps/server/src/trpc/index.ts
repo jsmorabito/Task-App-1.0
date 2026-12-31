@@ -49,7 +49,7 @@ export const appRouter = router({
   workspace: workspaceRouter,
   server: serverRouter,
   /** Settings shows the subscribe URL. It holds a secret with no person attached, so owner only. */
-  calendar: router({ feed: serverOwnerProcedure.query(() => calendarFeed()) }),
+  calendar: router({ feed: serverOwnerProcedure.query(({ ctx }) => calendarFeed(ctx.actor)) }),
   ai: router({
     parseQuickAdd: procedure
       .input(z.object({ text: z.string().trim().min(1) }))

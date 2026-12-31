@@ -136,7 +136,7 @@ The model is the server's. Prompts, page context and duplicate candidates are bu
 
 ### 11. Connections
 
-- **MCP:** a token belongs to one workspace, chosen on the consent page among those the approver can connect. `/mcp/<slug>` is also accepted, with its own OAuth metadata, and fixes the choice, so two workspaces can be two connectors. A token used at another workspace's address gets 403. `/mcp` with `API_TOKEN` is the first workspace; at `/mcp/<slug>` it must be one the server owner is in.
+- **MCP:** a token belongs to one workspace, chosen on the consent page among those the approver can connect. `/mcp/<slug>` is also accepted, with its own OAuth metadata, and fixes the choice, so two workspaces can be two connectors. Its sign-in address is its own too (`/oauth/authorize/<slug>`), for clients that send no `resource`. A token used at another workspace's address gets 403. `/mcp` with `API_TOKEN` is the first workspace; at `/mcp/<slug>` it must be one the server owner is in.
 - **Stdio MCP:** the first workspace, or `WORKSPACE=<slug>`.
 - **Issue `url`s** include the workspace's path.
 - **Webhooks and pull:** `?workspace=<slug>`. A header isn't an option for many senders.

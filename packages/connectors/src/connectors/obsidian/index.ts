@@ -44,15 +44,76 @@ async function exists(path: string) {
   );
 }
 
-async function walk(dir: string): Promise<string[]> {
+/** In the sync folder: the id of the workspace its notes belong to. */
+const OWNER_FILE = '.task-app-workspace';
+
+/** The id of the workspace this very folder is marked for, if any. */
+async function ownerOf(dir: string): Promise<string | null> {
+  try {
+    return (await readFile(join(dir, OWNER_FILE), 'utf8')).trim() || null;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+/** Every note below `dir`, leaving out subfolders that are another workspace's sync folder. */
+async function walk(dir: string, workspaceId: string): Promise<string[]> {
   const found: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (entry.name.startsWith('.')) continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) found.push(...(await walk(full)));
-    else if (entry.isFile() && entry.name.endsWith('.md')) found.push(full);
+    if (entry.isDirectory()) {
+      if (((await ownerOf(full)) ?? workspaceId) === workspaceId)
+        found.push(...(await walk(full, workspaceId)));
+    } else if (entry.isFile() && entry.name.endsWith('.md')) found.push(full);
   }
   return found;
+}
+
+/**
+ * Takes the folder for this workspace, marking it, or says why it may not be synced. Two workspaces can
+ * both have a TSK-12, so notes left by one would be merged into the other's issues.
+ *
+ * Issue notes in an unmarked folder are from before there were markers, when only the first workspace
+ * could sync, or their marker got lost (a copy that skipped hidden files). So only the first workspace may
+ * take them, and only if most are where its last sync left them.
+ */
+async function claimFolder(
+  vault: string,
+  folder: string,
+  workspace: ConnectorContext['workspace'],
+  files: Record<string, FileState>,
+): Promise<string | null> {
+  const marker = join(folder, OWNER_FILE);
+  if ((await ownerOf(folder)) === workspace.id) return null;
+  // Its own folder, or one around it, whose sync would go through this one too.
+  for (let dir = folder; dir !== vault; dir = dirname(dir)) {
+    if (((await ownerOf(dir)) ?? workspace.id) !== workspace.id) {
+      return (
+        `${dir} has another workspace's notes. Set OBSIDIAN_FOLDER to a folder outside it, or ` +
+        'OBSIDIAN_WORKSPACE back to that workspace'
+      );
+    }
+  }
+
+  const tracked = new Set(Object.values(files).map((f) => f.path));
+  let notes = 0;
+  let known = 0;
+  for (const path of await walk(folder, workspace.id)) {
+    const parsed = parseNote(await readFile(path, 'utf8'));
+    if (parsed.ok && !ISSUE_IDENTIFIER.test(String(parsed.data.id ?? '').trim())) continue;
+    notes++;
+    if (tracked.has(relative(folder, path))) known++;
+  }
+  if (notes > 0 && !(workspace.isFirst && known * 2 > notes)) {
+    return (
+      `${folder} has notes that may be another workspace's. Set OBSIDIAN_FOLDER to another folder, or ` +
+      `check OBSIDIAN_WORKSPACE. If they are this workspace's, put ${workspace.id} in ${marker}`
+    );
+  }
+  await writeFile(marker, `${workspace.id}\n`, 'utf8');
+  return null;
 }
 
 async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
@@ -83,6 +144,8 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
 
   const saved = (await ctx.getState()).config as { files?: Record<string, FileState> };
   const files: Record<string, FileState> = saved.files ?? {};
+  const refusal = await claimFolder(vault, folder, ctx.workspace, files);
+  if (refusal) return fail(refusal);
   let lastError: string | null = null;
 
   const abs = (path: string) => join(folder, path);
@@ -242,6 +305,10 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
   /** Vault → app, for one changed note. */
   const syncFile = async (path: string) => {
     if (!(await exists(path))) return;
+    // The watcher sees every subfolder, also one that is another workspace's (see `walk`).
+    for (let dir = dirname(path); dir !== folder; dir = dirname(dir)) {
+      if (((await ownerOf(dir)) ?? ctx.workspace.id) !== ctx.workspace.id) return;
+    }
     const { raw } = await readNote(path);
     const parsed = parseNote(raw);
     if (!parsed.ok) {
@@ -295,7 +362,7 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
 
     const noteFor = new Map<string, string>();
     const toImport: string[] = [];
-    for (const path of await walk(folder)) {
+    for (const path of await walk(folder, ctx.workspace.id)) {
       const parsed = parseNote(await readFile(path, 'utf8'));
       if (!parsed.ok) {
         ctx.log(`Leaving ${rel(path)} alone: ${parsed.error}`);
@@ -385,6 +452,7 @@ export function createObsidianConnector(): Connector {
     id: 'obsidian',
     name: 'Obsidian',
     description: 'Two-way sync between issues and Markdown notes in a folder of your vault.',
+    workspaceSetting: 'OBSIDIAN_WORKSPACE',
 
     async start(ctx) {
       running = await startObsidian(ctx);

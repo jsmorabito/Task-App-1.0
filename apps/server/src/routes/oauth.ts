@@ -9,13 +9,17 @@ import {
   registerClient,
   revokeToken,
 } from '../services/oauth';
-import { OAUTH_SCOPE } from '../services/oauth-core';
+import { OAUTH_SCOPE, workspaceOfResource } from '../services/oauth-core';
+import { isSlug } from '../services/workspaces';
 
 /**
  * The public OAuth surface for remote MCP clients (see services/oauth.ts). Mounted only with
  * API_TOKEN set, like /mcp itself — without it there is no remote MCP to authorize.
  */
 export const oauthRoutes = new Hono();
+
+/** The MCP endpoint, of one workspace or (without a slug) of whichever the token is for. */
+const mcpAddress = (origin: string, slug?: string) => `${origin}/mcp${slug ? `/${slug}` : ''}`;
 
 /** The web app's consent page. Same origin as the API (production, and Vite's proxy in dev). */
 export const CONSENT_PATH = '/connect';
@@ -45,23 +49,30 @@ function oauthError(c: Context, step: string, error: unknown) {
 if (env.API_TOKEN) {
   // ── discovery (RFC 9728, RFC 8414) ─────────────────────────────────────────────
   // MCP clients first try the path-suffixed form (…/oauth-protected-resource/mcp).
+  // Each workspace's address (/mcp/<slug>) has its own; whether that workspace exists isn't told.
   const resourceMetadata = (c: Context) => {
     const origin = publicOrigin(c);
+    const slug = c.req.param('slug');
+    if (slug !== undefined && !isSlug(slug)) return c.json({ error: 'not_found' }, 404);
     return c.json({
-      resource: `${origin}/mcp`,
-      authorization_servers: [origin],
+      resource: mcpAddress(origin, slug),
+      authorization_servers: [slug ? mcpAddress(origin, slug) : origin],
       scopes_supported: [OAUTH_SCOPE],
       bearer_methods_supported: ['header'],
     });
   };
   oauthRoutes.get('/.well-known/oauth-protected-resource', resourceMetadata);
-  oauthRoutes.get('/.well-known/oauth-protected-resource/mcp', resourceMetadata);
+  oauthRoutes.get('/.well-known/oauth-protected-resource/mcp/:slug?', resourceMetadata);
 
-  oauthRoutes.get('/.well-known/oauth-authorization-server', (c) => {
+  // A workspace's address is an issuer of its own, whose sign-in page knows the workspace: not every
+  // client sends the `resource` that would say it.
+  const serverMetadata = (c: Context) => {
     const origin = publicOrigin(c);
+    const slug = c.req.param('slug');
+    if (slug !== undefined && !isSlug(slug)) return c.json({ error: 'not_found' }, 404);
     return c.json({
-      issuer: origin,
-      authorization_endpoint: `${origin}/oauth/authorize`,
+      issuer: slug ? mcpAddress(origin, slug) : origin,
+      authorization_endpoint: `${origin}/oauth/authorize${slug ? `/${slug}` : ''}`,
       token_endpoint: `${origin}/oauth/token`,
       registration_endpoint: `${origin}/oauth/register`,
       revocation_endpoint: `${origin}/oauth/revoke`,
@@ -72,7 +83,9 @@ if (env.API_TOKEN) {
       revocation_endpoint_auth_methods_supported: ['none'],
       scopes_supported: [OAUTH_SCOPE],
     });
-  });
+  };
+  oauthRoutes.get('/.well-known/oauth-authorization-server', serverMetadata);
+  oauthRoutes.get('/.well-known/oauth-authorization-server/mcp/:slug', serverMetadata);
 
   // ── registration (RFC 7591) ────────────────────────────────────────────────────
   oauthRoutes.post('/oauth/register', async (c) => {
@@ -87,7 +100,9 @@ if (env.API_TOKEN) {
 
   // ── authorization ──────────────────────────────────────────────────────────────
   // Checked here, then handed to the web app's consent page, which needs the owner's session.
-  oauthRoutes.get('/oauth/authorize', async (c) => {
+  oauthRoutes.get('/oauth/authorize/:slug?', async (c) => {
+    const slug = c.req.param('slug');
+    if (slug !== undefined && !isSlug(slug)) return c.text("Can't connect: unknown address", 404);
     const q = c.req.query();
     const request = {
       clientId: q.client_id ?? '',
@@ -115,6 +130,9 @@ if (env.API_TOKEN) {
     }
     const consent = new URLSearchParams();
     for (const [key, value] of Object.entries(q)) if (value) consent.set(key, value);
+    if (slug && !workspaceOfResource(q.resource)) {
+      consent.set('resource', mcpAddress(publicOrigin(c), slug));
+    }
     return c.redirect(`${CONSENT_PATH}?${consent}`);
   });
 

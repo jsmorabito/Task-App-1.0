@@ -104,7 +104,9 @@ Register new connectors in `packages/connectors/src/index.ts`. Endpoints: `POST 
 
 **Long-running connectors** implement `start(ctx)` (called once at boot by `services/connector-runtime.ts`; a
 throw only marks that connector as errored). `ctx.issues` gives them list/get/create/update and `onChange`;
-`ctx.env` is the server environment; `ctx.setStatus()` feeds the Settings page. `pull()` doubles as "Sync now"
+`ctx.env` is the server environment; `ctx.setStatus()` feeds the Settings page. Such a connector works in **one** workspace, named by the
+environment variable in its `workspaceSetting` (unset = the first; wrong = an error in Settings, not started). Read a status with
+`connectorStatus` and sync with `pullConnector` (`connector-runtime.ts`), which know where it runs. `pull()` doubles as "Sync now"
 and as the re-sync after the LISTEN connection drops.
 
 **Change events go through Postgres `LISTEN/NOTIFY`** (`services/events.ts`), not an in-memory emitter, because
@@ -127,6 +129,9 @@ per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants
 - **Merge, don't overwrite.** `base` (last-synced snapshot, persisted in `connector_state`) lets each field be won by
   whichever side changed it; same-field conflicts go to the more recently modified side.
 - Unknown properties and YAML comments in a note are preserved (`yaml` Document API).
+- **One folder, one workspace** (`OBSIDIAN_WORKSPACE`): `.task-app-workspace` in the sync folder holds the workspace's id, and a folder with
+  another's notes is refused, because both can have a TSK-12. Subfolders marked for another are skipped (scan and watcher). An unmarked
+  folder with issue notes is only the first workspace's, and only if its saved state tracks most of them (`claimFolder`).
 - Guarded: refuses a vault path without `.obsidian/`, and a sync folder equal to the vault root.
 
 ### Workspaces (`services/scope.ts`, `scoped.ts`, `workspaces.ts`, `server-admin.ts`, `isolation.db.test.ts`, web `lib/workspace.ts`, `WorkspaceSwitcher`)
@@ -143,8 +148,9 @@ fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can cr
 - **`isolation.db.test.ts` calls every tRPC procedure and tool from one workspace with another's ids.** A new procedure or tool
   fails it until it has a case: add one per id its input takes. New tables need `workspace_id` or a parent that has it.
 - **Which workspace** (`auth.ts`, `requestAuth`): the `X-Workspace: <slug>` header, else the first; an unknown one and one you
-  aren't in give the same 404 (and one web page, `NoAccess`). An OAuth token carries its own. Connectors, webhooks, the calendar, the stdio server and `/mcp`
-  with `API_TOKEN` use the first until PR C.
+  aren't in give the same 404 (and one web page, `NoAccess`). An OAuth token carries its own. Outside the web app
+  the lookup is `serverOwnerWorkspace(slug)`: a workspace the server owner is in, else null (refuse; never fall back to the first).
+  Webhooks, `/connectors/:id/pull` and `/calendar.ics` take `?workspace=<slug>`, MCP `/mcp/<slug>`; the stdio server is the first's only.
 - **Server owner ≠ workspace owner.** The server owner sees every workspace's name and every account (`server-admin.ts`, Settings →
   Server) and can suspend accounts, but can't open a workspace they aren't in. `claude-code` (their Claude plan) isn't used for triage
   suggestions in a workspace they aren't in.
@@ -154,7 +160,7 @@ fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can cr
   localStorage that belongs to a workspace (tabs, open chats, recent issues, folded rows) uses `workspaceKey()`; theme and sidebar
   size are shared. Links without a workspace redirect to `/w/main`; `/` opens the one last used. `/join` and `/connect` stand outside
   any (no `basename`, no header).
-- Settings that still reach only the first workspace (integrations, Obsidian plugin, Claude, calendar) are hidden in the others.
+- The Obsidian _plugin_ setting still reaches only the first workspace, so it is hidden in the others.
 - In a test, pick a team with `listTeams(USER)`, not `select().from(teams)`: other tests leave other workspaces behind.
 
 ### Auth and accounts (`apps/server/src/auth.ts`, `auth-core.ts`, `services/users.ts`, `invites.ts`, `routes/auth.ts`, web `AuthGate`, `JoinPage`, `PeopleSettings`)
@@ -224,6 +230,8 @@ migration history) to the hosted one.
   request's origin, `lib/public-origin.ts`), open dynamic client registration, PKCE S256 only, public clients, one
   scope (`tasks`). `/oauth/authorize` validates and redirects to the SPA's `/connect` (inside `AuthGate`, so sign-in
   comes first); Allow is the tRPC `oauth.approve` (session-guarded) — consent never happens without the session.
+  **A connection is for one workspace:** the one in the address (`/mcp/<slug>`, read from the `resource` parameter, which decides; each address is
+  its own issuer, with `/oauth/authorize/<slug>`, for clients that send no `resource`), else the one picked on the consent page. A token at another workspace's address gets 403, and so does one whose workspace the server owner has left.
   Codes/tokens are stored as SHA-256 hashes; access 1h, refresh 90d and rotated on use (consumed by a conditional
   `UPDATE`, so a replay fails). Settings → Claude lists and disconnects clients (deleting the client cascades).
   Mounted only with `API_TOKEN`, like `/mcp`. Vite proxies `/mcp`, `/oauth`, `/.well-known` with `changeOrigin:
@@ -857,7 +865,8 @@ spec: the OpenSpec capability `command-palette`.
 `GET /calendar.ics?token=CALENDAR_TOKEN`: open issues with a due date as all-day iCalendar events (UID = issue
 uuid), which calendar apps subscribe to; Settings shows the URL. One-way and pulled — refresh timing is the calendar
 app's. Unset `CALENDAR_TOKEN` = an HMAC of `SESSION_SECRET` (so hosted it works with no extra setting), or no
-token at all when sign-in is off. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
+token at all when sign-in is off. That is the first workspace's; the others' URL is `?workspace=<slug>&token=` with an HMAC of their id, and
+`CALENDAR_TOKEN` never opens them. A feed ends with the server owner's access to its workspace. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
 test it there. Behavior spec: the OpenSpec capability `calendar-feed`.
 
 ### Agent chat (`services/agent.ts`, `tools.ts`, `routes/agent.ts`, web `components/AgentPanel.tsx`)
@@ -925,7 +934,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 - **zsh globs `workspace:*`**: quote it when adding workspace deps: `pnpm add '@task-app/x@workspace:*'`.
 - **Starting the API twice** fails with EADDRINUSE while the old process keeps serving stale code — check
   `lsof -iTCP:4100 -sTCP:LISTEN` before assuming a restart took effect.
-- **MCP issues carry `url`** (`lib/issue-url.ts`, applied in `mcp-tools.ts` only — the agent chat doesn't get it): `PUBLIC_BASE_URL` + `/issue/<identifier>` on every issue object in a tool result, nested ones too. Built from the setting, never the request's Host; unset = no `url`.
+- **MCP issues carry `url`** (`lib/issue-url.ts`, applied in `mcp-tools.ts` only — the agent chat doesn't get it): `PUBLIC_BASE_URL` + `/w/<slug>` (over HTTP; stdio has none = the first) + `/issue/<identifier>` on every issue object in a tool result, nested ones too. Built from the setting, never the request's Host; unset = no `url`.
 - **Never mount a router-wide `use('*', bearerAuth)`** before the static-file/SPA routes: it also gates the web app
   itself. `routes/connectors.ts` scopes the token check to its own paths for this reason.
 - **Never call `queryClient.clear()` while `AuthGate` is mounted.** It deletes the session query the gate observes,

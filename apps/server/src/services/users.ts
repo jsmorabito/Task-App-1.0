@@ -110,6 +110,23 @@ export async function serverOwner(): Promise<Account> {
   return row;
 }
 
+/**
+ * The workspace with this address, for what acts for the server owner from outside the web app: a
+ * webhook, the API token, the Obsidian sync, a calendar feed, a Claude connection. Null, with nothing to
+ * tell them apart, when there is none and when the server owner isn't in it.
+ */
+export async function serverOwnerWorkspace(
+  workspace: Scope | { slug: string },
+): Promise<(Scope & { slug: string; name: string }) | null> {
+  const person = await personIn((await serverOwner()).id, workspace);
+  if (!person) return null;
+  const [row] = await db
+    .select({ workspaceId: workspaces.id, slug: workspaces.slug, name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, person.workspaceId));
+  return row ?? null;
+}
+
 /** The workspace's owner. */
 export async function ownerUser(scope: Scope, ex: Executor = db): Promise<SessionUser> {
   const [row] = await selectPeople(ex, {}).where(

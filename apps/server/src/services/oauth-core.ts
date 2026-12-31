@@ -39,6 +39,16 @@ export function isValidRedirectUri(value: unknown): value is string {
   }
 }
 
+/**
+ * The workspace named by the address a client is connecting to (RFC 8707 `resource`): `acme` for
+ * `https://…/mcp/acme`, null for the plain `/mcp`. The host isn't checked: a proxy may have changed it,
+ * and the token only works here.
+ */
+export function workspaceOfResource(resource: string | undefined): string | null {
+  if (!resource || !URL.canParse(resource)) return null;
+  return new URL(resource).pathname.match(/^\/mcp\/([^/]+)\/?$/)?.[1] ?? null;
+}
+
 /** Equal timing-safe comparison for secrets of any length. */
 export function safeEqual(a: string, b: string): boolean {
   const ha = createHash('sha256').update(a).digest();

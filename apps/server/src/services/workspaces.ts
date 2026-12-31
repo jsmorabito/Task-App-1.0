@@ -23,9 +23,12 @@ function cleanName(input: string) {
   return name;
 }
 
+/** Whether an address could be a workspace's at all. */
+export const isSlug = (slug: string) => slug.length >= 2 && slug.length <= 40 && SLUG.test(slug);
+
 function cleanSlug(input: string) {
   const slug = input.trim();
-  if (slug.length < 2 || slug.length > 40 || !SLUG.test(slug)) {
+  if (!isSlug(slug)) {
     throw new BadRequestError(
       'Use 2 to 40 lowercase letters, digits and single hyphens for the address',
     );

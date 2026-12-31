@@ -78,6 +78,8 @@ export type ExternalIssueInput = {
 
 /** What the server hands to a connector. Connectors never touch the database directly. */
 export interface ConnectorContext {
+  /** The one workspace everything here reads and writes. `isFirst`: the one from before there were several. */
+  workspace: { id: string; isFirst: boolean };
   /** Create the issue, or update title/description/url if this externalId was seen before. */
   upsertIssue(input: ExternalIssueInput): Promise<{ identifier: string; created: boolean }>;
   getState(): Promise<{ config: Record<string, unknown>; cursor: string | null }>;
@@ -119,6 +121,11 @@ export interface Connector {
   id: string;
   name: string;
   description?: string;
+  /**
+   * For a long-running connector: the environment variable naming the workspace it works in, by its
+   * address. Unset means the first one; a wrong value shows as an error and the connector isn't started.
+   */
+  workspaceSetting?: string;
   /**
    * Long-running connectors start here, once, at server boot. Return a function that stops them.
    * Return nothing when it isn't running (disabled, misconfigured): the server only keeps a database

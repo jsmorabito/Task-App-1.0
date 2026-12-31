@@ -17,6 +17,7 @@ test(
     const { ownerUser } = await import('./users');
     const { runMigrations } = await import('../db/migrate');
     const { db, schema, pool } = await import('../db');
+    const { eq } = await import('drizzle-orm');
     const { createIssue, updateIssue } = await import('./issues');
     const { createProject, deleteProject, purgeProject } = await import('./projects');
     const { ensureDefaultTeam } = await import('./teams');
@@ -97,8 +98,14 @@ test(
       await purgeProject(project.id, USER);
     }
     // Deleting the project for good deletes its entries.
-    assert.equal((await db.select().from(schema.projectUpdates)).length, 0);
-    assert.equal((await db.select().from(schema.projectComments)).length, 0);
+    assert.equal(
+      await db.$count(schema.projectUpdates, eq(schema.projectUpdates.projectId, project.id)),
+      0,
+    );
+    assert.equal(
+      await db.$count(schema.projectComments, eq(schema.projectComments.projectId, project.id)),
+      0,
+    );
     await pool.end();
   },
 );

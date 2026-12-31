@@ -42,13 +42,15 @@ No behavior change; its own commit.
 
 ## 5. PR C: Webhooks, Obsidian, calendar
 
-- [ ] 5.1 Accept `?workspace=` on webhooks and connector pull, and refuse an unknown one. Verify the webhook scenarios, including one external id in two workspaces.
-- [ ] 5.2 Add `OBSIDIAN_WORKSPACE`. Verify against a scratch vault that another workspace's issue writes no note, and that a wrong value shows an error in Settings and syncs nothing.
-- [ ] 5.3 Give each workspace a calendar address. Verify the old one still works and that tokens don't cross.
+- [x] 5.1 Accept `?workspace=` on webhooks and connector pull, and refuse an unknown one. Verify the webhook scenarios, including one external id in two workspaces.
+- [x] 5.2 Add `OBSIDIAN_WORKSPACE`. Verify against a scratch vault that another workspace's issue writes no note, and that a wrong value shows an error in Settings and syncs nothing.
+- [x] 5.3 Give each workspace a calendar address. Verify the old one still works and that tokens don't cross.
 
 ## 6. PR C: Claude
 
-- [ ] 6.1 Tie OAuth codes and tokens to a workspace, add the choice to the consent page and the workspace to Settings' list. Verify that a connection from before the upgrade still works without approving again.
+- [x] 6.1 Tie OAuth codes and tokens to a workspace, add the choice to the consent page and the workspace to Settings' list. Verify that a connection from before the upgrade still works without approving again.
 - [ ] 6.2 Serve `/mcp/<slug>` with its own metadata. Verify with a scripted OAuth client, then try two connectors in Claude; if Claude refuses, record it and keep the choice on `/mcp`.
+  - Built, and verified with a scripted client. Left: two connectors in Claude itself, which needs it deployed.
 - [ ] 6.3 Add `WORKSPACE` for the local MCP server and the workspace to issue URLs. Verify a returned `url` opens the right issue.
+  - Issue URLs are done for `/mcp` (6.1 would have linked to the wrong workspace). Left: `WORKSPACE`.
 - [ ] 6.4 Update CLAUDE.md, the README and `.env.example`, then run `pnpm typecheck`, `pnpm test` and the database tests. Verify Claude, a webhook and a calendar app against two workspaces.

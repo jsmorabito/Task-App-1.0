@@ -28,6 +28,7 @@ import {
   placeIssuesInput,
   removeRelationInput,
   updateIssueInput,
+  descriptionBase,
   updateIssueResourceInput,
 } from '../../services/schemas';
 import { adminProcedure, procedure, router, sessionProcedure } from '../trpc';
@@ -48,7 +49,7 @@ export const issueRouter = router({
     .input(createIssueInput)
     .mutation(({ ctx, input }) => createIssue(input, ctx.actor)),
   update: procedure
-    .input(z.object({ ref: issueRef, patch: updateIssueInput }))
+    .input(z.object({ ref: issueRef, patch: updateIssueInput.extend(descriptionBase) }))
     .mutation(({ ctx, input }) => updateIssue(input.ref, input.patch, ctx.actor)),
   place: procedure
     .input(placeIssuesInput)

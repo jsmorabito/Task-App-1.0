@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./fuzzy-date": "./src/fuzzy-date.ts",
+    "./mentions": "./src/mentions.ts",
     "./sidebar": "./src/sidebar.ts"
   },
   "scripts": {

@@ -1,6 +1,8 @@
 import { cn } from 'cn';
 import { ImagePlus } from 'lucide-react';
-import { useState } from 'react';
+import { splitMentions } from '@task-app/shared/mentions';
+import { Fragment, useState } from 'react';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -93,12 +95,39 @@ export function AddImageButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** A posted comment: plain text, with its images shown. */
+/** Text with its mentions: a link to the page, or a person's name (they have no page). */
+function MentionText({ text }: { text: string }) {
+  return splitMentions(text).map((part, i) =>
+    'text' in part ? (
+      <Fragment key={i}>{part.text}</Fragment>
+    ) : part.kind === 'person' ? (
+      <span key={i} className="font-medium">
+        {part.label}
+      </span>
+    ) : (
+      <Link
+        key={i}
+        to={`/${part.kind}/${part.ref}`}
+        className="font-medium underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
+      >
+        {part.label}
+      </Link>
+    ),
+  );
+}
+
+/** A posted comment: plain text, with its images and mentions shown. */
 export function CommentBody({ body, className }: { body: string; className?: string }) {
   return (
     <div className={className}>
       {splitImages(body).map((part, i) =>
-        'text' in part ? <span key={i}>{part.text}</span> : <IssueImage key={i} {...part} />,
+        'text' in part ? (
+          <span key={i}>
+            <MentionText text={part.text} />
+          </span>
+        ) : (
+          <IssueImage key={i} {...part} />
+        ),
       )}
     </div>
   );

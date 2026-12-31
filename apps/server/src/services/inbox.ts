@@ -1,11 +1,13 @@
-import { sql } from 'drizzle-orm';
+import { mentionedPeople } from '@task-app/shared/mentions';
+import { and, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { withPeople } from './people';
 import { getIssuesByIds, resolveIssueRef } from './issues';
 import type { PersonScope } from './scope';
+import { ofPerson } from './scoped';
 import { DIRECT_SOURCES, OWN_SOURCES } from './sources';
 
-const { inboxState } = schema;
+const { assignees, inboxState } = schema;
 
 const LIMIT = 100;
 
@@ -94,6 +96,11 @@ export async function listInbox(who: PersonScope) {
     ).map((i) => [i.id, i]),
   );
 
+  const [me] = await db
+    .select({ id: assignees.id })
+    .from(assignees)
+    .where(and(ofPerson(assignees, who), eq(assignees.kind, 'person')));
+
   return latest.flatMap((r) => {
     const issue = issuesById.get(r.issue_id);
     if (!issue) return [];
@@ -109,6 +116,8 @@ export async function listInbox(who: PersonScope) {
           from: r.from,
           to: r.to,
           body: r.body,
+          /** The comment asks for them by name. */
+          mentionsMe: !!me && mentionedPeople(r.body ?? '').includes(me.id),
           source: r.source,
           by: r.by,
           createdAt: r.created_at,

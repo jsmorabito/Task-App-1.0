@@ -13,6 +13,7 @@ import { env, isProduction } from './env';
 import { agentRoutes } from './routes/agent';
 import { authRoutes } from './routes/auth';
 import { calendarRoutes } from './routes/calendar';
+import { clientErrorRoutes } from './routes/client-errors';
 import { connectorRoutes } from './routes/connectors';
 import { fileRoutes } from './routes/files';
 import { mcpRoutes } from './routes/mcp';
@@ -50,6 +51,7 @@ app.route('/', mcpRoutes); // /mcp — bearer API_TOKEN or an OAuth access token
 app.route('/', oauthRoutes); // /oauth/*, /.well-known/oauth-* — the connector sign-in
 app.route('/', calendarRoutes); // /calendar.ics — ?token=CALENDAR_TOKEN
 app.route('/', agentRoutes); // /agent/chat — the in-app agent, browser session only
+app.route('/', clientErrorRoutes); // /client-errors — a page that crashed in someone's browser
 app.route('/', fileRoutes); // /files — images in issues, for people in their workspace
 
 // ── Web app ─────────────────────────────────────────────────────────────────────

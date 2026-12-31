@@ -332,7 +332,8 @@ export const TOOLS: ToolDef[] = [
   tool({
     name: 'add_comment',
     write: true,
-    description: 'Add a Markdown comment to an issue.',
+    description:
+      'Add a Markdown comment to an issue. `[@Name](/person/<assignee id>)` (ids: list_assignees) mentions a person: it reaches their inbox.',
     input: { ref: issueRef, body: z.string().min(1) },
     run: async ({ ref, body }, ctx) => await addComment(ref, body, ctx),
   }),

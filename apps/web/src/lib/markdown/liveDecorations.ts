@@ -10,7 +10,7 @@ import {
 } from '@codemirror/view';
 import { openLightbox } from '../lightbox';
 import { isImagePath, unescapeAlt } from './images';
-import { isInternalPath, mentionChipRenderer } from './mentions';
+import { isMentionPath, mentionChipRenderer } from './mentions';
 import { toggleTaskMarker } from './taskToggle';
 
 /** Renders a hidden bullet/ordered marker as a plain glyph. Ordered numbers show the literal
@@ -47,7 +47,7 @@ class MentionWidget extends WidgetType {
     const el = document.createElement('span');
     el.className = 'cm-md-mention';
     el.dataset.href = this.href;
-    const [, kind, ref] = /^\/(issue|project|initiative)\/(.+)$/.exec(this.href)!;
+    const [, kind, ref] = /^\/(issue|project|initiative|person)\/(.+)$/.exec(this.href)!;
     const render = view.state.facet(mentionChipRenderer);
     if (render) this.cleanup = render(el, kind as 'issue', decodeURIComponent(ref!), this.label);
     else el.textContent = this.label;
@@ -225,8 +225,8 @@ function build(view: EditorView): DecorationSet {
 
         if (node.type.name === 'Link') {
           const url = node.node.getChild('URL');
-          if (!url || !isInternalPath(doc.sliceString(url.from, url.to))) return;
-          // A mention of an issue/project/initiative: a chip showing only its label, until the
+          if (!url || !isMentionPath(doc.sliceString(url.from, url.to))) return;
+          // A mention (an issue, project, initiative or person): a chip showing only its label, until the
           // cursor is on the line (then the raw `[TSK-1](/issue/TSK-1)` can be edited).
           const open = node.node.firstChild;
           const close = node.node.getChild('URL')?.prevSibling?.prevSibling;

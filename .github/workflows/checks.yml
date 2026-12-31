@@ -1,0 +1,46 @@
+# Runs on every push. Render deploys `main` only once this passes (`autoDeployTrigger: checksPass` in
+# render.yaml), so a push that breaks something never reaches the people using the app.
+name: Checks
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: taskapp_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d taskapp_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:format
+      - run: pnpm typecheck
+      - run: pnpm test
+        env:
+          # Without this the database tests skip themselves.
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/taskapp_test
+      - run: pnpm build

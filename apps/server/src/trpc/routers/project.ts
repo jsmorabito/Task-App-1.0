@@ -17,6 +17,7 @@ import {
   listProjectsInput,
   projectRef,
   updateProjectInput,
+  descriptionBase,
 } from '../../services/schemas';
 import { adminProcedure, procedure, router } from '../trpc';
 
@@ -32,7 +33,7 @@ export const projectRouter = router({
     .input(createProjectInput)
     .mutation(({ ctx, input }) => createProject(input, ctx.actor)),
   update: procedure
-    .input(z.object({ id: projectRef, patch: updateProjectInput }))
+    .input(z.object({ id: projectRef, patch: updateProjectInput.extend(descriptionBase) }))
     .mutation(({ ctx, input }) => updateProject(input.id, input.patch, ctx.actor)),
   delete: procedure
     .input(z.object({ id: projectRef }))

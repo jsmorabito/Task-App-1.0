@@ -15,6 +15,7 @@ import {
   initiativeRef,
   listInitiativesInput,
   updateInitiativeInput,
+  descriptionBase,
 } from '../../services/schemas';
 import { adminProcedure, procedure, router } from '../trpc';
 
@@ -29,7 +30,7 @@ export const initiativeRouter = router({
     .input(createInitiativeInput)
     .mutation(({ ctx, input }) => createInitiative(input, ctx.actor)),
   update: procedure
-    .input(z.object({ id: initiativeRef, patch: updateInitiativeInput }))
+    .input(z.object({ id: initiativeRef, patch: updateInitiativeInput.extend(descriptionBase) }))
     .mutation(({ ctx, input }) => updateInitiative(input.id, input.patch, ctx.actor)),
   // Permanent (initiatives have no trash), so an admin's call.
   delete: adminProcedure

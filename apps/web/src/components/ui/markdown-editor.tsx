@@ -1,8 +1,8 @@
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, placeholder as placeholderExt } from '@codemirror/view';
 import { cn } from 'cn';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useImperativeHandle, useRef } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { createRoot } from 'react-dom/client';
 import { MentionChip } from '@/components/MentionChip';
@@ -16,7 +16,8 @@ import { imagesAdded, imageUploads, pickImages } from '@/lib/markdown/imageUploa
 import { taskToggled } from '@/lib/markdown/liveDecorations';
 import type { MentionItem } from '@/lib/markdown/mentions';
 import { uploadImage } from '@/lib/imageUpload';
-import { toast } from '@/lib/toast';
+import { editorText, SharedText, smallestChange } from '@/lib/sharedText';
+import { isConflict, toast } from '@/lib/toast';
 import { useTRPC } from '@/lib/trpc';
 import { appUrl } from '@/lib/workspace';
 
@@ -27,9 +28,16 @@ export type MarkdownEditorHandle = {
 };
 
 export type MarkdownEditorProps = {
-  /** Uncontrolled: set once, on mount, like a `<textarea defaultValue>`. */
+  /**
+   * Uncontrolled: the saved text. When it changes (a colleague's edit), a field nobody is editing
+   * shows the new one.
+   */
   defaultValue?: string;
-  onBlur?: (value: string) => void;
+  /**
+   * With `defaultValue`: saves an edit, when focus leaves or the field unmounts. `base` is the saved
+   * text the edit started from, which the server checks (undefined = save it whatever is there).
+   */
+  onSave?: (value: string, base: string | undefined) => Promise<unknown>;
   /** Controlled: resynced into the document whenever it changes from outside. */
   value?: string;
   onChange?: (value: string) => void;
@@ -50,6 +58,8 @@ export type MarkdownEditorProps = {
   toolbar?: ToolbarPlacement;
   /** Takes pasted, dropped and picked images. Read once, on mount. Every editor shows them. */
   images?: boolean;
+  /** Offers colleagues in the `@` menu: for issue comments, where a mention reaches them. */
+  mentionPeople?: boolean;
   /** Whether images are uploading: don't send the text yet, they aren't in it. */
   onUploading?: (busy: boolean) => void;
   ref?: React.Ref<MarkdownEditorHandle>;
@@ -72,9 +82,17 @@ function issueItem(i: { identifier: string; title: string; state: { type: string
   };
 }
 
+/** Puts the saved text in, leaving the cursor where it was; not an edit, so not one to undo. */
+function showSaved(view: EditorView, text: string) {
+  view.dispatch({
+    changes: smallestChange(view.state.doc.toString(), editorText(text)),
+    annotations: Transaction.addToHistory.of(false),
+  });
+}
+
 function MarkdownEditor({
   defaultValue,
-  onBlur,
+  onSave,
   value,
   onChange,
   placeholder,
@@ -87,16 +105,22 @@ function MarkdownEditor({
   toolbar,
   images,
   onUploading,
+  mentionPeople,
   ref,
 }: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const conflictId = useRef(useId());
   const ariaLabelCompartment = useRef(new Compartment());
   const placeholderCompartment = useRef(new Compartment());
   const disabledCompartment = useRef(new Compartment());
   const lastEmitted = useRef(value ?? defaultValue ?? '');
   const onChangeRef = useRef(onChange);
-  const onBlurRef = useRef(onBlur);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  const savedRef = useRef(defaultValue ?? '');
+  savedRef.current = defaultValue ?? '';
+  const sharedRef = useRef<SharedText | null>(null);
   const onUploadingRef = useRef(onUploading);
   onUploadingRef.current = onUploading;
   const trpc = useTRPC();
@@ -111,15 +135,21 @@ function MarkdownEditor({
     const cached = mentionItems.current;
     if (cached && Date.now() - cached.at < 30_000) return cached.load;
     const load = (async (): Promise<MentionItem[]> => {
-      const [issues, projects, initiatives] = await Promise.all([
+      const [issues, projects, initiatives, people] = await Promise.all([
         queryClient.fetchQuery({
           ...trpc.issue.list.queryOptions({ limit: 500 }),
           staleTime: 30_000,
         }),
         queryClient.fetchQuery({ ...trpc.project.list.queryOptions(), staleTime: 30_000 }),
         queryClient.fetchQuery({ ...trpc.initiative.list.queryOptions(), staleTime: 30_000 }),
+        mentionPeople
+          ? queryClient.fetchQuery({ ...trpc.assignee.list.queryOptions(), staleTime: 30_000 })
+          : [],
       ]);
       return [
+        ...people
+          .filter((p) => p.kind === 'person' && !p.isMe)
+          .map((p) => ({ kind: 'person' as const, ref: p.id, label: p.name })),
         ...issues.map((i) => issueItem(i)),
         ...projects.map((p) => ({
           kind: 'project' as const,
@@ -143,11 +173,50 @@ function MarkdownEditor({
     return load;
   });
   onChangeRef.current = onChange;
-  onBlurRef.current = onBlur;
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const shared = new SharedText(
+      savedRef.current,
+      async (text, base) => onSaveRef.current?.(text, base),
+      (error, text) => {
+        if (!isConflict(error)) return; // the failed mutation says so itself
+        const save = onSaveRef.current;
+        // Fetch theirs first, so "Use theirs" has it.
+        void queryClient.invalidateQueries().finally(() => {
+          toast.warning((error as Error).message, {
+            id: conflictId.current,
+            description: 'Your version isn’t saved yet. Keep yours, or use theirs?',
+            duration: Infinity,
+            action: {
+              label: 'Keep mine',
+              onClick: () =>
+                void save?.(text, undefined).then(
+                  () => shared.settle(text),
+                  () => {},
+                ),
+            },
+            cancel: {
+              label: 'Use theirs',
+              onClick: () => {
+                shared.settle(savedRef.current);
+                if (viewRef.current) showSaved(viewRef.current, savedRef.current);
+              },
+            },
+          });
+        });
+      },
+      (saved) => {
+        const view = viewRef.current;
+        const next = view && shared.incoming(saved, view.state.doc.toString());
+        if (view && next != null) showSaved(view, next);
+      },
+    );
+    sharedRef.current = shared;
+    const commit = (text: string) => {
+      if (onSaveRef.current) void shared.commit(text);
+    };
     const state = EditorState.create({
       doc: lastEmitted.current,
       extensions: [
@@ -212,12 +281,12 @@ function MarkdownEditor({
               (t) => t.annotation(taskToggled) || t.annotation(imagesAdded),
             );
             if (!u.view.hasFocus && saves) {
-              onBlurRef.current?.(text);
+              commit(text);
             }
           }
         }),
         EditorView.domEventHandlers({
-          blur: (_event, view) => onBlurRef.current?.(view.state.doc.toString()),
+          blur: (_event, view) => commit(view.state.doc.toString()),
         }),
       ],
     });
@@ -227,18 +296,26 @@ function MarkdownEditor({
       // `blur` only fires if the view still has focus when it's removed, and CodeMirror's own
       // listener for it is torn down by `destroy()` before that's guaranteed to happen (e.g. an
       // SPA route change that unmounts this component without the user clicking away first) — so
-      // an uncontrolled field's `onBlur`-only save must also be flushed unconditionally here.
-      onBlurRef.current?.(view.state.doc.toString());
+      // an uncontrolled field's save-on-blur must also be flushed unconditionally here.
+      commit(view.state.doc.toString());
       forgetEditor(view);
       onUploadingRef.current?.(false);
       view.destroy();
       viewRef.current = null;
     };
-    // The view is created once from `defaultValue`/the initial `value` — later `defaultValue`
-    // changes are ignored (matches uncontrolled <textarea> semantics; every uncontrolled call
-    // site already remounts via `key` on identity change). Controlled `value` changes resync below.
+    // The view is created once from `defaultValue`/the initial `value`; later changes of either are
+    // taken in below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The saved text changed: shown if nobody is editing here.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || value !== undefined) return;
+    const next = sharedRef.current?.incoming(defaultValue ?? '', view.state.doc.toString());
+    if (next != null) showSaved(view, next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultValue]);
 
   // Controlled resync: only when `value` changes from something other than what this editor
   // itself just emitted, so typing doesn't fight the cursor position on every keystroke.

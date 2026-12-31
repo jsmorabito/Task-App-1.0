@@ -61,6 +61,9 @@ export const createIssueInput = z.object({
 export type CreateIssueInput = z.infer<typeof createIssueInput>;
 
 // `null` clears a nullable field; leaving a field out leaves it unchanged.
+/** The web's only (services/description-base.ts): not part of what Claude is offered. */
+export const descriptionBase = { descriptionBase: z.string().nullable().optional() };
+
 export const updateIssueInput = z.object({
   // Moves the issue to another team (by id or key): it gets that team's next identifier (the old
   // one keeps resolving), the status of the same name or type there, and that team's labels.

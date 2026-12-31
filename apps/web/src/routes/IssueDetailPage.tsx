@@ -43,7 +43,7 @@ import { IssueActivity } from '../components/IssueActivity';
 import { AddImageButton } from '../components/IssueImage';
 import { SubscribeControl } from '../components/SubscribeControl';
 import { SubIssues } from '../components/SubIssues';
-import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import { InlineMarkdownEditor, SavedInput } from '../components/InlineField';
 import {
   AddLinkShortcut,
   IssueResources,
@@ -67,6 +67,7 @@ import { TrashedBanner, useTrashActions } from '../components/TrashedBanner';
 import { TriageBanner } from '../components/Triage';
 import { recordRecentIssue } from '../lib/recentIssues';
 import { useTabTitle } from '../lib/tabs';
+import { isGone } from '../lib/liveQueries';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { isSubmitChord, SHORTCUTS } from '../lib/shortcuts';
@@ -87,10 +88,10 @@ export function IssueDetailPage() {
   }, [issueId]);
 
   if (isPending) return <Loading className="p-6" />;
-  if (error) {
+  if (!issue || isGone(error)) {
     return (
       <div className="p-6 text-sm">
-        <p className="text-destructive">{error.message}</p>
+        <p className="text-destructive">{error?.message}</p>
         <Link to="/" className="text-primary hover:underline">
           Back to all issues
         </Link>
@@ -144,6 +145,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   );
 
   const patch = (p: IssuePatch) => update.mutate({ ref: issue.id, patch: p });
+  const saveDescription = (value: string, descriptionBase?: string) =>
+    update.mutateAsync({ ref: issue.id, patch: { description: value || null, descriptionBase } });
   const onDelete = () => remove.mutate({ ref: issue.id });
 
   const move = useMoveToTeam();
@@ -222,6 +225,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
       <IssuePhoneView
         issue={issue}
         patch={patch}
+        saveDescription={saveDescription}
         onDelete={onDelete}
         onMoveToTeam={moveToTeam}
         onComment={(body) => addComment.mutateAsync({ ref: issue.id, body })}
@@ -333,13 +337,10 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             )}
           </div>
 
-          <InlineInput
+          <SavedInput
             ref={titleRef}
-            defaultValue={issue.title}
-            onBlur={(e) => {
-              const title = e.target.value.trim();
-              if (title && title !== issue.title) patch({ title });
-            }}
+            value={issue.title}
+            onSave={(title) => patch({ title })}
             className="text-xl font-semibold tracking-tight desk:text-xl"
           />
 
@@ -357,9 +358,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           <InlineMarkdownEditor
             ref={descriptionRef}
             defaultValue={issue.description ?? ''}
-            onBlur={(value) =>
-              value !== (issue.description ?? '') && patch({ description: value || null })
-            }
+            onSave={saveDescription}
             placeholder="Add a description…"
             images
             rows={10}
@@ -389,6 +388,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                     sendComment();
                   }}
                   placeholder="Leave a comment…"
+                  mentionPeople
                   images
                   onUploading={setUploading}
                   rows={3}

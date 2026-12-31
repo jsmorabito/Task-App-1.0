@@ -1,7 +1,7 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { z, ZodError } from 'zod';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../services/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../services/errors';
 import type { PersonActor } from '../services/actor';
 import { NO_WORKSPACE, type RequestAuth } from '../auth';
 import { isAdmin } from '../services/users';
@@ -28,6 +28,9 @@ const mapDomainErrors = t.middleware(async ({ next }) => {
     }
     if (cause instanceof ForbiddenError) {
       throw new TRPCError({ code: 'FORBIDDEN', message: cause.message });
+    }
+    if (cause instanceof ConflictError) {
+      throw new TRPCError({ code: 'CONFLICT', message: cause.message });
     }
     if (cause instanceof BadRequestError) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: cause.message });

@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { hashPassword } from '../auth-core';
 import { db, schema, type Executor } from '../db';
+import { nameOwner } from './assignees';
 import { BadRequestError, ForbiddenError, NotFoundError } from './errors';
 import { generateToken, hashToken } from './oauth-core';
 import type { Scope } from './scope';
@@ -43,11 +44,9 @@ export async function createInvite(
   { email, role }: { email: string; role: 'admin' | 'member' },
 ) {
   const owner = await ownerUser(by);
-  // With a second account, the password alone no longer says who is signing in, and "Me" is nobody's name.
-  if (!owner.email) throw new BadRequestError('Set your email first: you will sign in with it');
-  if (owner.name.toLowerCase() === 'me') {
-    throw new BadRequestError('Choose your name first: "Me" would be confusing with two people');
-  }
+  // With a second account, the password alone no longer says who is signing in.
+  const { email: ownerEmail } = owner;
+  if (!ownerEmail) throw new BadRequestError('Set your email first: you will sign in with it');
   await assertServerOwnerHasEmail();
   // Only about this workspace: an account elsewhere is none of the inviter's business.
   const [here] = await db
@@ -64,7 +63,7 @@ export async function createInvite(
   }
   const token = generateToken(32);
   const clean = email.trim().toLowerCase();
-  await db.transaction(async (tx) => {
+  const ownerName = await db.transaction(async (tx) => {
     // Inviting again replaces this workspace's earlier link.
     await tx
       .delete(accountLinks)
@@ -85,8 +84,10 @@ export async function createInvite(
       createdBy: by.id,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS),
     });
+    return nameOwner(tx, { ...owner, userId: owner.id, email: ownerEmail });
   });
-  return { token };
+  // `named`: what the owner is called from now on, when this gave them their name.
+  return { token, named: ownerName === owner.name ? null : ownerName };
 }
 
 /** Invites nobody has used yet. Never includes the link: only its hash is kept. */

@@ -129,11 +129,14 @@ test(
       await owner.post('/auth/login', { password: OWNER_PASSWORD });
     });
 
-    await t.test('inviting needs the owner to have an email and a name', async () => {
+    await t.test('inviting needs the owner to have an email, and names them after it', async () => {
       const invite = { email: 'sam@example.com', role: 'member' as const };
       await assert.rejects((await owner.api()).user.invite(invite), /email first/);
       await owner.post('/auth/email', { current: OWNER_PASSWORD, email: 'Ana@Example.com' });
-      await assert.rejects((await owner.api()).user.invite(invite), /name first/);
+      const first = await (await owner.api()).user.invite(invite);
+      assert.equal(first.named, 'Ana');
+      assert.equal((await owner.session()).user.name, 'Ana');
+      assert.equal((await (await owner.api()).user.invite(invite)).named, null);
       await (await owner.api()).assignee.setMyName({ name: 'Ana' });
       assert.equal((await browser().session()).passwordOnly, false);
       assert.equal((await browser().post('/auth/login', { password: OWNER_PASSWORD })).status, 401);

@@ -4,6 +4,7 @@ import { InitiativeStatusIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 /** An issue / project / initiative mention inside markdown text: status icon, identifier, title. */
 export function MentionChip({ item, fallback }: { item?: MentionItem; fallback: string }) {
   if (!item) return <span className="truncate">{fallback}</span>;
+  if (item.kind === 'person') return <span className="truncate">@{item.label}</span>;
   const status = item.status;
   return (
     <>

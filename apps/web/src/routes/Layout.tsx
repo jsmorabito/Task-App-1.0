@@ -22,7 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate, useParams } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -45,6 +45,7 @@ import { RelationDialogHost } from '../components/IssueRelations';
 import { TriageDialogHost } from '../components/Triage';
 import { SidebarNavLink, SidebarTeamLink } from '../components/SidebarContextMenu';
 import { SidebarFavorites } from '../components/SidebarFavorites';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { CustomizeSidebarDialog, SidebarMore, SidebarPages } from '../components/SidebarPages';
 import { SidebarSection } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
@@ -122,6 +123,7 @@ export function Layout() {
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const [foldedTeams, toggleTeamFold] = useFoldedTeams(teams);
   const { teamKey } = useParams();
+  const { pathname } = useLocation();
   const currentTeamId = teams?.find((t) => t.key === teamKey)?.id;
   const teamRows = useMemo(
     () => foldTeams(teams ?? [], foldedTeams, currentTeamId),
@@ -573,7 +575,9 @@ export function Layout() {
             data-scroll-container
             className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] desk:pb-0"
           >
-            <Outlet />
+            <ErrorBoundary page={pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
         </div>
         {agentOffered && <AgentBar keep={agentInSidebar} />}

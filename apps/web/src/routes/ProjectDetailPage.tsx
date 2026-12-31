@@ -56,7 +56,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { Field } from '../components/Field';
 import { DateRangeChip, FuzzyDateField } from '../components/FuzzyDateFields';
-import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import { InlineMarkdownEditor, SavedInput } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { ProjectActivity } from '../components/ProjectActivity';
@@ -65,6 +65,7 @@ import { ProjectGoal } from '../components/ProjectGoal';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { ProjectTrashedBanner, useRestoreProject } from '../components/ProjectTrash';
 import { agentPanel } from '../lib/agentPanel';
+import { isGone } from '../lib/liveQueries';
 import { useAgentOffered } from '../lib/sidebar';
 import { useFavoriteToggle } from '../lib/favorites';
 import { SHORTCUTS } from '../lib/shortcuts';
@@ -101,6 +102,7 @@ type ProjectTabContext = {
   /** Milestones, issues and the project itself embed each other's names/status, so refresh all. */
   refresh: () => Promise<unknown>;
   patch: (p: Parameters<ReturnType<typeof useUpdateProject>['mutate']>[0]['patch']) => void;
+  saveDescription: (value: string, base?: string) => Promise<unknown>;
 };
 const useProjectTab = () => useOutletContext<ProjectTabContext>();
 
@@ -132,10 +134,10 @@ export function ProjectDetailPage() {
   }, [id, tab, queryClient, trpc]);
 
   if (isPending) return <Loading className="p-6" />;
-  if (error) {
+  if (!project || isGone(error)) {
     return (
       <div className="p-6 text-sm">
-        <p className="text-destructive">{error.message}</p>
+        <p className="text-destructive">{error?.message}</p>
         <Link to="/projects" className="text-primary hover:underline">
           Back to all projects
         </Link>
@@ -195,7 +197,12 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const [deleting, setDeleting] = useState(false);
 
   const patch: ProjectTabContext['patch'] = (p) => update.mutate({ id: project.id, patch: p });
-  const context: ProjectTabContext = { project, phone, refresh, patch };
+  const saveDescription: ProjectTabContext['saveDescription'] = (value, descriptionBase) =>
+    update.mutateAsync({
+      id: project.id,
+      patch: { description: value || null, descriptionBase },
+    });
+  const context: ProjectTabContext = { project, phone, refresh, patch, saveDescription };
 
   // Linear's project shortcuts (desktop).
   const [picker, setPicker] = useState<'status' | 'start' | 'target' | 'initiatives'>();
@@ -229,12 +236,9 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   );
 
   const title = (
-    <InlineInput
-      defaultValue={project.name}
-      onBlur={(e) => {
-        const name = e.target.value.trim();
-        if (name && name !== project.name) patch({ name });
-      }}
+    <SavedInput
+      value={project.name}
+      onSave={(name) => patch({ name })}
       enterKeyHint={phone ? 'done' : undefined}
       onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
       className={
@@ -412,24 +416,16 @@ function ProjectTabs({ projectId, phone }: { projectId: string; phone?: boolean 
 
 /** Overview: the description and the milestones. */
 export function ProjectOverviewTab() {
-  const { project, phone, refresh, patch } = useProjectTab();
+  const { project, phone, refresh, saveDescription } = useProjectTab();
   const trpc = useTRPC();
   const { data: milestones } = useQuery(
     trpc.milestone.list.queryOptions({ projectId: project.id }),
   );
 
-  // Read at blur time, not from the closure: a remount (the `key` below) flushes the old editor's
-  // `onBlur` with the description it was created from, which would save the same text again.
-  const saved = useRef(project.description ?? '');
-  saved.current = project.description ?? '';
-
   const description = (
     <InlineMarkdownEditor
-      // Keyed by value, so a save that lands after this tab mounted (or an edit from elsewhere)
-      // resets the uncontrolled field instead of leaving stale text that a blur would save back.
-      key={project.description ?? ''}
       defaultValue={project.description ?? ''}
-      onBlur={(value) => value !== saved.current && patch({ description: value || null })}
+      onSave={saveDescription}
       placeholder="Add a description…"
       rows={phone ? undefined : 6}
       toolbar={phone ? 'floating' : undefined}
@@ -1017,16 +1013,10 @@ function MilestoneRow({
         <GripVertical />
       </Button>
       <MilestoneIcon progress={m.progress} />
-      <InlineInput
-        // Keyed by name, so a rename from elsewhere resets the uncontrolled field.
-        key={m.name}
-        defaultValue={m.name}
+      <SavedInput
+        value={m.name}
+        onSave={onRename}
         aria-label="Milestone name"
-        onBlur={(e) => {
-          const next = e.target.value.trim();
-          if (next && next !== m.name) onRename(next);
-          else e.target.value = m.name;
-        }}
         enterKeyHint={phone ? 'done' : undefined}
         onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
         className={cn('min-w-0 flex-1', phone ? 'h-9 text-base desk:text-base' : 'h-7 text-sm')}

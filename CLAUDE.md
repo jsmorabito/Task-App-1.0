@@ -157,6 +157,9 @@ fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can cr
   aren't in give the same 404 (and one web page, `NoAccess`). An OAuth token carries its own. Outside the web app
   the lookup is `serverOwnerWorkspace(slug)`: a workspace the server owner is in, else null (refuse; never fall back to the first).
   Webhooks, `/connectors/:id/pull` and `/calendar.ics` take `?workspace=<slug>`, MCP `/mcp/<slug>`; the stdio server is the first's only.
+- **Deleting a workspace** (`services/delete-workspace.ts`, Settings → Workspace) is its owner's alone, by typing its name, and permanent. Refused
+  for the first workspace, for one a long-running connector works in, and for the owner's only one. A new table with a `workspace_id` goes in its
+  `CONTENTS`, or `workspaces.db.test.ts` fails if the test puts a row in it: add one there too.
 - **Server owner ≠ workspace owner.** The server owner sees every workspace's name and every account (`server-admin.ts`, Settings →
   Server) and can suspend accounts, but can't open a workspace they aren't in. `claude-code` (their Claude plan) answers nobody else.
 - **Web:** the workspace is the router's `basename` (`/w/<slug>`), read once at load; switching is a full page load
@@ -193,7 +196,7 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
 - **`OWNER_PASSWORD_HASH` seeds the owner's password** at boot (`applyOwnerPassword`), once per value (`seed_hash`): a
   password changed in Settings survives restarts, and setting a new hash is the way back in after losing it; it also clears the
   owner's email (never verified, so it may be a typo). While the owner has no email, an address nobody else has signs in as
-  the owner (`signInAccount`), and the login page asks for the password alone if there is no other account (`passwordOnly`); inviting requires an email and a name other than "Me".
+  the owner (`signInAccount`), and the login page asks for the password alone if there is no other account (`passwordOnly`); inviting requires an email, and an owner still called "Me" is named after it (`nameOwner`).
 - **Invites and resets** (`account_links`): single-use `/join#<token>` links an admin sends themselves (no email service),
   7 days / 24 hours, stored as SHA-256 hashes, consumed by a conditional `UPDATE` inside the join transaction (a taken name
   rolls back, so the link still works). Unused ones die with their creator's admin role or access. An invite is for one workspace; an
@@ -222,6 +225,9 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
   the login screen ~7s).
 
 ### Deploy (`Dockerfile`, `render.yaml`)
+
+Every push runs `.github/workflows/checks.yml` (format, types, all tests with a database, build), and Render deploys `main` only when it
+passes (`autoDeployTrigger: checksPass`).
 
 One image, one process: the API also serves the built SPA (`main.ts` mounts `apps/web/dist` when it exists), so
 there's a single origin and no CORS. Migrations run on boot. `render.yaml` is a Render Blueprint: **one web service
@@ -664,6 +670,21 @@ Pasted, dropped or picked images in issue descriptions and comments. The bytes a
   takes base64 or a public URL (`fetchPublicFile`, the link previews' SSRF guard) and returns Markdown, or appends it to issue `ref`;
   it refuses a damaged file and strips a JPEG's metadata (`image-file.ts`).
 - **Obsidian** notes show them as embeds: see the connector's invariants. Plan: the OpenSpec change `issue-images`.
+
+### Working in one workspace at the same time
+
+- **Saved text fields** (`lib/sharedText.ts`, `ui/markdown-editor.tsx`, `SavedInput` in `InlineField.tsx`): a field holds what the edit
+  started from. Untouched, it follows the saved text; **never compare a blur's value with the latest saved text**: a page merely open would
+  put a colleague's change back (it did). A description is saved with `defaultValue` + `onSave(value, base)`, which sends `descriptionBase`;
+  the server refuses it with CONFLICT if the text changed since (`services/description-base.ts`) and the editor's toast asks which to keep.
+  Titles and names use `SavedInput`: the last real edit wins. MCP and connectors send no base.
+- **Lists refresh every 30s** while on screen (`lib/liveQueries.ts`): add a query there if others can change what it shows.
+- **Mentions** (`@task-app/shared/mentions`): links, `[TSK-1](/issue/TSK-1)` and `[@Sam](/person/<assignee id>)`. People are offered only in
+  issue comments (`mentionPeople`), because only there does a mention reach anyone: `insertComment` subscribes them, also after an
+  unsubscribe. Posted comments draw them with `CommentBody`, one-line previews with `nameMentions`.
+- **Times that are compared come from the server's clock** (`new Date()`), never one from it and one from SQL's `now()`: the two differ.
+- **A crash** shows `ErrorBoundary` (around the page, and at the root) and is logged by the server as `Browser crash:` (`routes/client-errors.ts`).
+- **A new workspace** opens on `Welcome` (`components/GetStarted.tsx`); its first steps stay above the list until dismissed (`lib/getStarted.ts`).
 
 ### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
 

@@ -1,0 +1,4 @@
+# Written by tools, or (openspec) kept in the OpenSpec CLI's own layout.
+pnpm-lock.yaml
+apps/server/src/db/migrations/
+openspec/

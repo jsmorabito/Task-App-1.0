@@ -38,7 +38,7 @@ import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
 import { useSubscription } from '../components/SubscribeControl';
-import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import { InlineMarkdownEditor, SavedInput } from '../components/InlineField';
 import {
   IssueRelations,
   openRelationDialog,
@@ -76,6 +76,7 @@ import type { IssuePatch } from './IssueDetailPage';
 export function IssuePhoneView({
   issue,
   patch,
+  saveDescription,
   onDelete,
   onMoveToTeam,
   onComment,
@@ -83,6 +84,7 @@ export function IssuePhoneView({
 }: {
   issue: IssueDetail;
   patch: (p: IssuePatch) => void;
+  saveDescription: (value: string, base?: string) => Promise<unknown>;
   onDelete: () => void;
   onMoveToTeam: (teamId: string) => void;
   onComment: (body: string) => Promise<unknown>;
@@ -125,12 +127,9 @@ export function IssuePhoneView({
       <div inert={trashed} className={cn(trashed && 'opacity-60')}>
         <div className="px-4">
           <div className="mt-1 font-mono text-sm text-muted-foreground">{issue.identifier}</div>
-          <InlineInput
-            defaultValue={issue.title}
-            onBlur={(e) => {
-              const title = e.target.value.trim();
-              if (title && title !== issue.title) patch({ title });
-            }}
+          <SavedInput
+            value={issue.title}
+            onSave={(title) => patch({ title })}
             enterKeyHint="done"
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             className="mt-1 text-2xl font-semibold tracking-tight desk:text-2xl"
@@ -202,9 +201,7 @@ export function IssuePhoneView({
         <div className="px-4">
           <InlineMarkdownEditor
             defaultValue={issue.description ?? ''}
-            onBlur={(value) =>
-              value !== (issue.description ?? '') && patch({ description: value || null })
-            }
+            onSave={saveDescription}
             placeholder="Add description…"
             rows={3}
             images
@@ -464,6 +461,7 @@ function CommentComposer({
       </Button>
       <MarkdownEditor
         ref={editorRef}
+        mentionPeople
         images
         onUploading={setUploading}
         value={body}

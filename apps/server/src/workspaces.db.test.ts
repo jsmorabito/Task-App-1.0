@@ -369,6 +369,99 @@ test(
       ]);
     });
 
+    await t.test(
+      'its owner deletes a workspace, with everything in it and nothing else',
+      async () => {
+        const slug = `gone-${stamp}`;
+        const boss = await newcomer('boss');
+        const bossHome = await boss.api();
+        await bossHome.workspace.create({ name: 'Gone', slug, teamKey: 'GON' });
+        const api = await boss.api(slug);
+        const [row] = await db
+          .select()
+          .from(schema.workspaces)
+          .where(eq(schema.workspaces.slug, slug));
+        const workspaceId = row!.id;
+
+        // Someone who is only there, and an admin who has another workspace too.
+        const { token } = await api.user.invite({ email: mail('solo'), role: 'member' });
+        const solo = browser();
+        await solo.post('/auth/join', { token, name: 'Solo', password: PASSWORD });
+        const second = await api.user.invite({ email: mail('sam'), role: 'admin' });
+        assert.equal((await sam.post('/auth/join', { token: second.token })).status, 200);
+        await api.user.invite({ email: mail('never'), role: 'member' });
+
+        const project = await api.project.create({ name: 'P' });
+        const issue = await api.issue.create({
+          title: 'I',
+          projectId: project.id,
+          labels: ['bug'],
+        });
+        const child = await api.issue.create({ title: 'C', parentRef: issue.id });
+        await api.issue.addRelation({ ref: issue.id, kind: 'blocking', otherRef: child.id });
+        await api.issue.addComment({ ref: issue.id, body: 'Hello' });
+        await api.issue.update({ ref: issue.id, patch: { assignee: 'Robot' } });
+        await api.initiative.create({ name: 'Goal', labels: ['big'], projectIds: [project.id] });
+        await api.favorite.add({ kind: 'project', id: project.id });
+        await api.checklist.add({ text: 'Milk' });
+        const ids = { workspaceId, userId: boss.id };
+        await db.insert(schema.agentChats).values({ ...ids, title: 'Chat' });
+        await db.insert(schema.sidebarPreferences).values({ ...ids, items: [] });
+        await db.insert(schema.connectorState).values({ workspaceId, connectorId: 'x' });
+        await db
+          .insert(schema.externalLinks)
+          .values({ workspaceId, issueId: issue.id, source: 'x', externalId: '1' });
+        await db
+          .insert(schema.issueImages)
+          .values({ workspaceId, mime: 'image/png', source: 'user', bytes: Buffer.from('x') });
+
+        const samThere = await sam.api(slug);
+        await assert.rejects(samThere.workspace.delete({ name: 'Gone' }), code('FORBIDDEN'));
+        await assert.rejects(api.workspace.delete({ name: 'gone' }), code('BAD_REQUEST'));
+        const first = await owner.api();
+        await assert.rejects(first.workspace.delete({ name: 'x' }), /first workspace/);
+        assert.deepEqual((await slugs(boss)).includes(slug), true);
+
+        const tables = await db.execute(sql`
+        select table_name from information_schema.columns
+         where table_schema = 'public' and column_name = 'workspace_id'`);
+        const count = async (at: string) => {
+          const counts: Record<string, number> = {};
+          for (const { table_name } of tables.rows as { table_name: string }[]) {
+            const { rows } = await db.execute(
+              sql`select count(*)::int as n from ${sql.identifier(table_name)} where workspace_id = ${at}`,
+            );
+            counts[table_name] = (rows[0] as { n: number }).n;
+          }
+          return counts;
+        };
+        const others = await count(FIRST_WORKSPACE.workspaceId);
+        await api.workspace.delete({ name: ' Gone ' });
+        assert.deepEqual(
+          Object.entries(await count(workspaceId)).filter(([, n]) => n > 0),
+          [],
+        );
+        assert.deepEqual(await count(FIRST_WORKSPACE.workspaceId), others);
+
+        // Those with another workspace go on; whoever had only this one is signed out.
+        assert.equal((await slugs(boss)).includes(slug), false);
+        assert.equal((await sam.session()).authenticated, true);
+        assert.equal((await solo.session()).authenticated, false);
+        assert.equal((await solo.signIn('solo')).status, 401);
+      },
+    );
+
+    await t.test('nobody deletes the only workspace they have', async () => {
+      const slug = `only-${stamp}`;
+      const lone = await newcomer('lone');
+      await (await lone.api()).workspace.create({ name: 'Only', slug, teamKey: 'ONL' });
+      await (await owner.api()).user.deactivate({ id: lone.id });
+      await assert.rejects(
+        (await lone.api(slug)).workspace.delete({ name: 'Only' }),
+        /only workspace/,
+      );
+    });
+
     await t.test('suspending ends every access; the workspace keeps working', async () => {
       const server = (await owner.api()).server;
       await assert.rejects(server.suspend({ id: root.id }), code('FORBIDDEN'));

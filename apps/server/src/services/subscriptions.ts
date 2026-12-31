@@ -1,15 +1,18 @@
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { mentionedPeople } from '@task-app/shared/mentions';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import type { Actor } from './actor';
+import { BadRequestError } from './errors';
 import { resolveIssueRef } from './issues';
 import type { PersonScope, Viewer } from './scope';
 
-const { assignees, comments, issueHistory, issueSubscriptions, memberships } = schema;
+const { assignees, comments, issueHistory, issues, issueSubscriptions, memberships } = schema;
 
 /**
  * Who follows which issue: a person's inbox (services/inbox.ts) shows the activity on the issues they are
  * subscribed to. Creating an issue, being assigned to it or commenting on it subscribes, also when Claude
- * does it for them. Those only ever add a row, so an explicit unsubscribe holds until they subscribe again.
+ * does it for them. Those only ever add a row, so an explicit unsubscribe holds until they subscribe again
+ * — or are mentioned in a comment, which asks for them by name.
  */
 
 /** From when on activity is news to them: null = all of it. */
@@ -53,12 +56,62 @@ export async function subscribeAssignee(
 export const beforeTheRule = (issueId: string) =>
   sql<Date>`(select max(${issueHistory.createdAt}) from ${issueHistory} where ${issueHistory.issueId} = ${issueId} and ${issueHistory.source} <> 'triage-rule')`;
 
-/** Adds a comment and subscribes its author, in one go (a savepoint when `ex` is a transaction). */
+/** The people a comment mentions, if they are in the issue's workspace: from this comment on. */
+async function subscribeMentioned(
+  ex: Executor,
+  issueId: string,
+  body: string,
+  author: string | null | undefined,
+  at: Date,
+) {
+  const ids = mentionedPeople(body);
+  if (!ids.length) return;
+  const people = await ex
+    .select({ userId: memberships.userId })
+    .from(assignees)
+    .innerJoin(issues, and(eq(issues.id, issueId), eq(issues.workspaceId, assignees.workspaceId)))
+    .innerJoin(
+      memberships,
+      and(
+        eq(memberships.workspaceId, assignees.workspaceId),
+        eq(memberships.userId, assignees.userId),
+        isNull(memberships.deactivatedAt),
+      ),
+    )
+    .where(and(inArray(assignees.id, ids), eq(assignees.kind, 'person')));
+  for (const { userId } of people) {
+    if (userId === author) continue;
+    await ex
+      .insert(issueSubscriptions)
+      .values({ issueId, userId, since: at })
+      .onConflictDoUpdate({
+        target: [issueSubscriptions.issueId, issueSubscriptions.userId],
+        set: { subscribed: true, since: at },
+        setWhere: eq(issueSubscriptions.subscribed, false),
+      });
+  }
+}
+
+const MAX_COMMENT = 100_000;
+
+/** Adds a comment and subscribes its author and who it mentions, in one go (a savepoint when `ex` is a transaction). */
 export async function insertComment(ex: Executor, values: typeof comments.$inferInsert) {
+  if (values.body.length > MAX_COMMENT) {
+    throw new BadRequestError(
+      `A comment is at most ${MAX_COMMENT.toLocaleString('en')} characters`,
+    );
+  }
   return ex.transaction(async (tx) => {
-    const [comment] = await tx.insert(comments).values(values).returning();
-    // `now()` is the same moment as the comment's, so one Claude wrote for them is in their inbox.
-    if (values.userId) await subscribe(tx, values.issueId, values.userId, sql<Date>`now()`);
+    // The server's clock, like the history and the inbox's marks it is compared with: the database's
+    // may be a little off.
+    const at = new Date();
+    const [comment] = await tx
+      .insert(comments)
+      .values({ ...values, createdAt: at })
+      .returning();
+    // The same moment as the comment's, so one Claude wrote for them is in their inbox.
+    if (values.userId) await subscribe(tx, values.issueId, values.userId, at);
+    await subscribeMentioned(tx, values.issueId, values.body, values.userId, at);
     return comment!;
   });
 }
@@ -77,7 +130,7 @@ export async function setSubscribed(ref: string, subscribed: boolean, who: Perso
   const issueId = await resolveIssueRef(ref, who);
   await db
     .insert(issueSubscriptions)
-    .values({ issueId, userId: who.userId, subscribed, since: sql`now()` })
+    .values({ issueId, userId: who.userId, subscribed, since: new Date() })
     // Subscribing again keeps the old start, so an unsubscribe by mistake loses nothing.
     .onConflictDoUpdate({
       target: [issueSubscriptions.issueId, issueSubscriptions.userId],

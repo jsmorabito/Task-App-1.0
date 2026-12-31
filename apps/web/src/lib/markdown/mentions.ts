@@ -8,11 +8,12 @@ import {
 } from '@codemirror/autocomplete';
 import { Facet, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
+import type { MentionKind } from '@task-app/shared/mentions';
 
-/** What the `@` menu offers: an issue, project or initiative to link to. */
+/** What the `@` menu offers: a colleague to call in (comments), or an issue, project or initiative. */
 export type MentionItem = {
-  kind: 'issue' | 'project' | 'initiative';
-  /** The path segment after `/issue/`, `/project/`, `/initiative/` (an identifier or an id). */
+  kind: MentionKind;
+  /** The path segment after `/issue/`, `/project/`, … (an identifier or an id; a person's assignee id). */
   ref: string;
   /** What the link reads as: `TSK-12` for an issue, the name otherwise. */
   label: string;
@@ -36,6 +37,7 @@ export const mentionChipRenderer = Facet.define<RenderChip, RenderChip | undefin
 });
 
 const SECTIONS = [
+  { kind: 'person', name: 'People', rank: -1 },
   { kind: 'issue', name: 'Issues', rank: 0 },
   { kind: 'project', name: 'Projects', rank: 1 },
   { kind: 'initiative', name: 'Initiatives', rank: 2 },
@@ -50,7 +52,7 @@ export function mentionPath(item: Pick<MentionItem, 'kind' | 'ref'>): string {
 /** The markdown a mention is stored as; an ordinary link, so it survives in Obsidian too. */
 export function mentionMarkdown(item: MentionItem): string {
   const label = item.label.replace(/([[\]\\])/g, '\\$1');
-  return `[${label}](${mentionPath(item)})`;
+  return `[${item.kind === 'person' ? '@' : ''}${label}](${mentionPath(item)})`;
 }
 
 /** A link target this app owns (`/issue/TSK-1`), as opposed to a web address. */
@@ -58,7 +60,11 @@ export function isInternalPath(url: string): boolean {
   return /^\/(issue|project|initiative)\/[^\s)]+$/.test(url);
 }
 
-/** Pure: the items matching `query`, grouped issues → projects → initiatives, best first. */
+/** Any mention: a page of the app, or a person (who has no page). */
+export const isMentionPath = (url: string) =>
+  isInternalPath(url) || /^\/person\/[^\s)]+$/.test(url);
+
+/** Pure: the items matching `query`, grouped people → issues → projects → initiatives, best first. */
 export function matchMentions(items: readonly MentionItem[], query: string): MentionItem[] {
   const q = query.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
@@ -146,6 +152,7 @@ export function mentionExtension(
         const href = chip?.dataset.href;
         if (!href || event.button !== 0) return false;
         event.preventDefault();
+        if (!isInternalPath(href)) return true;
         if (event.metaKey || event.ctrlKey) openNewTab(href);
         else navigate(href);
         return true;

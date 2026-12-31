@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { deleteWorkspace } from '../../services/delete-workspace';
 import { createWorkspace, renameWorkspace } from '../../services/workspaces';
-import { accountProcedure, adminProcedure, router } from '../trpc';
+import { accountProcedure, adminProcedure, router, sessionProcedure } from '../trpc';
 
 const name = z.string().max(200);
 
@@ -12,4 +13,8 @@ export const workspaceRouter = router({
   rename: adminProcedure
     .input(z.object({ name }))
     .mutation(({ ctx, input }) => renameWorkspace(input.name, ctx.actor)),
+  /** The one the request is in, for good; the service lets only its owner. `name`: its name, typed again. */
+  delete: sessionProcedure
+    .input(z.object({ name }))
+    .mutation(({ ctx, input }) => deleteWorkspace(input.name, ctx.person)),
 });

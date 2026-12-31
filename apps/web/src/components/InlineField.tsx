@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { cn } from 'cn';
 import { Input } from '@/components/ui/input';
 import { MarkdownEditor, type MarkdownEditorProps } from '@/components/ui/markdown-editor';
@@ -15,6 +15,46 @@ const inlineCls =
 
 export function InlineInput({ className, ...props }: React.ComponentProps<typeof Input>) {
   return <Input className={cn(inlineCls, className)} {...props} />;
+}
+
+/**
+ * A saved one-line text (a title, a name), saved when focus leaves. It follows the saved text unless it
+ * is being edited, and saves only what was typed here: comparing with the latest saved text instead
+ * would put a colleague's rename back. Emptied, it goes back to what it was, unless `optional`.
+ */
+export function SavedInput({
+  value,
+  onSave,
+  optional,
+  ref,
+  ...props
+}: Omit<React.ComponentProps<typeof Input>, 'value' | 'defaultValue' | 'onBlur' | 'ref'> & {
+  value: string;
+  onSave: (value: string) => void;
+  optional?: boolean;
+  ref?: React.RefObject<HTMLInputElement | null>;
+}) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = ref ?? own;
+  const base = useRef(value);
+  useEffect(() => {
+    const el = input.current;
+    if (el && el.value === base.current) el.value = value;
+    base.current = value;
+  }, [value, input]);
+  return (
+    <InlineInput
+      ref={input}
+      defaultValue={value}
+      onBlur={(e) => {
+        const text = e.target.value.trim();
+        // Without the spaces around it, like what is saved, or the field would look edited from then on.
+        e.target.value = text || optional ? text : base.current;
+        if (e.target.value !== base.current) onSave(text);
+      }}
+      {...props}
+    />
+  );
 }
 
 export function InlineTextarea({

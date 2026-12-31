@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
 import type { Actor } from './actor';
-import type { Scope, Viewer } from './scope';
+import type { PersonScope, Scope, Viewer } from './scope';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
@@ -79,6 +79,41 @@ const cleanName = (name: string, who: 'agent' | 'person') => {
 };
 
 export const cleanPersonName = (name: string) => cleanName(name, 'person');
+
+/** A name to start with, from an email: `sam.lee+work@…` is Sam Lee, `sam10@…` is Sam. */
+export function nameFromEmail(email: string) {
+  const words =
+    email
+      .split('@')[0]!
+      .split('+')[0]!
+      .match(/\p{L}+/gu) ?? [];
+  const name = words
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join(' ')
+    .slice(0, 50)
+    .trim();
+  const lower = name.toLowerCase();
+  return !name || lower === SELF_ALIAS || UNASSIGNED.has(lower) ? 'Owner' : name;
+}
+
+/** Names the owner after their email if they are still "Me", which says nothing once others join. */
+export async function nameOwner(
+  ex: Executor,
+  owner: PersonScope & { name: string; email: string },
+) {
+  if (owner.name.toLowerCase() !== SELF_ALIAS) return owner.name;
+  const name = nameFromEmail(owner.email);
+  for (let n = 1; ; n++) {
+    const free = n === 1 ? name : `${name} ${n}`;
+    const [taken] = await ex
+      .select({ id: assignees.id })
+      .from(assignees)
+      .where(byName(free, owner));
+    if (taken) continue;
+    await ex.update(assignees).set({ name: free }).where(personIn(owner.userId, owner));
+    return free;
+  }
+}
 
 const byName = (name: string, scope: Scope) =>
   and(inWorkspace(assignees, scope), sql`lower(${assignees.name}) = ${name.toLowerCase()}`);

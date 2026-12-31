@@ -18,7 +18,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field } from '../components/Field';
 import { DateRangeChip, FuzzyDateField } from '../components/FuzzyDateFields';
 import { MilestoneIcon, ProjectStatusIcon } from '../components/Icons';
-import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
+import { InlineMarkdownEditor, SavedInput } from '../components/InlineField';
 import {
   AddProjectPicker,
   InitiativeStatusPicker,
@@ -31,6 +31,7 @@ import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { useRole } from '../lib/auth';
 import { todayISO } from '../lib/dates';
 import { useFavoriteToggle } from '../lib/favorites';
+import { isGone } from '../lib/liveQueries';
 import { SHORTCUTS } from '../lib/shortcuts';
 import { useTabTitle } from '../lib/tabs';
 import { copyText } from '../lib/useIssueShortcuts';
@@ -50,10 +51,10 @@ export function InitiativeDetailPage() {
   const { data: initiative, isPending, error } = useQuery(trpc.initiative.get.queryOptions({ id }));
 
   if (isPending) return <Loading className="p-6" />;
-  if (error) {
+  if (!initiative || isGone(error)) {
     return (
       <div className="p-6 text-sm">
-        <p className="text-destructive">{error.message}</p>
+        <p className="text-destructive">{error?.message}</p>
         <Link to="/initiatives" className="text-primary hover:underline">
           Back to all initiatives
         </Link>
@@ -121,6 +122,11 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   );
 
   const patch = (p: InitiativePatch) => update.mutate({ id: initiative.id, patch: p });
+  const saveDescription = (value: string, descriptionBase?: string) =>
+    update.mutateAsync({
+      id: initiative.id,
+      patch: { description: value || null, descriptionBase },
+    });
   const { isAdmin } = useRole();
   const confirmDelete = () => setDeleting(true);
   const projectCount = initiative.projects.length;
@@ -147,12 +153,9 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
     removeProject.mutate({ initiativeId: initiative.id, projectId });
 
   const title = (
-    <InlineInput
-      defaultValue={initiative.name}
-      onBlur={(e) => {
-        const name = e.target.value.trim();
-        if (name && name !== initiative.name) patch({ name });
-      }}
+    <SavedInput
+      value={initiative.name}
+      onSave={(name) => patch({ name })}
       enterKeyHint={phone ? 'done' : undefined}
       onKeyDown={phone ? (e) => e.key === 'Enter' && e.currentTarget.blur() : undefined}
       className={
@@ -166,9 +169,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   const description = (
     <InlineMarkdownEditor
       defaultValue={initiative.description ?? ''}
-      onBlur={(value) =>
-        value !== (initiative.description ?? '') && patch({ description: value || null })
-      }
+      onSave={saveDescription}
       placeholder="Add a description…"
       rows={phone ? undefined : 6}
       toolbar={phone ? 'floating' : undefined}

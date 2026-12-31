@@ -16,11 +16,13 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
 import { NO_WORKSPACE, SESSION_KEY, showLogin } from './lib/auth';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { installFileDropGuard } from './lib/fileDrops';
 import { installPixelCursors } from './lib/pixelCursors';
 import { installPixelImages } from './lib/pixelImages';
 import { initTheme } from './lib/theme';
 import { toastMutationError } from './lib/toast';
+import { isLive } from './lib/liveQueries';
 import { TRPCProvider } from './lib/trpc';
 import { basePath, redirectOldLink, workspaceHeaders } from './lib/workspace';
 
@@ -71,6 +73,9 @@ function Root() {
       defaultOptions: {
         queries: {
           staleTime: 10_000,
+          // Other people change these too, and nothing tells the browser: ask again now and then.
+          // Only what is on screen, and not while the window is hidden.
+          refetchInterval: (query) => (isLive(query.queryKey) ? 30_000 : false),
           // Retry flaky network errors, but never an answer that won't change: retrying a 401
           // just delays the login screen by the length of the backoff (~7s).
           retry: (failureCount, error) =>
@@ -104,7 +109,9 @@ function Root() {
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
         <BrowserRouter basename={basePath}>
           <TooltipProvider>
-            <App />
+            <ErrorBoundary>
+              <App />
+            </ErrorBoundary>
             <Toaster />
           </TooltipProvider>
         </BrowserRouter>

@@ -1,5 +1,6 @@
 import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
+import { assertDescriptionBase, type WithDescriptionBase } from './description-base';
 import { NotFoundError } from './errors';
 import { assertDateRange, presentDates, startColumns, targetColumns } from './fuzzy-columns';
 import { liveProject } from './live-projects';
@@ -257,8 +258,20 @@ export async function createInitiative(input: CreateInitiativeInput, scope: Scop
   return getInitiative(id, scope);
 }
 
-export async function updateInitiative(id: string, patch: UpdateInitiativeInput, scope: Scope) {
+export async function updateInitiative(
+  id: string,
+  patch: WithDescriptionBase<UpdateInitiativeInput>,
+  scope: Scope,
+) {
   await db.transaction(async (tx) => {
+    if (patch.descriptionBase !== undefined) {
+      const [saved] = await tx
+        .select({ name: initiatives.name, description: initiatives.description })
+        .from(initiatives)
+        .where(and(eq(initiatives.id, id), inWorkspace(initiatives, scope)))
+        .for('no key update');
+      if (saved) assertDescriptionBase(patch, saved.description, `“${saved.name}”`);
+    }
     const set: Partial<typeof initiatives.$inferInsert> = { updatedAt: new Date() };
     if (patch.name !== undefined) set.name = patch.name;
     if (patch.description !== undefined) set.description = patch.description;

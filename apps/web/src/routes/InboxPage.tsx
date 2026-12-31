@@ -16,6 +16,7 @@ import { Actor, describe, When } from '../components/IssueActivity';
 import { StatusIcon } from '../components/Icons';
 import { Loading } from '../components/Loading';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
+import { nameMentions } from '@task-app/shared/mentions';
 import { nameImages } from '../lib/markdown/images';
 import { windowScene } from '../lib/pixelArt';
 import { useTabs } from '../lib/tabs';
@@ -357,7 +358,10 @@ function InboxRow({
               <>
                 <Actor actor={latest} />{' '}
                 {latest.kind === 'comment' ? (
-                  <>commented: {nameImages(latest.body ?? '')}</>
+                  <>
+                    {latest.mentionsMe ? 'mentioned you' : 'commented'}:{' '}
+                    {nameMentions(nameImages(latest.body ?? ''))}
+                  </>
                 ) : latest.field === 'created' ? (
                   'created the issue'
                 ) : (

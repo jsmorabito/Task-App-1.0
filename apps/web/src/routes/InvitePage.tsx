@@ -1,9 +1,9 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { joinUrl, OneTimeLink } from '../components/PeopleSettings';
+import { joinUrl, OneTimeLink, ownerNamed } from '../components/PeopleSettings';
 import { useRole, useSession, useWorkspaces } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
 import { StandalonePage } from './CreateWorkspacePage';
@@ -11,6 +11,7 @@ import { StandalonePage } from './CreateWorkspacePage';
 /** `/invite`: the step after creating a workspace. Later on, Settings → Workspace does the same and more. */
 export function InvitePage() {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const session = useSession();
   const { isAdmin } = useRole();
   const { current } = useWorkspaces();
@@ -21,7 +22,8 @@ export function InvitePage() {
   const invite = useMutation(
     trpc.user.invite.mutationOptions({
       meta: { errorToast: false }, // shown under the form
-      onSuccess: ({ token }, { email: to }) => {
+      onSuccess: ({ token, named }, { email: to }) => {
+        ownerNamed(queryClient, named);
         setEmail('');
         // Inviting someone again replaces their earlier link.
         setLinks((old) => [
@@ -34,12 +36,6 @@ export function InvitePage() {
 
   if (!isAdmin || !session?.authEnabled) return <Navigate to="/" replace />;
 
-  // What the server asks of an owner before the first invite (services/invites.ts).
-  const missing = [
-    !session.email && 'an email to sign in with',
-    session.user?.name.toLowerCase() === 'me' && 'your name',
-  ].filter(Boolean);
-
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const to = email.trim().toLowerCase();
@@ -51,9 +47,9 @@ export function InvitePage() {
       title={`Invite people to ${current?.name ?? 'your workspace'}`}
       hint="Create a link for each person and send it to them yourself."
     >
-      {missing.length > 0 ? (
+      {!session.email ? (
         <p className="rounded-lg border border-border bg-panel p-3 text-sm">
-          Before you can invite people, set {missing.join(' and ')} in{' '}
+          Before you can invite people, set an email to sign in with in{' '}
           <Link to="/settings" replace className="text-primary hover:underline">
             Settings
           </Link>

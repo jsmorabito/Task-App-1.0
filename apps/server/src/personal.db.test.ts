@@ -79,6 +79,102 @@ test(
     const comment = (who: Who, ref: string) => who.api.issue.addComment({ ref, body: 'Hello' });
     const missing = { code: 'NOT_FOUND' };
 
+    await t.test(
+      'a mention in a comment reaches that person, also after unsubscribing',
+      async () => {
+        const idOf = async (who: Who) => (await who.api.assignee.list()).find((a) => a.isMe)!.id;
+        const issue = await make(ana, 'Mention');
+        const at = `[@Sam](/person/${await idOf(sam)})`;
+        await comment(ana, issue.id);
+        assert.equal(await news(sam, issue.id), null);
+        await ana.api.issue.addComment({ ref: issue.id, body: `${at} can you look?` });
+        assert.equal((await inbox(sam, issue.id))!.latest.mentionsMe, true);
+        assert.equal((await inbox(sam, issue.id))!.unreadCount, 1);
+
+        await sam.api.issue.setSubscribed({ ref: issue.id, subscribed: false });
+        await comment(ana, issue.id);
+        assert.equal(await news(sam, issue.id), null);
+        await ana.api.issue.addComment({ ref: issue.id, body: at });
+        assert.equal(await news(sam, issue.id), 'comment');
+        // Mentioning oneself is no news, and an id from nowhere is only text.
+        await ana.api.issue.addComment({
+          ref: issue.id,
+          body: `[@Ana](/person/${await idOf(ana)}) [@x](/person/${crypto.randomUUID()})`,
+        });
+        assert.equal(await news(ana, issue.id), null);
+      },
+    );
+
+    await t.test('someone in another workspace is never reached by a mention', async () => {
+      const [other] = await db
+        .insert(schema.workspaces)
+        .values({ slug: `mention-${stamp}`, name: 'Other' })
+        .returning();
+      const [user] = await db.insert(schema.users).values({}).returning();
+      const ids = { workspaceId: other!.id, userId: user!.id };
+      await db.insert(schema.memberships).values({ ...ids, role: 'owner' });
+      const [outsider] = await db
+        .insert(schema.assignees)
+        .values({ ...ids, kind: 'person', name: 'Out' })
+        .returning();
+      const issue = await make(ana, 'Outsider');
+      await ana.api.issue.addComment({ ref: issue.id, body: `[@Out](/person/${outsider!.id})` });
+      const rows = await db
+        .select()
+        .from(schema.issueSubscriptions)
+        .where(eq(schema.issueSubscriptions.userId, user!.id));
+      assert.deepEqual(rows, []);
+    });
+
+    await t.test('a description somebody else changed is not overwritten unseen', async () => {
+      const issue = await make(ana, 'Shared', { description: 'start' });
+      const project = await ana.api.project.create({ name: 'Shared', description: 'start' });
+      const initiative = await ana.api.initiative.create({ name: 'Shared', description: 'start' });
+      type Text = { description: string; descriptionBase?: string };
+      const kinds = [
+        (who: Who, patch: Text) => who.api.issue.update({ ref: issue.id, patch }),
+        (who: Who, patch: Text) => who.api.project.update({ id: project.id, patch }),
+        (who: Who, patch: Text) => who.api.initiative.update({ id: initiative.id, patch }),
+      ];
+      for (const save of kinds) {
+        await save(sam, { description: 'Sam', descriptionBase: 'start' });
+        await assert.rejects(save(ana, { description: 'Ana', descriptionBase: 'start' }), {
+          code: 'CONFLICT',
+        });
+        // The same text again (a retry), then on top of Sam's, then without asking.
+        await save(ana, { description: 'Sam', descriptionBase: 'start' });
+        await save(ana, { description: 'both', descriptionBase: 'Sam' });
+        assert.equal((await save(sam, { description: 'last' })).description, 'last');
+      }
+      // Two saves at once from the same start: one of them is told.
+      const both = await Promise.allSettled(
+        [ana, sam].map((who) =>
+          who.api.issue.update({
+            ref: issue.id,
+            patch: { description: who.person.name, descriptionBase: 'last' },
+          }),
+        ),
+      );
+      assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+    });
+
+    await t.test('saving an issue does not wait for a comment being added to it', async () => {
+      const issue = await make(ana, 'Busy');
+      await db.transaction(async (tx) => {
+        await tx.insert(schema.comments).values({ issueId: issue.id, body: 'x', source: 'user' });
+        const saved = ana.api.issue.update({ ref: issue.id, patch: { title: 'Saved' } });
+        const late = new Promise((_, no) => setTimeout(no, 5000, new Error('it waited')).unref());
+        await Promise.race([saved, late]);
+      });
+    });
+
+    await t.test('a comment has a longest length', async () => {
+      const issue = await make(ana, 'Long');
+      const say = (n: number) => ana.api.issue.addComment({ ref: issue.id, body: '['.repeat(n) });
+      await say(100_000);
+      await assert.rejects(say(100_001), /at most 100,000 characters/);
+    });
+
     try {
       await t.test('assigned: subscribed, and the assignment is in their inbox', async () => {
         const issue = await make(ana, 'Assigned');

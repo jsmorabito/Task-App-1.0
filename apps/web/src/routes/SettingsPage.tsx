@@ -39,6 +39,13 @@ import { AssigneeIcon } from '../components/AssigneeIcon';
 import { CustomizeSidebarDialog } from '../components/SidebarPages';
 import { SkyThumbnail } from '../components/SidebarSky';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
@@ -47,7 +54,7 @@ import { ViewTabs } from '../components/ViewSwitch';
 import { WorkspaceTriageSection } from '../components/TriageSettings';
 import { ServerSection } from '../components/ServerSettings';
 import { SESSION_KEY, useRole, useSession, useWorkspaces } from '../lib/auth';
-import { isFirstWorkspace, workspaceSlug } from '../lib/workspace';
+import { isFirstWorkspace, openWorkspace, workspaceSlug } from '../lib/workspace';
 import { baseOf } from '../lib/workspacePath';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
@@ -128,6 +135,7 @@ export function SettingsPage() {
             <RecurringSection />
             <WorkspaceTriageSection />
             <TrashSection />
+            <DeleteWorkspaceSection />
           </>
         )}
         {view === 'connections' && (
@@ -718,6 +726,93 @@ function WorkspaceSection() {
           Save
         </Button>
       </form>
+    </section>
+  );
+}
+
+/** For the workspace's owner. The first workspace stays: the server's own settings point at it. */
+function DeleteWorkspaceSection() {
+  const trpc = useTRPC();
+  const { all, current } = useWorkspaces();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const remove = useMutation(
+    trpc.workspace.delete.mutationOptions({
+      meta: { errorToast: false }, // shown in the dialog
+      onSuccess: () => {
+        const next = all.find((w) => w.slug !== current?.slug);
+        if (next) openWorkspace(next.slug, { replace: true });
+      },
+    }),
+  );
+  if (!current || current.role !== 'owner' || isFirstWorkspace) return null;
+  const only = all.length < 2;
+  const matches = typed.trim() === current.name;
+  // Until the next workspace has loaded, too.
+  const busy = remove.isPending || remove.isSuccess;
+  return (
+    <section>
+      <h2 className="text-sm font-medium">Delete workspace</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        {only
+          ? 'This is your only workspace. Create another one before you delete it.'
+          : 'Deletes everything in it for everyone, for good. This can’t be undone.'}
+      </p>
+      <Button
+        variant="destructive"
+        disabled={only}
+        onClick={() => {
+          setTyped('');
+          remove.reset();
+          setOpen(true);
+        }}
+      >
+        Delete {current.name}…
+      </Button>
+      <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+        <DialogContent showCloseButton={false} className="gap-3 sm:max-w-md">
+          <DialogTitle className="text-sm leading-normal font-semibold">
+            Delete {current.name}?
+          </DialogTitle>
+          <DialogDescription className="leading-relaxed">
+            All its issues, projects, comments and images are deleted for everyone, right away and
+            for good. People keep their accounts and their other workspaces.
+          </DialogDescription>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (matches && !busy) remove.mutate({ name: typed });
+            }}
+          >
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span>
+                Type <span className="font-medium">{current.name}</span> to confirm
+              </span>
+              <Input
+                autoFocus
+                autoComplete="off"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            </label>
+            {remove.error && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {remove.error.message}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <DialogClose asChild>
+                <Button type="button" variant="outline" disabled={busy}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button type="submit" variant="destructive" disabled={!matches || busy}>
+                Delete workspace
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

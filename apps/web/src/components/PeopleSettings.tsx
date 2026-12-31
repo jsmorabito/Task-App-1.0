@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, Copy, MoreHorizontal } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -40,6 +40,14 @@ const ROLES: { value: InviteRole; label: string }[] = [
 /** Where invite and reset links lead: outside any workspace. */
 export const joinUrl = (token: string) => `${window.location.origin}/join#${token}`;
 
+/** An owner without a name gets one from their email with the first invite (the server's `nameOwner`). */
+export function ownerNamed(queryClient: QueryClient, name: string | null) {
+  if (!name) return;
+  toast(`Others will see you as ${name}`, { description: 'Change it any time in Settings.' });
+  // It is in the session, the people, the pickers and on issues.
+  void queryClient.invalidateQueries();
+}
+
 type Person = { id: string; name: string; role: keyof typeof ROLE_LABEL };
 
 /** Settings → People, for the owner and admins: who has access, and links to let others in. */
@@ -65,7 +73,8 @@ export function PeopleSection() {
   const invite = useMutation(
     trpc.user.invite.mutationOptions({
       meta: { errorToast: false }, // shown under the form
-      onSuccess: ({ token }, { email: to }) => {
+      onSuccess: ({ token, named }, { email: to }) => {
+        ownerNamed(queryClient, named);
         setEmail('');
         setLink({
           url: joinUrl(token),

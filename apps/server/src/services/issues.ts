@@ -51,6 +51,7 @@ import {
   type PlaceIssuesInput,
   type UpdateIssueInput,
 } from './schemas';
+import { assertDescriptionBase, type WithDescriptionBase } from './description-base';
 import { resolveState, resolveTeam, teamSubtreeIds } from './teams';
 import { ownerUser } from './users';
 
@@ -530,7 +531,11 @@ export async function createIssue(input: CreateIssueInput, actor: Actor) {
   return getIssue(issue.id, actor);
 }
 
-export async function updateIssue(ref: string, patch: UpdateIssueInput, actor: Actor) {
+export async function updateIssue(
+  ref: string,
+  patch: WithDescriptionBase<UpdateIssueInput>,
+  actor: Actor,
+) {
   const id = await db.transaction((tx) => updateIssueTx(tx, ref, patch, actor));
   return getIssue(id, actor);
 }
@@ -539,12 +544,19 @@ export async function updateIssue(ref: string, patch: UpdateIssueInput, actor: A
 export async function updateIssueTx(
   tx: Executor,
   ref: string,
-  patch: UpdateIssueInput,
+  patch: WithDescriptionBase<UpdateIssueInput>,
   actor: Actor,
   run?: RuleRun,
 ) {
   const issueId = await resolveIssueId(tx, ref, actor);
-  const [current] = await tx.select().from(issues).where(eq(issues.id, issueId));
+  // Locked, so two saves of one description can't both pass the check below. Not `for update`: that also
+  // waits for whoever is adding a comment or relation to the issue, and two who do both would deadlock.
+  const [current] = await tx
+    .select()
+    .from(issues)
+    .where(eq(issues.id, issueId))
+    .for('no key update');
+  assertDescriptionBase(patch, current!.description, `“${current!.title}”`);
   const before = await snapshotIssue(tx, issueId);
 
   const set: Partial<typeof issues.$inferInsert> = { updatedAt: new Date() };

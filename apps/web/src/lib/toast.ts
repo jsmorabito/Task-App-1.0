@@ -1,3 +1,4 @@
+import { TRPCClientError } from '@trpc/client';
 import { toast } from 'sonner';
 
 /**
@@ -25,8 +26,12 @@ declare module '@tanstack/react-query' {
   }
 }
 
+export const isConflict = (error: unknown) =>
+  error instanceof TRPCClientError && error.data?.code === 'CONFLICT';
+
 export function toastMutationError(error: unknown, meta: MutationMeta | undefined) {
-  if (meta?.errorToast === false) return;
+  // An editor's save refused because somebody else changed the text: it asks which to keep.
+  if (meta?.errorToast === false || isConflict(error)) return;
   const message = error instanceof Error ? error.message : String(error);
   toast.error(meta?.errorToast ?? "Couldn't save the change", { description: message });
 }

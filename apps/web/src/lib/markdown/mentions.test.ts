@@ -17,6 +17,12 @@ describe('matchMentions', () => {
     );
   });
 
+  it('puts people first, and writes them with an at sign', () => {
+    const sam: MentionItem = { kind: 'person', ref: 'a1', label: 'Sam' };
+    assert.equal(matchMentions([...items, sam], '')[0], sam);
+    assert.equal(mentionMarkdown(sam), '[@Sam](/person/a1)');
+  });
+
   it('matches an identifier, a title word, and ranks prefixes first', () => {
     assert.deepEqual(
       matchMentions(items, 'tsk-1').map((i) => i.ref),

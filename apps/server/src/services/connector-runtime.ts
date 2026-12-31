@@ -34,6 +34,15 @@ export function connectorStatus(connector: Connector, scope: Scope): ConnectorSt
     : { state: 'disabled', detail: 'Not set up for this workspace' };
 }
 
+/** The long-running connectors at work in a workspace. */
+export const connectorsRunningIn = ({ workspaceId }: Scope) =>
+  started
+    .map(({ connector }) => connector)
+    .filter((connector) => {
+      const target = startedFor.get(connector.id);
+      return !!target && 'workspaceId' in target && target.workspaceId === workspaceId;
+    });
+
 export const canPull = (connector: Connector, scope: Scope) =>
   !!connector.pull && worksIn(connector, scope);
 

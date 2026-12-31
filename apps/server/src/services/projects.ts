@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from '
 import { db, schema } from '../db';
 import type { ProjectTrashedLinks } from '../db/schema';
 import type { Actor } from './actor';
+import { assertDescriptionBase, type WithDescriptionBase } from './description-base';
 import { BadRequestError, NotFoundError } from './errors';
 import { todayISO } from '../lib/dates';
 import { notifyIssue } from './events';
@@ -77,7 +78,11 @@ export async function createProject(
   return presentDates(project!);
 }
 
-export async function updateProject(id: string, patch: UpdateProjectInput, scope: Scope) {
+export async function updateProject(
+  id: string,
+  patch: WithDescriptionBase<UpdateProjectInput>,
+  scope: Scope,
+) {
   const set: Partial<typeof projects.$inferInsert> = { updatedAt: new Date() };
   if (patch.name !== undefined) set.name = patch.name;
   if (patch.description !== undefined) set.description = patch.description;
@@ -87,6 +92,14 @@ export async function updateProject(id: string, patch: UpdateProjectInput, scope
   if (patch.targetDate !== undefined) Object.assign(set, targetColumns(patch.targetDate));
 
   return db.transaction(async (tx) => {
+    if (patch.descriptionBase !== undefined) {
+      const [saved] = await tx
+        .select({ name: projects.name, description: projects.description })
+        .from(projects)
+        .where(liveProjectById(id, scope))
+        .for('no key update');
+      if (saved) assertDescriptionBase(patch, saved.description, `“${saved.name}”`);
+    }
     // Existence check and write are one statement, so a concurrent delete can't slip in between
     // a separate check and the update (which would otherwise return undefined instead of 404ing).
     const [row] = await tx.update(projects).set(set).where(liveProjectById(id, scope)).returning();

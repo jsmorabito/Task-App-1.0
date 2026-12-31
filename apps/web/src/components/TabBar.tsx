@@ -58,10 +58,7 @@ export function TabBar({
   };
 
   return (
-    <div
-      data-folder-tabs
-      className="flex h-9 shrink-0 items-end gap-1 border-b border-border bg-panel px-2 pt-1.5"
-    >
+    <div data-folder-tabs className="flex h-9 shrink-0 items-center gap-1 pb-2">
       {sidebarCollapsed && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -78,12 +75,13 @@ export function TabBar({
           <TooltipContent side="bottom">Expand sidebar ({modKeyLabel()}\)</TooltipContent>
         </Tooltip>
       )}
-      {/* Only the tabs scroll: "+" stays in reach however many there are. */}
+      {/* Only the tabs scroll: "+" stays in reach however many there are. The padding (undone by the
+          margin) is room for the tabs' shadow and focus ring, which the scrolling would clip. */}
       <div
         ref={stripRef}
         role="tablist"
         aria-label="Open tabs"
-        className="flex min-w-0 items-end gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+        className="-m-1 flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden p-1 [scrollbar-width:none]"
       >
         {tabs.map((tab, index) => {
           const active = tab.id === activeId;
@@ -108,9 +106,12 @@ export function TabBar({
                     }
                   }}
                   className={cn(
-                    'group flex h-7 max-w-48 min-w-20 shrink cursor-pointer items-center gap-1.5 rounded-t-md px-2.5 text-sm text-muted-foreground outline-hidden',
+                    'group flex h-7 max-w-48 min-w-20 shrink cursor-pointer items-center gap-1.5 rounded-md bg-raised/60 pr-1 pl-2.5 text-sm text-muted-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
                     'hover:bg-raised hover:text-foreground',
-                    'data-active:bg-background data-active:text-foreground data-active:hover:bg-background',
+                    // Raised off the frame: lighter than it in both appearances (dark's background is darker).
+                    'data-[active=true]:bg-background data-[active=true]:text-foreground data-[active=true]:shadow-sm',
+                    'dark:data-[active=true]:bg-accent',
+                    'not-focus-visible:data-[active=true]:ring-1 not-focus-visible:data-[active=true]:ring-border',
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{tab.title}</span>

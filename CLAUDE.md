@@ -350,6 +350,9 @@ background so they scroll with the page), and the properties column of the issue
   `cursor-*` class or a matching element/role**, or it shows the arrow here. The week board puts `cursor-grabbing` on the board
   and the drag overlay while a card is held.
 
+On desktop the open tabs (`TabBar`) float as rounded pills on the app frame, above the card the page is on (`[data-page-card]`: page
+and `AgentBar`), both in `[data-main-panel]`. Cartoon turns the strip back into folder tabs that join the folder below.
+
 ### UI components (`apps/web/src/components/ui/`)
 
 shadcn/ui (`radix-nova` style, Radix primitives, `apps/web/components.json`), used for a dense, quiet look.

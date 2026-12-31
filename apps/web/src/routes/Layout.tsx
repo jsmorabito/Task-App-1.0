@@ -575,10 +575,7 @@ export function Layout() {
         </>
       )}
 
-      <div
-        data-main-panel
-        className="flex min-w-0 flex-1 flex-col desk:overflow-hidden desk:rounded-lg desk:border desk:border-border desk:bg-background"
-      >
+      <div data-main-panel className="flex min-w-0 flex-1 flex-col">
         <div className="hidden desk:contents">
           <TabBar
             sidebarCollapsed={collapsed}
@@ -588,20 +585,26 @@ export function Layout() {
             }}
           />
         </div>
-        {/* The folder around the page (Cartoon draws a manila folder with a paper sheet inside;
+        {/* The card the page is on; the open tabs float above it, on the app frame. */}
+        <div
+          data-page-card
+          className="flex min-h-0 min-w-0 flex-1 flex-col desk:overflow-hidden desk:rounded-lg desk:border desk:border-border desk:bg-background"
+        >
+          {/* The folder around the page (Cartoon draws a manila folder with a paper sheet inside;
             elsewhere it's a plain flex column). */}
-        <div data-folder className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}
-          <main
-            data-scroll-container
-            className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] desk:pb-0"
-          >
-            <ErrorBoundary page={pathname}>
-              <Outlet />
-            </ErrorBoundary>
-          </main>
+          <div data-folder className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}
+            <main
+              data-scroll-container
+              className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] desk:pb-0"
+            >
+              <ErrorBoundary page={pathname}>
+                <Outlet />
+              </ErrorBoundary>
+            </main>
+          </div>
+          {agentOffered && <AgentBar keep={agentInSidebar} />}
         </div>
-        {agentOffered && <AgentBar keep={agentInSidebar} />}
       </div>
 
       <BottomTabBar

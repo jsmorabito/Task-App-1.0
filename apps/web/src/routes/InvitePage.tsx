@@ -8,7 +8,7 @@ import { useRole, useSession, useWorkspaces } from '../lib/auth';
 import { useTRPC } from '../lib/trpc';
 import { StandalonePage } from './CreateWorkspacePage';
 
-/** `/invite`: the step after creating a workspace. Later on, Settings → Workspace does the same and more. */
+/** `/invite`: the step after creating a workspace. Later on, Settings → People does the same and more. */
 export function InvitePage() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -50,10 +50,10 @@ export function InvitePage() {
       {!session.email ? (
         <p className="rounded-lg border border-border bg-panel p-3 text-sm">
           Before you can invite people, set an email to sign in with in{' '}
-          <Link to="/settings" replace className="text-primary hover:underline">
+          <Link to="/settings/account" replace className="text-primary hover:underline">
             Settings
           </Link>
-          . Then invite them from its Workspace tab.
+          . Then invite them from its People page.
         </p>
       ) : (
         <>

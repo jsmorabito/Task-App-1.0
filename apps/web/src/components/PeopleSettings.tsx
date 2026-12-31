@@ -21,6 +21,7 @@ import {
   useWorkspaces,
 } from '../lib/auth';
 import { formatMonthDay, toISODate } from '../lib/dates';
+import { SETTINGS_TITLE } from '../lib/settingsPages';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 import { MIN_PASSWORD_LENGTH } from '../routes/JoinPage';
@@ -130,8 +131,8 @@ export function PeopleSection() {
 
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">People</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>People</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         Who is in {current?.name}. Everyone here sees and edits all its teams and issues. Admins
         also manage people and delete things for good.
       </p>
@@ -349,8 +350,8 @@ export function AccountSection() {
 
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Account</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Account</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         {email ? `You sign in as ${email}.` : 'Set the email you want to sign in with.'} Your email
         and password are the same in all your workspaces.
       </p>

@@ -9,11 +9,10 @@ import {
   Repeat,
   SlidersHorizontal,
   Sun,
-  Tag,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import {
   PHOSPHORS,
@@ -50,14 +49,18 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { AccountSection, PeopleSection } from '../components/PeopleSettings';
-import { ViewTabs } from '../components/ViewSwitch';
+import { PhoneHeader } from '../components/PhoneHeader';
+import { SettingsIndex } from '../components/SettingsSidebar';
 import { WorkspaceTriageSection } from '../components/TriageSettings';
 import { ServerSection } from '../components/ServerSettings';
 import { SESSION_KEY, useRole, useSession, useWorkspaces } from '../lib/auth';
 import { isFirstWorkspace, openWorkspace, workspaceSlug } from '../lib/workspace';
 import { baseOf } from '../lib/workspacePath';
+import { OLD_SETTINGS, SETTINGS_TITLE } from '../lib/settingsPages';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
+import { useSettingsGroups } from '../lib/useSettingsGroups';
+import { useIsPhone } from '../lib/useViewport';
 
 const APPEARANCES: {
   value: Appearance;
@@ -90,68 +93,89 @@ const CRT_ACCENTS = [
   { value: 'mono', label: 'Monochrome', hint: 'Problems are reverse video' },
 ] as const;
 
+/** What each page of Settings holds (`lib/settingsPages.ts` names and groups them). */
+const CONTENT: Record<string, () => ReactNode> = {
+  profile: () => <ProfileSection />,
+  account: () => <AccountSection />,
+  appearance: () => (
+    <>
+      <h1 className={SETTINGS_TITLE}>Appearance</h1>
+      <AppearanceSection />
+      <ThemeSection />
+      <SidebarSettings />
+    </>
+  ),
+  general: () => <GeneralPage />,
+  people: () => <PeopleSection />,
+  recurring: () => <RecurringSection />,
+  triage: () => <WorkspaceTriageSection />,
+  claude: () => <ClaudeSection />,
+  agents: () => <AgentsSection />,
+  calendar: () => <CalendarSection />,
+  integrations: () => <IntegrationsPage />,
+  server: () => <ServerSection />,
+};
+
 /**
- * Settings in four tabs by whose they are: one's own, the workspace's, what is connected to it, and the
- * server's (only for the person running it). `/settings/labels` is a page of its own.
+ * One page of Settings. The app's sidebar lists the pages (`SettingsSidebar`) while the tab is on one; a
+ * phone gets that list at `/settings`. `/settings/labels` is a page component of its own.
  */
 export function SettingsPage() {
   const { section } = useParams();
-  const { isServerOwner, isAdmin } = useRole();
-  const { current } = useWorkspaces();
-  const views = [
-    { value: 'you', label: 'You', to: '/settings' },
-    { value: 'workspace', label: 'Workspace', to: '/settings/workspace' },
-    { value: 'connections', label: 'Connections', to: '/settings/connections' },
-    ...(isServerOwner ? [{ value: 'server', label: 'Server', to: '/settings/server' }] : []),
-  ];
-  const view = section ?? 'you';
-  if (!views.some((v) => v.value === view)) return <Navigate to="/settings" replace />;
+  const phone = useIsPhone();
+  const groups = useSettingsGroups();
+  const top = useRef<HTMLDivElement>(null);
+  // The next page starts at its top, not where the last one was scrolled to.
+  useLayoutEffect(() => {
+    top.current?.closest('[data-scroll-container]')?.scrollTo(0, 0);
+  }, [section]);
+
+  if (!section) return phone ? <SettingsIndex /> : <Navigate to="/settings/profile" replace />;
+  const old = OLD_SETTINGS[section];
+  if (old) return <Navigate to={`/settings/${old}`} replace />;
+  const page = groups.flatMap((g) => g.pages).find((p) => p.id === section);
+  const content = page && CONTENT[page.id];
+  if (!content) return <Navigate to="/settings" replace />;
   return (
-    <div className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="mb-3 text-xl font-semibold tracking-tight">Settings</h1>
-      <ViewTabs views={views} />
+    <div ref={top}>
+      {phone && <PhoneHeader fallback="/settings" />}
       {/* The sections' own margins are for when they stood in one long page. */}
-      <div className="mt-8 flex flex-col gap-10 [&>section]:my-0">
-        {view === 'you' && (
-          <>
-            <ProfileSection />
-            <AppearanceSection />
-            <ThemeSection />
-            <SidebarSettings />
-            <CalendarSection />
-            <AccountSection />
-          </>
-        )}
-        {view === 'workspace' && (
-          <>
-            {!isAdmin && (
-              <p className="text-sm text-muted-foreground">
-                {current?.name}'s owner and admins invite people and rename the workspace.
-              </p>
-            )}
-            {isAdmin && <PeopleSection />}
-            {isAdmin && <WorkspaceSection />}
-            <LabelsSection />
-            <RecurringSection />
-            <WorkspaceTriageSection />
-            <TrashSection />
-            <DeleteWorkspaceSection />
-          </>
-        )}
-        {view === 'connections' && (
-          <>
-            <ClaudeSection />
-            <AgentsSection />
-            {/* They are set up with the server's environment variables. */}
-            {isServerOwner && <IntegrationsSection />}
-            {/* Shows the API token, which acts for the server owner. The plugin's own requests name no
-                workspace, so it reaches the first one only. */}
-            {isFirstWorkspace && isServerOwner && <ObsidianPluginSection />}
-          </>
-        )}
-        {view === 'server' && <ServerSection />}
+      <div className="mx-auto flex max-w-2xl flex-col gap-10 px-4 pt-4 pb-12 desk:px-6 desk:pt-12 [&>section]:my-0">
+        {content()}
       </div>
     </div>
+  );
+}
+
+function GeneralPage() {
+  const { isAdmin } = useRole();
+  const { current } = useWorkspaces();
+  return (
+    <>
+      <div>
+        <h1 className={SETTINGS_TITLE}>General</h1>
+        {!isAdmin && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {current?.name}'s owner and admins invite people and rename the workspace.
+          </p>
+        )}
+      </div>
+      {isAdmin && <WorkspaceSection />}
+      <TrashSection />
+      <DeleteWorkspaceSection />
+    </>
+  );
+}
+
+/** For the server owner: they are set up with the server's environment variables. */
+function IntegrationsPage() {
+  return (
+    <>
+      <IntegrationsSection />
+      {/* Shows the API token, which acts for the server owner. The plugin's own requests name no
+          workspace, so it reaches the first one only. */}
+      {isFirstWorkspace && <ObsidianPluginSection />}
+    </>
   );
 }
 
@@ -185,7 +209,7 @@ function AppearanceSection() {
 
   return (
     <section className="mb-10">
-      <h2 className="text-sm font-medium">Appearance</h2>
+      <h2 className="text-sm font-medium">Light or dark</h2>
       <p className="mt-1 mb-3 text-sm text-muted-foreground">
         {locked
           ? 'The Console theme is always dark.'
@@ -380,8 +404,8 @@ function IntegrationsSection() {
 
   return (
     <section>
-      <h2 className="text-sm font-medium">Integrations</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Integrations</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         Configured with environment variables (a <code className="font-mono text-xs">.env</code>{' '}
         file locally, your host's settings when deployed); restart the API after changing them.
       </p>
@@ -460,7 +484,7 @@ function ClaudeSection() {
 
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Claude</h2>
+      <h1 className={SETTINGS_TITLE}>Claude</h1>
       {!data.enabled ? (
         <p className="mt-1 text-sm text-muted-foreground">
           {isServerOwner ? (
@@ -626,8 +650,8 @@ function RecurringSection() {
 
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Recurring</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Recurring</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         Templates that automatically create a new issue on a schedule.
       </p>
 
@@ -699,7 +723,7 @@ function WorkspaceSection() {
   if (!current) return null;
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Workspace</h2>
+      <h2 className="text-sm font-medium">Name</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
         Its address is{' '}
         <span className="font-mono text-xs">
@@ -847,8 +871,8 @@ function ProfileSection() {
   const dirty = !!me && value.trim() !== '' && value.trim() !== me.name;
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Profile</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Profile</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         Your name and picture in {current?.name}, as others see them on issues and in the activity.
         {all.length > 1 && ' Your other workspaces keep their own.'}
       </p>
@@ -1004,8 +1028,8 @@ function AgentsSection() {
   const agents = (assignees ?? []).filter((a) => a.kind === 'agent');
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Agents</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Agents</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         AI agents you can assign issues to, like a colleague. A connected Claude finds the issues
         assigned to its name when you ask it to.
       </p>
@@ -1052,22 +1076,6 @@ function AgentsSection() {
   );
 }
 
-function LabelsSection() {
-  return (
-    <section className="mt-10">
-      <h2 className="text-sm font-medium">Labels</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Each team's issue labels and label groups: rename, recolor, group and delete them.
-      </p>
-      <Button variant="outline" asChild>
-        <Link to="/settings/labels">
-          <Tag /> Manage labels
-        </Link>
-      </Button>
-    </section>
-  );
-}
-
 function TrashSection() {
   const trpc = useTRPC();
   const { data } = useQuery(trpc.issue.trash.queryOptions());
@@ -1108,8 +1116,8 @@ function CalendarSection() {
 
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Calendar</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Calendar</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         See this workspace's open issues on their due dates in your own calendar app. Changes can
         take from a few minutes (Apple) to a few hours (Google) to show up there.
       </p>

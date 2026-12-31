@@ -1,7 +1,6 @@
 // People may share a browser. What it keeps for a workspace (open chats, open pages, recent issues) is
 // the last person's, so somebody else signing in starts without it. Theme and sidebar size stay.
 import { agentPanel } from './agentPanel';
-import { GET_STARTED_KEY } from './getStarted';
 import { RECENT_ISSUES_KEY } from './recentIssues';
 import { TABS_KEY } from './tabs';
 import { workspaceKey } from './workspace';
@@ -26,9 +25,7 @@ export function nowUsing(user: { id: string; isServerOwner: boolean }) {
   last = user.id;
   try {
     localStorage.setItem(KEY, user.id);
-    if (!theirs)
-      for (const key of [TABS_KEY, RECENT_ISSUES_KEY, GET_STARTED_KEY])
-        localStorage.removeItem(key);
+    if (!theirs) for (const key of [TABS_KEY, RECENT_ISSUES_KEY]) localStorage.removeItem(key);
   } catch {
     // Storage off: only what is in memory is left to forget, below.
   }

@@ -3,7 +3,6 @@ import { cn } from 'cn';
 import {
   ArrowDown,
   ArrowUp,
-  ChevronLeft,
   ChevronRight,
   FolderInput,
   FolderOutput,
@@ -35,7 +34,6 @@ import { Loading } from '../components/Loading';
 import { PhoneHeader } from '../components/PhoneHeader';
 import { PickerField } from '../components/Picker';
 import { TeamIcon } from '../components/TeamIcon';
-import { useTabTitle } from '../lib/tabs';
 import { useTRPC, type RouterOutputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 
@@ -95,7 +93,6 @@ export function LabelSettingsPage() {
   const { data: labels, isPending } = useQuery(
     trpc.label.forTeam.queryOptions({ teamId }, { enabled: !!teamId }),
   );
-  useTabTitle('Labels');
 
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false });
@@ -215,18 +212,8 @@ export function LabelSettingsPage() {
 
   return (
     <div>
-      {phone ? (
-        <PhoneHeader fallback="/settings/workspace" />
-      ) : (
-        <div className="flex h-10 items-center px-4">
-          <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground">
-            <Link to="/settings/workspace">
-              <ChevronLeft /> Settings
-            </Link>
-          </Button>
-        </div>
-      )}
-      <div className="mx-auto max-w-5xl px-4 pt-4 pb-12 desk:pt-8">
+      {phone && <PhoneHeader fallback="/settings" />}
+      <div className="mx-auto max-w-5xl px-4 pt-4 pb-12 desk:px-6 desk:pt-12">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-tight">Issue labels</h1>
           <div className="flex items-center gap-2">

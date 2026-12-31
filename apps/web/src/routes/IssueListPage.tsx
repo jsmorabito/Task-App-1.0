@@ -1,17 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { EmptyState } from '../components/EmptyState';
 import { FavoriteButton } from '../components/FavoriteButton';
-import { GetStarted, Welcome } from '../components/GetStarted';
 import { groupByStatus, IssueGroups } from '../components/IssueGroups';
 import { Loading } from '../components/Loading';
 import { ViewSwitch } from '../components/ViewSwitch';
-import { getStarted, useGetStarted } from '../lib/getStarted';
+import { useRole, useSession } from '../lib/auth';
 import { useTabs } from '../lib/tabs';
 import { useTRPC } from '../lib/trpc';
 import { useIssueShortcuts } from '../lib/useIssueShortcuts';
@@ -47,7 +46,8 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
   const patch = (ref: string, changes: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate({ ref, patch: changes });
   const navigate = useNavigate();
-  const firstSteps = useGetStarted();
+  const { isAdmin } = useRole();
+  const session = useSession();
   const [creating, setCreating] = useState(false);
 
   const groups = useMemo(() => groupByStatus(issues ?? []), [issues]);
@@ -77,27 +77,26 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
         <p className="p-4 text-sm text-destructive">Couldn't load issues: {error.message}</p>
       )}
       {isPending && <Loading />}
-      {issues?.length === 0 &&
-        (teamKey ? (
-          <EmptyState
-            icon={Copy}
-            title="No issues yet"
-            actions={
+      {issues?.length === 0 && (
+        <EmptyState
+          icon={Copy}
+          title="No issues yet"
+          actions={
+            <>
               <Button onClick={() => setCreating(true)}>
                 New issue <Kbd>C</Kbd>
               </Button>
-            }
-          >
-            An issue is one piece of work: a task, a bug, an idea. Give it a status and someone to
-            do it, and everyone sees where it stands.
-          </EmptyState>
-        ) : (
-          <Welcome />
-        ))}
-      {!teamKey && firstSteps && !!issues?.length && (
-        <div className="border-b border-border px-4 py-3">
-          <GetStarted onDismiss={getStarted.dismiss} />
-        </div>
+              {isAdmin && session?.authEnabled && !teamKey && (
+                <Button variant="outline" asChild>
+                  <Link to="/settings/people">Invite people</Link>
+                </Button>
+              )}
+            </>
+          }
+        >
+          An issue is one piece of work: a task, a bug, an idea. Give it a status and someone to do
+          it, and everyone sees where it stands.
+        </EmptyState>
       )}
 
       <IssueGroups groups={groups} nav={nav} onPatch={patch} />

@@ -9,7 +9,6 @@ import {
   Search,
   Settings,
   SquarePen,
-  type LucideIcon,
 } from 'lucide-react';
 import {
   Fragment,
@@ -38,7 +37,8 @@ import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
-import { PixelSprite, usePixelArt } from '../components/PixelSprite';
+import { NavIcon } from '../components/NavIcon';
+import { usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
 import { LightboxHost } from '../components/IssueImage';
 import { RelationDialogHost } from '../components/IssueRelations';
@@ -49,12 +49,14 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { CustomizeSidebarDialog, SidebarMore, SidebarPages } from '../components/SidebarPages';
 import { SidebarSection } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
+import { SettingsSidebar } from '../components/SettingsSidebar';
 import { TabBar } from '../components/TabBar';
 import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
-import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useAgentOffered, useSidebarPages } from '../lib/sidebar';
 import { useTriageCounts } from '../lib/useTriageCounts';
 import { TeamIndent } from '../components/TeamIcon';
+import { isSettingsPath } from '../lib/settingsPages';
+import { useTabs } from '../lib/tabs';
 import { useTRPC } from '../lib/trpc';
 import { SHORTCUTS } from '../lib/shortcuts';
 import { digitOf, modKeyLabel, useShortcut } from '../lib/useShortcut';
@@ -71,11 +73,6 @@ import { workspaceKey } from '../lib/workspace';
 /** Below this, releasing the resize handle collapses the sidebar instead of snapping it back open. */
 const SIDEBAR_COLLAPSE_AT = 140;
 const SIDEBAR_RESIZE_STEP = 16;
-
-/** A sidebar icon: lucide normally, pixel art under the Cartoon theme. */
-function NavIcon({ icon: Icon, pixel }: { icon: LucideIcon; pixel: NavIconName }) {
-  return usePixelArt() ? <PixelSprite sprite={NAV_SPRITES[pixel]} /> : <Icon size={13} />;
-}
 
 const FOLDED_TEAMS_KEY = workspaceKey('sidebar-teams-folded');
 
@@ -118,12 +115,27 @@ function useFoldedTeams(teams: { id: string; parentId: string | null }[] | undef
   return [folded, toggle] as const;
 }
 
+/** Where "Back to app" leads: the page the current tab was on before it went into the settings. */
+function useBeforeSettings() {
+  const { tabs, activeId } = useTabs();
+  const [paths] = useState(() => new Map<string, string>());
+  useEffect(() => {
+    for (const { id, path } of tabs) {
+      // A tab being opened has no path yet.
+      if (path && !isSettingsPath(path.split('?')[0]!)) paths.set(id, path);
+    }
+  }, [tabs, paths]);
+  return paths.get(activeId) ?? '/';
+}
+
 export function Layout() {
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const [foldedTeams, toggleTeamFold] = useFoldedTeams(teams);
   const { teamKey } = useParams();
   const { pathname } = useLocation();
+  const inSettings = isSettingsPath(pathname);
+  const beforeSettings = useBeforeSettings();
   const currentTeamId = teams?.find((t) => t.key === teamKey)?.id;
   const teamRows = useMemo(
     () => foldTeams(teams ?? [], foldedTeams, currentTeamId),
@@ -304,7 +316,36 @@ export function Layout() {
   // nothing. The pinned sidebar has none: the app frame's sky shows through it.
   const renderSidebarContent = (skyActive: boolean): ReactNode => (
     <>
-      {pixel && skyActive && <SidebarSky />}
+      {pixel && skyActive && <SidebarSky key={String(inSettings)} />}
+      {inSettings ? (
+        <SettingsSidebar back={beforeSettings} actions={collapseButton} />
+      ) : (
+        renderAppSidebar()
+      )}
+    </>
+  );
+
+  const collapseButton = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={toggleSidebar}
+          aria-label={collapsed ? 'Pin sidebar open' : 'Collapse sidebar'}
+          className="text-muted-foreground"
+        >
+          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        {collapsed ? 'Pin sidebar open' : 'Collapse sidebar'} ([)
+      </TooltipContent>
+    </Tooltip>
+  );
+
+  const renderAppSidebar = () => (
+    <>
       <div className="flex h-7 items-center justify-between gap-1 px-2">
         <WorkspaceSwitcher />
         <div className="flex items-center gap-1">
@@ -324,22 +365,7 @@ export function Layout() {
               New issue ({shortcutText(SHORTCUTS.newIssue)})
             </TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={toggleSidebar}
-                aria-label={collapsed ? 'Pin sidebar open' : 'Collapse sidebar'}
-                className="text-muted-foreground"
-              >
-                {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">
-              {collapsed ? 'Pin sidebar open' : 'Collapse sidebar'} ([)
-            </TooltipContent>
-          </Tooltip>
+          {collapseButton}
         </div>
       </div>
 
@@ -469,7 +495,7 @@ export function Layout() {
     >
       {pixel && (
         <SidebarSky
-          key={collapsed ? 'collapsed' : 'pinned'}
+          key={`${collapsed ? 'collapsed' : 'pinned'} ${inSettings}`}
           clear="[data-sidebar='pinned'] [data-sky-clear]"
           scenery="[data-sidebar='pinned']"
           className="hidden desk:block"

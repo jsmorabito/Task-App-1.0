@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Tag } from 'lucide-react';
+import { ChevronRight, Tag } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,7 @@ export function TeamSettingsPage() {
   const queryClient = useQueryClient();
   const { data: teams, isPending, error } = useQuery(trpc.team.list.queryOptions());
   const team = teams?.find((t) => t.key === teamKey.toUpperCase());
-  useTabTitle(team && `${team.name} settings`);
+  useTabTitle(team && `Settings › ${team.name}`);
   const update = useMutation(
     trpc.team.update.mutationOptions({
       meta: { errorToast: "Couldn't change the team" },
@@ -56,17 +56,8 @@ export function TeamSettingsPage() {
     }),
   );
 
-  const back = phone ? (
-    <PhoneHeader fallback="/teams" />
-  ) : (
-    <div className="flex h-10 items-center px-4">
-      <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground">
-        <Link to="/teams">
-          <ChevronLeft /> Teams
-        </Link>
-      </Button>
-    </div>
-  );
+  // Elsewhere the sidebar has the way back.
+  const back = phone && <PhoneHeader fallback="/teams" />;
 
   if (!team) {
     return (
@@ -84,7 +75,7 @@ export function TeamSettingsPage() {
   return (
     <div>
       {back}
-      <div className="mx-auto max-w-2xl px-4 pt-4 pb-12 desk:pt-8">
+      <div className="mx-auto max-w-2xl px-4 pt-4 pb-12 desk:px-6 desk:pt-12">
         <div className="mb-8 flex items-end justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
             <TeamIcon icon={team.icon} teamKey={team.key} className="size-6 text-sm" />

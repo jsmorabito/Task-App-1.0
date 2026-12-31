@@ -93,6 +93,16 @@ export const NAV = {
   // A bar and an arrow, like lucide's `StepForward` (Next actions).
   next: { rows: ['O.O', 'O.OO', 'O.OOO', 'O.OOOO', 'O.OOO', 'O.OO', 'O.O'] },
   settings: { rows: ['...O', '.OOOOO', '.OO.OO', 'OO...OO', '.OO.OO', '.OOOOO', '...O'] },
+  // Settings pages.
+  person: { rows: ['..OOO', '..OOO', '..OOO', '...O', '.OOOOO', 'OOOOOOO', 'OOOOOOO'] },
+  people: { rows: ['', '.O...O', 'OOO.OOO', '.O...O', 'OOO.OOO', 'OOO.OOO'] },
+  key: { rows: ['', '.OO', 'O..O', 'O..OOOO', 'O..O.O', '.OO'] },
+  building: { rows: ['OOOOOOO', 'O.....O', 'O.O.O.O', 'O.....O', 'O.O.O.O', 'O.....O', 'OOO.OOO'] },
+  tag: { rows: ['OOOO', 'O...O', 'O.O..O', 'O.....O', '.O...O', '..O.O', '...O'] },
+  loop: { rows: ['..OOO.O', '.O...OO', 'O...OOO', '', 'OOO...O', 'OO...O', 'O.OOO'] },
+  robot: { rows: ['...O', 'OOOOOOO', 'O.....O', 'O.O.O.O', 'O.....O', 'OOOOOOO', '.O...O'] },
+  plug: { rows: ['.O...O', '.O...O', 'OOOOOOO', 'O.....O', '.O...O', '..OOO', '...O'] },
+  server: { rows: ['OOOOOOO', 'O.O...O', 'OOOOOOO', '', 'OOOOOOO', 'O.O...O', 'OOOOOOO'] },
   sun: { rows: ['...O', '.O...O', '..OOO', 'O.OOO.O', '..OOO', '.O...O', '...O'] },
   moon: { rows: ['.OOO', 'OOO', 'OO', 'OO', 'OO....O', 'OOO..OO', '.OOOOO'] },
   monitor: { rows: ['OOOOOOO', 'O.....O', 'O.....O', 'O.....O', 'OOOOOOO', '...O', '.OOOOO'] },

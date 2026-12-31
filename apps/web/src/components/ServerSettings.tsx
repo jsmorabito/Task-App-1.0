@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { SETTINGS_TITLE } from '../lib/settingsPages';
 import { useTRPC, type RouterOutputs } from '../lib/trpc';
 import { ConfirmDialog } from './ConfirmDialog';
 import { joinUrl, OneTimeLink } from './PeopleSettings';
@@ -55,8 +56,8 @@ export function ServerSection() {
 
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Server</h2>
-      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Server</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         Only you see this, because you run the server. You can't open a workspace you weren't
         invited to.
       </p>

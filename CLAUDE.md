@@ -159,7 +159,7 @@ fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can cr
   aren't in give the same 404 (and one web page, `NoAccess`). An OAuth token carries its own. Outside the web app
   the lookup is `serverOwnerWorkspace(slug)`: a workspace the server owner is in, else null (refuse; never fall back to the first).
   Webhooks, `/connectors/:id/pull` and `/calendar.ics` take `?workspace=<slug>`, MCP `/mcp/<slug>`; the stdio server is the first's only.
-- **Deleting a workspace** (`services/delete-workspace.ts`, Settings → Workspace) is its owner's alone, by typing its name, and permanent. Refused
+- **Deleting a workspace** (`services/delete-workspace.ts`, Settings → General) is its owner's alone, by typing its name, and permanent. Refused
   for the first workspace, for one a long-running connector works in, and for the owner's only one. A new table with a `workspace_id` goes in its
   `CONTENTS`, or `workspaces.db.test.ts` fails if the test puts a row in it: add one there too.
 - **Server owner ≠ workspace owner.** The server owner sees every workspace's name and every account (`server-admin.ts`, Settings →
@@ -277,7 +277,10 @@ false` so the metadata points back at the dev web port. Behavior spec: the OpenS
 
 ### Theming (`apps/web`)
 
-Settings is four tabs (`/settings/:section?`): You, Workspace, Connections, and Server (the server owner's). Anything about `.env` is shown to the server owner only.
+Settings is one page per topic (`/settings/:section`, listed in `lib/settingsPages.ts`; content in `SettingsPage`). While a tab is on one, or on
+a team's settings (`isSettingsPath`), the sidebar is `SettingsSidebar`: Back to app (the tab's page before), a search, the pages, the teams. **A new page is
+one entry in `SETTINGS_GROUPS` plus one in `CONTENT`**; `only` hides it from who can't use it (never the check). A phone gets the list at `/settings`.
+The section that leads a page has the `h1` (`SETTINGS_TITLE`). Anything about `.env` is shown to the server owner only.
 
 Two independent choices on `/settings`: **Appearance** (light / dark / system) and **Theme** (Default / Cartoon / Console),
 stored separately so switching theme keeps the appearance. Colors are CSS variables in `src/index.css` (`:root` = light,
@@ -686,7 +689,6 @@ Pasted, dropped or picked images in issue descriptions and comments. The bytes a
   unsubscribe. Posted comments draw them with `CommentBody`, one-line previews with `nameMentions`.
 - **Times that are compared come from the server's clock** (`new Date()`), never one from it and one from SQL's `now()`: the two differ.
 - **A crash** shows `ErrorBoundary` (around the page, and at the root) and is logged by the server as `Browser crash:` (`routes/client-errors.ts`).
-- **A new workspace** opens on `Welcome` (`components/GetStarted.tsx`); its first steps stay above the list until dismissed (`lib/getStarted.ts`).
 
 ### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
 

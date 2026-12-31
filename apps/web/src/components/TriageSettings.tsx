@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { SETTINGS_TITLE } from '../lib/settingsPages';
 import { useTRPC } from '../lib/trpc';
 import { StatusIcon } from './Icons';
 import { PickerField } from './Picker';
@@ -148,8 +149,8 @@ export function WorkspaceTriageSection() {
   const normalized = key.trim().toUpperCase();
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-medium">Workspace triage</h2>
-      <p className="mt-1 mb-3 text-sm text-muted-foreground">
+      <h1 className={SETTINGS_TITLE}>Workspace triage</h1>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
         One queue above the teams' triage for issues that arrive without a team (a webhook, Claude,
         a connector). Route each one to a team from{' '}
         <Link to="/triage" className="text-primary hover:underline">

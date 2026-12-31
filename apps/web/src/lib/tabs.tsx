@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { settingsTitle } from './settingsPages';
 import { routePath, workspaceKey } from './workspace';
 
 export type Tab = { id: string; path: string; title: string; locationKey?: string };
@@ -29,8 +30,8 @@ function defaultTitle(path: string): string {
   if (pathname === '/projects/next') return 'Next actions';
   if (pathname === '/checklist') return 'Checklist';
   if (pathname === '/teams') return 'Teams';
-  if (pathname === '/settings/labels') return 'Labels';
-  if (pathname === '/settings' || pathname.startsWith('/settings/')) return 'Settings';
+  const settings = settingsTitle(pathname);
+  if (settings) return settings;
   if (pathname === '/my-issues' || pathname.startsWith('/my-issues/')) return 'Issues';
   if (pathname === '/initiatives') return 'Initiatives';
   if (pathname === '/trash') return 'Trash';
@@ -39,7 +40,7 @@ function defaultTitle(path: string): string {
   const teamTriage = pathname.match(/^\/team\/([^/]+)\/triage(\/|$)/);
   if (teamTriage) return `${safeDecodeURIComponent(teamTriage[1])} triage`;
   const teamSettings = pathname.match(/^\/team\/([^/]+)\/settings$/);
-  if (teamSettings) return `${safeDecodeURIComponent(teamSettings[1])} settings`;
+  if (teamSettings) return `Settings › ${safeDecodeURIComponent(teamSettings[1])}`;
   const team = pathname.match(/^\/team\/([^/]+)$/);
   if (team) return `${safeDecodeURIComponent(team[1])} issues`;
   const issue = pathname.match(/^\/issue\/([^/]+)$/);

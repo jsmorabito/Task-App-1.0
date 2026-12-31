@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="Tasker logo" width="96" height="96" />
+
 # Tasker
 
 An open-source, local-first issue tracker for you or a small team — built to plug into your other apps, local LLMs, and Obsidian.

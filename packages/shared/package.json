@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./fuzzy-date": "./src/fuzzy-date.ts"
+    "./fuzzy-date": "./src/fuzzy-date.ts",
+    "./sidebar": "./src/sidebar.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

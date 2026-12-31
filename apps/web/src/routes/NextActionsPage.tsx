@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, StepForward } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AssigneePicker, PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { EmptyState } from '../components/EmptyState';
 import { Loading } from '../components/Loading';
 import { ProjectGoal } from '../components/ProjectGoal';
 import { ProjectsSwitch } from '../components/ViewSwitch';
@@ -112,9 +113,18 @@ function NextActions() {
       )}
       {isPending && <Loading />}
       {rows?.length === 0 && (
-        <p className="p-4 text-sm text-muted-foreground">
-          No started projects. Set a project's status to Started to see its next action here.
-        </p>
+        <EmptyState
+          icon={StepForward}
+          title="No started projects"
+          actions={
+            <Button variant="outline" asChild>
+              <Link to="/projects">Go to projects</Link>
+            </Button>
+          }
+        >
+          The one thing to do next in each project that is under way. Set a project's status to
+          Started to see it here.
+        </EmptyState>
       )}
 
       {rows?.map((row) => (

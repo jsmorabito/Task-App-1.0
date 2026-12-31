@@ -1,22 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Box,
-  CalendarDays,
-  ListChecks,
   ArrowRightLeft,
-  Copy,
-  Inbox,
   List,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Search,
   Settings,
-  Sparkles,
-  Split,
   SquarePen,
-  Target,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -53,12 +45,13 @@ import { RelationDialogHost } from '../components/IssueRelations';
 import { TriageDialogHost } from '../components/Triage';
 import { SidebarNavLink, SidebarTeamLink } from '../components/SidebarContextMenu';
 import { SidebarFavorites } from '../components/SidebarFavorites';
+import { CustomizeSidebarDialog, SidebarMore, SidebarPages } from '../components/SidebarPages';
 import { SidebarSection } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
 import { CreateWorkspaceDialog, WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
-import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
+import { useAgentOffered, useSidebarPages } from '../lib/sidebar';
 import { useTriageCounts } from '../lib/useTriageCounts';
 import { TeamIndent } from '../components/TeamIcon';
 import { useTRPC } from '../lib/trpc';
@@ -134,7 +127,6 @@ export function Layout() {
     () => foldTeams(teams ?? [], foldedTeams, currentTeamId),
     [teams, foldedTeams, currentTeamId],
   );
-  const unread = useInboxUnreadCount();
   const triage = useTriageCounts();
   const triageTeams = new Set(triage?.teamKeys);
   const [creating, setCreating] = useState(false);
@@ -144,6 +136,9 @@ export function Layout() {
   const [creatingInitiative, setCreatingInitiative] = useState(false);
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
+  const agentOffered = useAgentOffered();
+  const agentInSidebar = !!useSidebarPages()?.some((page) => page.id === 'agent' && page.visible);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // The page the palette opens on: "O then P" opens it listing projects, like Linear.
   const [palettePage, setPalettePage] = useState<PalettePage>(null);
@@ -257,12 +252,13 @@ export function Layout() {
         !creatingInitiative &&
         !creatingTeam &&
         !creatingWorkspace &&
+        !customizing &&
         !shortcutsOpen,
     },
   );
   useShortcut(SHORTCUTS.search, () => openPalette());
   // Works from a text field (like Linear's); the panel isn't a dialog, so not over one.
-  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true });
+  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true, enabled: agentOffered });
   useShortcut(SHORTCUTS.openIssue, () => openPalette('open-issue'));
   useShortcut(SHORTCUTS.openFavorite, () => openPalette('open-favorite'));
   useShortcut(SHORTCUTS.openProject, () => openPalette('open-project'));
@@ -272,7 +268,7 @@ export function Layout() {
 
   useShortcut(SHORTCUTS.goInbox, () => navigate('/inbox'));
   useShortcut(SHORTCUTS.goTriage, () => navigate('/triage'));
-  useShortcut(SHORTCUTS.goMyIssues, () => navigate('/'));
+  useShortcut(SHORTCUTS.goMyIssues, () => navigate('/my-issues'));
   useShortcut(SHORTCUTS.goAllIssues, () => navigate('/'));
   useShortcut(SHORTCUTS.goUpcoming, () => navigate('/upcoming'));
   useShortcut(SHORTCUTS.goProjects, () => navigate('/projects'));
@@ -360,73 +356,23 @@ export function Layout() {
           <Kbd>K</Kbd>
         </KbdGroup>
       </Button>
-      <Button
-        variant="ghost"
-        onClick={agentPanel.toggle}
-        className="-mt-2 justify-between text-muted-foreground hover:text-foreground"
-      >
-        <span className="flex items-center gap-2">
-          <Sparkles /> Ask agent
-        </span>
-        <KbdGroup>
-          <Kbd>{modKeyLabel()}</Kbd>
-          <Kbd>J</Kbd>
-        </KbdGroup>
-      </Button>
 
-      <nav className="flex flex-col gap-0.5">
-        <SidebarNavLink to="/inbox">
-          <span className="flex items-center gap-2">
-            <NavIcon icon={Inbox} pixel="inbox" /> Inbox
-          </span>
-          {!!unread && <span className="text-xs text-muted-foreground tabular-nums">{unread}</span>}
-        </SidebarNavLink>
-        {/* Linear's Triage, one level up: every queue (and the unrouted one) on one page. Always
-            listed; with triage off everywhere the page says how to turn it on. */}
-        <SidebarNavLink to="/triage">
-          <span className="flex items-center gap-2">
-            <NavIcon icon={Split} pixel="split" /> Triage
-          </span>
-          {!!triage?.total && (
-            <span className="text-xs text-muted-foreground tabular-nums">{triage.total}</span>
-          )}
-        </SidebarNavLink>
-        <SidebarNavLink to="/" end>
-          <span className="flex items-center gap-2">
-            <NavIcon icon={Copy} pixel="issues" /> All issues
-          </span>
-        </SidebarNavLink>
-        {/* Not `end`: its Week and Month views light it up too. */}
-        <SidebarNavLink to="/upcoming">
-          <span className="flex items-center gap-2">
-            <NavIcon icon={CalendarDays} pixel="calendar" /> Upcoming
-          </span>
-        </SidebarNavLink>
-        <SidebarNavLink to="/checklist">
-          <span className="flex items-center gap-2">
-            <NavIcon icon={ListChecks} pixel="checklist" /> Checklist
-          </span>
-        </SidebarNavLink>
-        <SidebarNavLink to="/projects">
-          <span className="flex items-center gap-2">
-            <NavIcon icon={Box} pixel="projects" /> Projects
-          </span>
-        </SidebarNavLink>
-        <SidebarNavLink to="/initiatives">
-          <span className="flex items-center gap-2">
-            <NavIcon icon={Target} pixel="initiatives" /> Initiatives
-          </span>
-        </SidebarNavLink>
+      <nav aria-label="Personal" className="flex flex-col gap-0.5">
+        <SidebarPages group="personal" onCustomize={() => setCustomizing(true)} />
       </nav>
 
       {/* The sky keeps its sun, moon and clouds below here. */}
-      {/* Scrolls when Favorites and Teams outgrow the sidebar. The negative margin + padding keep
+      {/* Scrolls when the pages, Favorites and Teams outgrow the sidebar. The negative margin + padding keep
           the box's clip edge where the aside's was, so Humongous's current-row cloud (which sticks
           out of its row) isn't cropped; overflow-x is hidden or a scrolling y would make x scroll. */}
       <div
         data-sky-clear
         className="-mx-2 -my-1.5 flex min-h-0 flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 py-1.5"
       >
+        <SidebarSection id="workspace" title="Workspace">
+          <SidebarPages group="workspace" onCustomize={() => setCustomizing(true)} />
+          <SidebarMore onCustomize={() => setCustomizing(true)} />
+        </SidebarSection>
         <SidebarFavorites />
         <SidebarSection
           id="teams"
@@ -632,12 +578,13 @@ export function Layout() {
             <Outlet />
           </main>
         </div>
-        <AgentBar />
+        {agentOffered && <AgentBar keep={agentInSidebar} />}
       </div>
 
       <BottomTabBar
         onCreateIssue={() => setCreating(true)}
         onCreateWorkspace={() => setCreatingWorkspace(true)}
+        onCustomize={() => setCustomizing(true)}
         onSearch={() => openPalette()}
       />
       <FloatingMarkdownToolbar />
@@ -652,13 +599,14 @@ export function Layout() {
         onCreateTeam={() => setCreatingTeam(true)}
         onCreateWorkspace={() => setCreatingWorkspace(true)}
         onShowShortcuts={() => setShortcutsOpen(true)}
+        onCustomizeSidebar={() => setCustomizing(true)}
       />
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <RelationDialogHost />
       <LightboxHost />
       <TriageDialogHost />
-      <AgentPanel />
+      {agentOffered && <AgentPanel />}
 
       {creating && (
         <CreateIssueDialog
@@ -674,6 +622,7 @@ export function Layout() {
         <CreateInitiativeDialog onClose={() => setCreatingInitiative(false)} />
       )}
       {creatingTeam && <CreateTeamDialog onClose={() => setCreatingTeam(false)} />}
+      {customizing && <CustomizeSidebarDialog onClose={() => setCustomizing(false)} />}
       {creatingWorkspace && <CreateWorkspaceDialog onClose={() => setCreatingWorkspace(false)} />}
     </div>
   );

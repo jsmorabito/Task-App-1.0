@@ -17,6 +17,7 @@ export function useSubscription(issue: IssueDetail) {
       onSettled: () =>
         Promise.all([
           queryClient.invalidateQueries(trpc.issue.get.pathFilter()),
+          queryClient.invalidateQueries(trpc.issue.mine.pathFilter()),
           queryClient.invalidateQueries(trpc.inbox.pathFilter()),
         ]),
     }),

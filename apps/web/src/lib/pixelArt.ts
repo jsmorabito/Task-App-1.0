@@ -87,6 +87,10 @@ export const NAV = {
   projects: { rows: ['.OOOOO', 'O.....O', 'OOOOOOO', 'O..O..O', 'O.....O', 'O.....O', 'OOOOOOO'] },
   // A target, like lucide's `Target` used for initiatives elsewhere.
   initiatives: { rows: ['..OOO', '.O...O', 'O..O..O', 'O.OOO.O', 'O..O..O', '.O...O', '..OOO'] },
+  person: { rows: ['..OOO', '..O.O', '..OOO', '', '.OOOOO', 'O.....O', 'OOOOOOO'] },
+  sparkle: { rows: ['..O...O', '..O', '.OOO', 'OOOOO', '.OOO', '..O...O', '..O'] },
+  // A bar and an arrow, like lucide's `StepForward` (Next actions).
+  next: { rows: ['O.O', 'O.OO', 'O.OOO', 'O.OOOO', 'O.OOO', 'O.OO', 'O.O'] },
   settings: { rows: ['...O', '.OOOOO', '.OO.OO', 'OO...OO', '.OO.OO', '.OOOOO', '...O'] },
   sun: { rows: ['...O', '.O...O', '..OOO', 'O.OOO.O', '..OOO', '.O...O', '...O'] },
   moon: { rows: ['.OOO', 'OOO', 'OO', 'OO', 'OO....O', 'OOO..OO', '.OOOOO'] },

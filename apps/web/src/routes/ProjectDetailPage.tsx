@@ -60,11 +60,12 @@ import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import { ProjectStatusPicker } from '../components/IssuePickers';
 import { Loading } from '../components/Loading';
 import { ProjectActivity } from '../components/ProjectActivity';
-import { ProjectInitiatives } from '../components/ProjectInitiatives';
+import { ProjectInitiatives, useShowsInitiatives } from '../components/ProjectInitiatives';
 import { ProjectGoal } from '../components/ProjectGoal';
 import { PhoneHeader, RoundButton } from '../components/PhoneHeader';
 import { ProjectTrashedBanner, useRestoreProject } from '../components/ProjectTrash';
 import { agentPanel } from '../lib/agentPanel';
+import { useAgentOffered } from '../lib/sidebar';
 import { useFavoriteToggle } from '../lib/favorites';
 import { SHORTCUTS } from '../lib/shortcuts';
 import { useTabTitle } from '../lib/tabs';
@@ -198,6 +199,8 @@ function ProjectView({ project }: { project: ProjectDetail }) {
 
   // Linear's project shortcuts (desktop).
   const [picker, setPicker] = useState<'status' | 'start' | 'target' | 'initiatives'>();
+  // P then N works with the field left out too: it shows for as long as its picker is open.
+  const showInitiatives = useShowsInitiatives(project.id) || picker === 'initiatives';
   const pickerProps = (kind: NonNullable<typeof picker>) => ({
     open: picker === kind,
     onOpenChange: (open: boolean) => setPicker(open ? kind : undefined),
@@ -297,10 +300,12 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           />
         </div>
 
-        <div className="mt-3 px-4">
-          <h2 className="text-sm text-muted-foreground">Initiatives</h2>
-          <ProjectInitiatives projectId={project.id} phone />
-        </div>
+        {showInitiatives && (
+          <div className="mt-3 px-4">
+            <h2 className="text-sm text-muted-foreground">Initiatives</h2>
+            <ProjectInitiatives projectId={project.id} phone />
+          </div>
+        )}
 
         <div className="mt-4 overflow-x-auto px-4">
           <ProjectTabs projectId={project.id} phone />
@@ -361,9 +366,11 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           />
         </Field>
 
-        <Field label="Initiatives">
-          <ProjectInitiatives projectId={project.id} {...pickerProps('initiatives')} />
-        </Field>
+        {showInitiatives && (
+          <Field label="Initiatives">
+            <ProjectInitiatives projectId={project.id} {...pickerProps('initiatives')} />
+          </Field>
+        )}
 
         {deleteDialog}
       </aside>
@@ -652,6 +659,7 @@ function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: bo
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
   // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
   const deleting = useRef(false);
+  const agentOffered = useAgentOffered();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -675,9 +683,11 @@ function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: bo
           onDelete();
         }}
       >
-        <DropdownMenuItem onSelect={agentPanel.open}>
-          <Sparkles /> Ask agent
-        </DropdownMenuItem>
+        {agentOffered && (
+          <DropdownMenuItem onSelect={agentPanel.open}>
+            <Sparkles /> Ask agent
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={copyLink}>
           <Link2 /> Copy link
         </DropdownMenuItem>

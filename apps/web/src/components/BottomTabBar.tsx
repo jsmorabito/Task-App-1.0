@@ -4,15 +4,15 @@ import {
   Box,
   CalendarDays,
   ChevronsUpDown,
+  CircleUser,
+  Ellipsis,
   Copy,
   ListChecks,
-  Split,
   Inbox,
   Plus,
   Search,
   Settings,
-  Sparkles,
-  Target,
+  SlidersHorizontal,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,10 +25,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { agentPanel } from '../lib/agentPanel';
+import { useSidebarPages } from '../lib/sidebar';
 import { useTRPC } from '../lib/trpc';
+import { PageMenuItems } from './SidebarPages';
 import { TeamIcon, TeamIndent } from './TeamIcon';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
@@ -79,10 +83,12 @@ const linkCls =
 export function BottomTabBar({
   onCreateIssue,
   onCreateWorkspace,
+  onCustomize,
   onSearch,
 }: {
   onCreateIssue: () => void;
   onCreateWorkspace: () => void;
+  onCustomize: () => void;
   onSearch: () => void;
 }) {
   const trpc = useTRPC();
@@ -90,7 +96,11 @@ export function BottomTabBar({
   const { pathname } = useLocation();
   const keyboardVisible = useFocusedTextField() !== null;
   const unread = useInboxUnreadCount();
-  const creatingWorkspace = useRef(false);
+  const afterClose = useRef<(() => void) | null>(null);
+  // What the tabs don't cover.
+  const menuPages = (useSidebarPages() ?? []).filter(
+    (page) => !TABS.some((tab) => tab.to === page.to),
+  );
 
   // The issue page is a pushed screen with its own back button and a floating comment composer
   // in this spot (`IssuePhoneView`), like Linear's.
@@ -101,9 +111,11 @@ export function BottomTabBar({
     '/settings': ['Settings', Settings],
     '/teams': ['Teams', Users],
     '/checklist': ['Checklist', ListChecks],
+    '/my-issues': ['My issues', CircleUser],
   } as const;
+  const section = `/${pathname.split('/')[1]}`;
   const [menuActive, ToggleIcon] =
-    pathname in menu ? menu[pathname as keyof typeof menu] : [null, ChevronsUpDown];
+    section in menu ? menu[section as keyof typeof menu] : [null, ChevronsUpDown];
 
   return (
     <nav
@@ -152,36 +164,31 @@ export function BottomTabBar({
           className="min-w-48"
           onCloseAutoFocus={(e) => {
             // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
-            if (!creatingWorkspace.current) return;
+            const next = afterClose.current;
+            afterClose.current = null;
+            if (!next) return;
             e.preventDefault();
-            creatingWorkspace.current = false;
-            onCreateWorkspace();
+            next();
           }}
         >
-          <WorkspaceMenuItems onCreate={() => (creatingWorkspace.current = true)} />
+          <WorkspaceMenuItems onCreate={() => (afterClose.current = onCreateWorkspace)} />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onSearch}>
             <Search /> Search
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={agentPanel.open}>
-            <Sparkles /> Agent
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link to="/checklist">
-              <ListChecks /> Checklist
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link to="/triage">
-              <Split /> Triage
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link to="/initiatives">
-              <Target /> Initiatives
-            </Link>
-          </DropdownMenuItem>
+          <PageMenuItems pages={menuPages.filter((page) => page.visible)} />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Ellipsis /> More
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <PageMenuItems pages={menuPages.filter((page) => !page.visible)} />
+              <DropdownMenuItem onSelect={() => (afterClose.current = onCustomize)}>
+                <SlidersHorizontal /> Customize…
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuItem asChild>
             <Link to="/teams">
               <Users /> All teams

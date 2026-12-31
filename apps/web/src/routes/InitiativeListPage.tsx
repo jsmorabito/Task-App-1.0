@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { compareTargets, formatRange } from '@task-app/shared/fuzzy-date';
-import { ChevronRight, SquarePen } from 'lucide-react';
+import { ChevronRight, SquarePen, Target } from 'lucide-react';
 import { cn } from 'cn';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { InitiativeStatusIcon, PriorityIcon } from '../components/Icons';
+import { EmptyState } from '../components/EmptyState';
 import { Loading } from '../components/Loading';
 import { RoundButton } from '../components/PhoneHeader';
 import { TeamIcon } from '../components/TeamIcon';
@@ -69,10 +70,13 @@ export function InitiativeListPage() {
       )}
       {isPending && <Loading />}
       {initiatives?.length === 0 && (
-        <p className="p-4 text-sm text-muted-foreground">
-          No initiatives yet. An initiative groups projects under one goal and tracks their progress
-          together. Click "New initiative" to create one.
-        </p>
+        <EmptyState
+          icon={Target}
+          title="No initiatives yet"
+          actions={<Button onClick={() => setCreating(true)}>New initiative</Button>}
+        >
+          An initiative is a bigger goal: it groups projects and tracks their progress together.
+        </EmptyState>
       )}
 
       {groups.map((group) => (

@@ -20,6 +20,7 @@ import { triageRouter } from './routers/triage';
 import { triageRuleRouter } from './routers/triage-rules';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { serverRouter } from './routers/server';
+import { sidebarRouter } from './routers/sidebar';
 import { userRouter } from './routers/user';
 import { workspaceRouter } from './routers/workspace';
 import { procedure, router, sessionProcedure } from './trpc';
@@ -41,6 +42,7 @@ export const appRouter = router({
   inbox: inboxRouter,
   favorite: favoriteRouter,
   checklist: checklistRouter,
+  sidebar: sidebarRouter,
   connector: connectorRouter,
   oauth: oauthRouter,
   apiAccess: apiAccessRouter,

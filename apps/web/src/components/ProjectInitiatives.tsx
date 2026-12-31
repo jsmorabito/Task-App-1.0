@@ -4,9 +4,18 @@ import { Plus, Target, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useKeepsPage } from '../lib/sidebar';
 import { useTRPC } from '../lib/trpc';
 import { Chip } from './Chip';
 import { AddInitiativePicker } from './IssuePickers';
+
+/** Left out for someone who doesn't use initiatives, unless this project is in one. */
+export function useShowsInitiatives(projectId: string) {
+  const trpc = useTRPC();
+  const keeps = useKeepsPage('initiatives');
+  const { data } = useQuery(trpc.initiative.list.queryOptions({ projectId }));
+  return keeps || !!data?.length;
+}
 
 /**
  * The initiatives a project belongs to, on the project page: each links to its initiative and can

@@ -4,6 +4,7 @@ import {
   Box,
   Building2,
   CalendarDays,
+  CircleUser,
   Gamepad2,
   Inbox,
   Keyboard,
@@ -14,8 +15,10 @@ import {
   Palette,
   Plus,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Split,
+  StepForward,
   Sun,
   Tag,
   Target,
@@ -50,6 +53,7 @@ import {
 import { IDENTIFIER, issueValue, rank } from '../lib/issueSearch';
 import { getRecentIssueIds } from '../lib/recentIssues';
 import { agentPanel } from '../lib/agentPanel';
+import { useAgentOffered } from '../lib/sidebar';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useFavorites } from '../lib/favorites';
@@ -116,6 +120,7 @@ export function CommandPalette({
   onCreateTeam,
   onCreateWorkspace,
   onShowShortcuts,
+  onCustomizeSidebar,
 }: {
   open: boolean;
   /** The page it opens on (the "O then …" shortcuts); the root list when null. */
@@ -127,8 +132,10 @@ export function CommandPalette({
   onCreateTeam: () => void;
   onCreateWorkspace: () => void;
   onShowShortcuts: () => void;
+  onCustomizeSidebar: () => void;
 }) {
   const { all: workspaces, current: currentWorkspace } = useWorkspaces();
+  const agentOffered = useAgentOffered();
   const trpc = useTRPC();
   const navigate = useNavigate();
   const appearance = useAppearance();
@@ -207,6 +214,13 @@ export function CommandPalette({
         Icon: Split,
         run: go('/triage'),
       },
+      {
+        id: 'nav-mine',
+        label: 'My issues',
+        keywords: ['assigned', 'created', 'subscribed', 'activity', 'me'],
+        Icon: CircleUser,
+        run: go('/my-issues'),
+      },
       { id: 'nav-all', label: 'All issues', Icon: ListTodo, run: go('/') },
       {
         id: 'nav-checklist',
@@ -216,6 +230,13 @@ export function CommandPalette({
         run: go('/checklist'),
       },
       { id: 'nav-projects', label: 'Projects', Icon: Box, run: go('/projects') },
+      {
+        id: 'nav-next',
+        label: 'Next actions',
+        keywords: ['projects', 'gtd'],
+        Icon: StepForward,
+        run: go('/projects/next'),
+      },
       {
         id: 'nav-initiatives',
         label: 'Initiatives',
@@ -328,13 +349,25 @@ export function CommandPalette({
       opensDialog: true,
       run: onCreateWorkspace,
     },
+    ...(agentOffered
+      ? [
+          {
+            id: 'ask-agent',
+            label: 'Ask agent',
+            keywords: ['agent', 'ai', 'chat', 'claude', 'assistant', 'ask'],
+            Icon: Sparkles,
+            opensDialog: true,
+            run: agentPanel.open,
+          },
+        ]
+      : []),
     {
-      id: 'ask-agent',
-      label: 'Ask agent',
-      keywords: ['agent', 'ai', 'chat', 'claude', 'assistant', 'ask'],
-      Icon: Sparkles,
+      id: 'customize-sidebar',
+      label: 'Customize sidebar',
+      keywords: ['hide', 'show', 'pages', 'navigation', 'reorder'],
+      Icon: SlidersHorizontal,
       opensDialog: true,
-      run: agentPanel.open,
+      run: onCustomizeSidebar,
     },
     {
       id: 'show-shortcuts',

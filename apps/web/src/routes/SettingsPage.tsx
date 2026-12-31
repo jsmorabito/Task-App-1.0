@@ -7,13 +7,14 @@ import {
   Monitor,
   Moon,
   Repeat,
+  SlidersHorizontal,
   Sun,
   Tag,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import {
   PHOSPHORS,
   setAppearance,
@@ -35,12 +36,14 @@ import {
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { AssigneeIcon } from '../components/AssigneeIcon';
+import { CustomizeSidebarDialog } from '../components/SidebarPages';
 import { SkyThumbnail } from '../components/SidebarSky';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { AccountSection, PeopleSection } from '../components/PeopleSettings';
+import { ViewTabs } from '../components/ViewSwitch';
 import { WorkspaceTriageSection } from '../components/TriageSettings';
 import { ServerSection } from '../components/ServerSettings';
 import { SESSION_KEY, useRole, useSession, useWorkspaces } from '../lib/auth';
@@ -80,30 +83,85 @@ const CRT_ACCENTS = [
   { value: 'mono', label: 'Monochrome', hint: 'Problems are reverse video' },
 ] as const;
 
+/**
+ * Settings in four tabs by whose they are: one's own, the workspace's, what is connected to it, and the
+ * server's (only for the person running it). `/settings/labels` is a page of its own.
+ */
 export function SettingsPage() {
+  const { section } = useParams();
   const { isServerOwner, isAdmin } = useRole();
+  const { current } = useWorkspaces();
+  const views = [
+    { value: 'you', label: 'You', to: '/settings' },
+    { value: 'workspace', label: 'Workspace', to: '/settings/workspace' },
+    { value: 'connections', label: 'Connections', to: '/settings/connections' },
+    ...(isServerOwner ? [{ value: 'server', label: 'Server', to: '/settings/server' }] : []),
+  ];
+  const view = section ?? 'you';
+  if (!views.some((v) => v.value === view)) return <Navigate to="/settings" replace />;
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="mb-8 text-xl font-semibold tracking-tight">Settings</h1>
-      <AppearanceSection />
-      <ThemeSection />
-      <IntegrationsSection />
-      {/* Shows the API token, which acts for the server owner. The plugin's own requests name no
-          workspace, so it reaches the first one only. */}
-      {isFirstWorkspace && isServerOwner && <ObsidianPluginSection />}
-      <ClaudeSection />
-      <ProfileSection />
-      {isAdmin && <WorkspaceSection />}
-      {isAdmin && <PeopleSection />}
-      <AgentsSection />
-      <LabelsSection />
-      <WorkspaceTriageSection />
-      <RecurringSection />
-      <CalendarSection />
-      <TrashSection />
-      <AccountSection />
-      {isServerOwner && <ServerSection />}
+      <h1 className="mb-3 text-xl font-semibold tracking-tight">Settings</h1>
+      <ViewTabs views={views} />
+      {/* The sections' own margins are for when they stood in one long page. */}
+      <div className="mt-8 flex flex-col gap-10 [&>section]:my-0">
+        {view === 'you' && (
+          <>
+            <ProfileSection />
+            <AppearanceSection />
+            <ThemeSection />
+            <SidebarSettings />
+            <CalendarSection />
+            <AccountSection />
+          </>
+        )}
+        {view === 'workspace' && (
+          <>
+            {!isAdmin && (
+              <p className="text-sm text-muted-foreground">
+                {current?.name}'s owner and admins invite people and rename the workspace.
+              </p>
+            )}
+            {isAdmin && <PeopleSection />}
+            {isAdmin && <WorkspaceSection />}
+            <LabelsSection />
+            <RecurringSection />
+            <WorkspaceTriageSection />
+            <TrashSection />
+          </>
+        )}
+        {view === 'connections' && (
+          <>
+            <ClaudeSection />
+            <AgentsSection />
+            {/* They are set up with the server's environment variables. */}
+            {isServerOwner && <IntegrationsSection />}
+            {/* Shows the API token, which acts for the server owner. The plugin's own requests name no
+                workspace, so it reaches the first one only. */}
+            {isFirstWorkspace && isServerOwner && <ObsidianPluginSection />}
+          </>
+        )}
+        {view === 'server' && <ServerSection />}
+      </div>
     </div>
+  );
+}
+
+/** The way to "Customize sidebar" for who doesn't find it under More. */
+function SidebarSettings() {
+  const [open, setOpen] = useState(false);
+  return (
+    <section>
+      <h2 className="text-sm font-medium">Sidebar</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Choose which pages you see and in what order. There are more than the ones you start with,
+        like Checklist and Initiatives.
+      </p>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <SlidersHorizontal /> Customize sidebar
+      </Button>
+      {open && <CustomizeSidebarDialog onClose={() => setOpen(false)} />}
+    </section>
   );
 }
 
@@ -367,6 +425,7 @@ const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'num
 
 /** The MCP endpoint as a claude.ai / Claude app custom connector (OAuth, `routes/oauth.ts`). */
 function ClaudeSection() {
+  const { isServerOwner } = useRole();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { data } = useQuery(trpc.oauth.connections.queryOptions());
@@ -396,8 +455,14 @@ function ClaudeSection() {
       <h2 className="text-sm font-medium">Claude</h2>
       {!data.enabled ? (
         <p className="mt-1 text-sm text-muted-foreground">
-          Set <code className="font-mono text-xs">API_TOKEN</code> to turn on the remote MCP
-          endpoint, so Claude can be connected to your tasks.
+          {isServerOwner ? (
+            <>
+              Set <code className="font-mono text-xs">API_TOKEN</code> to turn on the remote MCP
+              endpoint, so Claude can be connected to your tasks.
+            </>
+          ) : (
+            "Connecting Claude isn't turned on here. Ask whoever runs this server."
+          )}
         </p>
       ) : (
         <>
@@ -846,9 +911,8 @@ function AgentsSection() {
     <section className="mt-10">
       <h2 className="text-sm font-medium">Agents</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Agents you can assign issues to, like Claude or a local model. Over MCP an agent finds its
-        work with <code>list_issues</code> (assignee = its name). Assigning to a new name there adds
-        it here.
+        AI agents you can assign issues to, like a colleague. A connected Claude finds the issues
+        assigned to its name when you ask it to.
       </p>
       {agents.length > 0 && (
         <ul className="mb-3 divide-y divide-border rounded-md border border-border">
@@ -951,10 +1015,8 @@ function CalendarSection() {
     <section className="mt-10">
       <h2 className="text-sm font-medium">Calendar</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Subscribe to this feed and this workspace's open issues with a due date show up as all-day
-        events in your calendar. Completing or canceling an issue removes its event. Calendar apps
-        check for changes on their own schedule, from every few minutes (Apple) to every few hours
-        (Google).
+        See this workspace's open issues on their due dates in your own calendar app. Changes can
+        take from a few minutes (Apple) to a few hours (Google) to show up there.
       </p>
 
       {error && <p className="text-sm text-destructive">Couldn't load the feed: {error.message}</p>}

@@ -3,10 +3,12 @@ import {
   CalendarDays,
   ChevronDown,
   ExternalLink,
+  EyeOff,
   Link2,
   List,
   Plus,
   Settings,
+  SlidersHorizontal,
   Star,
   StarOff,
 } from 'lucide-react';
@@ -113,18 +115,42 @@ function SidebarMenuLink({
   );
 }
 
-/** A top-level sidebar page (Inbox, All issues, …): open in a new tab, copy link. */
+/** A top-level sidebar page (Inbox, All issues, …): open in a new tab, copy link, hide it. */
 export function SidebarNavLink({
   to,
   end,
+  onHide,
+  onCustomize,
   children,
 }: {
   to: string;
   end?: boolean;
+  /** For the pages a person arranges themselves (`SidebarPages`). */
+  onHide?: () => void;
+  onCustomize?: () => void;
   children: ReactNode;
 }) {
   return (
-    <SidebarMenuLink to={to} end={end} menu={() => <SidebarLinkItems path={to} />}>
+    <SidebarMenuLink
+      to={to}
+      end={end}
+      menu={(afterClose) => (
+        <>
+          <SidebarLinkItems path={to} />
+          {onCustomize && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={onHide}>
+                <EyeOff /> Hide from sidebar
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => afterClose(onCustomize)}>
+                <SlidersHorizontal /> Customize sidebar…
+              </ContextMenuItem>
+            </>
+          )}
+        </>
+      )}
+    >
       {children}
     </SidebarMenuLink>
   );

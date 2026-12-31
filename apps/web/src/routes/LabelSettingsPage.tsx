@@ -216,11 +216,11 @@ export function LabelSettingsPage() {
   return (
     <div>
       {phone ? (
-        <PhoneHeader fallback="/settings" />
+        <PhoneHeader fallback="/settings/workspace" />
       ) : (
         <div className="flex h-10 items-center px-4">
           <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground">
-            <Link to="/settings">
+            <Link to="/settings/workspace">
               <ChevronLeft /> Settings
             </Link>
           </Button>

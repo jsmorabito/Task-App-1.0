@@ -29,7 +29,11 @@ function defaultTitle(path: string): string {
   if (pathname === '/projects/next') return 'Next actions';
   if (pathname === '/checklist') return 'Checklist';
   if (pathname === '/teams') return 'Teams';
-  if (pathname === '/settings') return 'Settings';
+  if (pathname === '/settings/labels') return 'Labels';
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) return 'Settings';
+  if (pathname === '/my-issues' || pathname.startsWith('/my-issues/')) return 'My issues';
+  if (pathname === '/initiatives') return 'Initiatives';
+  if (pathname === '/trash') return 'Trash';
   const teamWeek = pathname.match(/^\/team\/([^/]+)\/week$/);
   if (teamWeek) return `${safeDecodeURIComponent(teamWeek[1])} week`;
   const teamTriage = pathname.match(/^\/team\/([^/]+)\/triage(\/|$)/);
@@ -168,6 +172,15 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   }, [location.pathname, location.search, location.key, location.state]);
 
   useEffect(() => saveStored(state), [state]);
+
+  // The browser's own tab, history and bookmarks say which page this is.
+  const activeTitle = state.tabs.find((t) => t.id === state.activeId)?.title;
+  useEffect(() => {
+    document.title = activeTitle ? `${activeTitle} · Tasks` : 'Tasks';
+    return () => {
+      document.title = 'Tasks';
+    };
+  }, [activeTitle]);
 
   // Global click/middle-click interception needs the latest handlers without re-subscribing.
   const openTabRef = useRef<TabsContextValue['openTab']>(() => {});

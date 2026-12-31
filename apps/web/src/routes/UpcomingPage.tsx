@@ -12,7 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatFuzzy, relativeFuzzy } from '@task-app/shared/fuzzy-date';
 import { cn } from 'cn';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, CalendarDays } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import { StatusIcon } from '../components/Icons';
 import { PriorityPicker, StatusPicker } from '../components/IssuePickers';
 import { IssueContextMenu } from '../components/IssueContextMenu';
 import { IssueRow } from '../components/IssueRow';
+import { EmptyState } from '../components/EmptyState';
 import { Loading } from '../components/Loading';
 import { UpcomingSwitch } from '../components/ViewSwitch';
 import {
@@ -162,9 +163,9 @@ function UpcomingList({ memoryKey }: { memoryKey: string }) {
       )}
       {isPending && <Loading />}
       {issues && groups.length === 0 && (
-        <p className="p-4 text-sm text-muted-foreground">
-          Nothing scheduled. Issues with a due date or a target date show up here.
-        </p>
+        <EmptyState icon={CalendarDays} title="Nothing scheduled">
+          Give an issue a due date and it shows up here, on its day.
+        </EmptyState>
       )}
 
       {groups.map((group) => (

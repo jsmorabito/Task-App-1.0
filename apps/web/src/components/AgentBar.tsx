@@ -10,7 +10,8 @@ import { SHORTCUTS } from '../lib/shortcuts';
 import { useChatTitles } from './AgentPanel';
 import { shortcutText } from './ShortcutKeys';
 
-export function AgentBar() {
+/** `keep`: stay even with no chat open; otherwise the bar is only there for the chats in it. */
+export function AgentBar({ keep }: { keep: boolean }) {
   const panel = useAgentPanel();
   const { loaded, titles, title, isEmpty } = useChatTitles();
 
@@ -21,6 +22,9 @@ export function AgentBar() {
 
   // An empty, never-sent chat only shows while it is the one in the panel.
   const tabs = panel.tabs.filter((id) => !isEmpty(id) || (id === panel.chatId && panel.open));
+
+  // Until the chats have loaded, an unsent one can't be told from an open one: don't flash the bar.
+  if (!keep && (!loaded || !tabs.length)) return null;
 
   return (
     <div

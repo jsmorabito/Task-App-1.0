@@ -16,6 +16,7 @@ import {
   removeIssueResource,
   updateIssueResource,
 } from '../../services/issue-resources';
+import { listMyIssues, MY_ISSUES_VIEWS } from '../../services/my-issues';
 import { addRelation, removeRelation } from '../../services/relations';
 import { setSubscribed } from '../../services/subscriptions';
 import {
@@ -35,6 +36,10 @@ export const issueRouter = router({
   list: procedure
     .input(listIssuesInput)
     .query(({ ctx, input }) => listIssuesWithBlocks(input, ctx.actor)),
+  /** The person's own, for the My issues page. */
+  mine: sessionProcedure
+    .input(z.object({ view: z.enum(MY_ISSUES_VIEWS) }))
+    .query(({ ctx, input }) => listMyIssues(input.view, ctx.actor)),
   // Also an issue in the trash, so its page can offer Restore (it carries `deletedAt`).
   get: procedure
     .input(z.object({ ref: issueRef }))

@@ -60,6 +60,7 @@ import { ReminderChip, ReminderPhoneModal } from '../components/Reminders';
 import { TrashedBanner } from '../components/TrashedBanner';
 import { TriageBanner } from '../components/Triage';
 import { agentPanel } from '../lib/agentPanel';
+import { useAgentOffered } from '../lib/sidebar';
 import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
@@ -305,6 +306,7 @@ function IssueMenu({
   const next = useRef<(() => void) | undefined>(undefined);
   const later = (open?: () => void) => () => (next.current = open);
   const canShare = typeof navigator.share === 'function';
+  const agentOffered = useAgentOffered();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -328,9 +330,11 @@ function IssueMenu({
             <Share /> Share…
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={later(agentPanel.open)}>
-          <Sparkles /> Ask agent
-        </DropdownMenuItem>
+        {agentOffered && (
+          <DropdownMenuItem onSelect={later(agentPanel.open)}>
+            <Sparkles /> Ask agent
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => copy(issue.identifier)}>
           <Copy /> Copy ID

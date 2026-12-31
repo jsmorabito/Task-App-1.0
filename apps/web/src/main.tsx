@@ -88,9 +88,10 @@ function Root() {
     createTRPCClient<AppRouter>({
       links: [
         // Triage suggestions wait on a language model (over a minute with a local one): sent on their
-        // own, so they never hold up the queries batched with them.
+        // own, so they never hold up the queries batched with them. The agent's status may too: the server
+        // can have to ask the `claude` command (seconds), and every page load wants to know.
         splitLink({
-          condition: (op) => op.path === 'triage.suggestions',
+          condition: (op) => op.path === 'triage.suggestions' || op.path === 'agent.status',
           true: httpLink({ url: '/trpc', transformer: superjson, headers: workspaceHeaders }),
           false: httpBatchLink({ url: '/trpc', transformer: superjson, headers: workspaceHeaders }),
         }),

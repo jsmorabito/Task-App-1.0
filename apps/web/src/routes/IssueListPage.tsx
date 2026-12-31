@@ -1,24 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Copy } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
+import { CreateIssueDialog } from '../components/CreateIssueDialog';
+import { EmptyState } from '../components/EmptyState';
 import { FavoriteButton } from '../components/FavoriteButton';
-import { StatusIcon } from '../components/Icons';
-import { IssueRow } from '../components/IssueRow';
+import { groupByStatus, IssueGroups } from '../components/IssueGroups';
 import { Loading } from '../components/Loading';
 import { ViewSwitch } from '../components/ViewSwitch';
-import { STATE_TYPE_ORDER } from '../lib/meta';
+import { useRole, useSession } from '../lib/auth';
 import { useTabs } from '../lib/tabs';
-import { useTRPC, type IssueListItem } from '../lib/trpc';
+import { useTRPC } from '../lib/trpc';
 import { useIssueShortcuts } from '../lib/useIssueShortcuts';
 import { useListNavigation } from '../lib/useListNavigation';
-
-type Group = {
-  name: string;
-  type: IssueListItem['state']['type'];
-  color: string;
-  items: IssueListItem[];
-};
 
 /**
  * Keyed by the active tab's own restoration identity (falling back to `location.key`): `/` and
@@ -50,21 +46,11 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
   const patch = (ref: string, changes: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate({ ref, patch: changes });
   const navigate = useNavigate();
+  const { isAdmin } = useRole();
+  const session = useSession();
+  const [creating, setCreating] = useState(false);
 
-  // Group by status name+type so teams that share a status name share a header.
-  const groups = useMemo(() => {
-    const byKey = new Map<string, Group>();
-    for (const issue of issues ?? []) {
-      const { name, type, color } = issue.state;
-      const key = `${type}:${name}`;
-      const group = byKey.get(key) ?? { name, type, color, items: [] };
-      group.items.push(issue);
-      byKey.set(key, group);
-    }
-    return [...byKey.values()].sort(
-      (a, b) => STATE_TYPE_ORDER.indexOf(a.type) - STATE_TYPE_ORDER.indexOf(b.type),
-    );
-  }, [issues]);
+  const groups = useMemo(() => groupByStatus(issues ?? []), [issues]);
 
   // Row order as displayed (grouped), which is the order j/k walk through.
   const ids = useMemo(() => groups.flatMap((g) => g.items.map((i) => i.id)), [groups]);
@@ -92,23 +78,31 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
       )}
       {isPending && <Loading />}
       {issues?.length === 0 && (
-        <p className="p-4 text-sm text-muted-foreground">
-          No issues yet. Press <Kbd>C</Kbd> to create one.
-        </p>
+        <EmptyState
+          icon={Copy}
+          title="No issues yet"
+          actions={
+            <>
+              <Button onClick={() => setCreating(true)}>
+                New issue <Kbd>C</Kbd>
+              </Button>
+              {isAdmin && session?.authEnabled && !teamKey && (
+                <Button variant="outline" asChild>
+                  <Link to="/settings/workspace">Invite people</Link>
+                </Button>
+              )}
+            </>
+          }
+        >
+          An issue is one piece of work: a task, a bug, an idea. Give it a status and someone to do
+          it, and everyone sees where it stands.
+        </EmptyState>
       )}
 
-      {groups.map((group) => (
-        <section key={`${group.type}:${group.name}`}>
-          <div className="flex h-8 items-center gap-2 bg-panel px-4 text-sm font-medium">
-            <StatusIcon type={group.type} />
-            {group.name}
-            <span className="text-muted-foreground">{group.items.length}</span>
-          </div>
-          {group.items.map((issue, i) => (
-            <IssueRow key={issue.id} issue={issue} nav={nav} onPatch={patch} first={i === 0} />
-          ))}
-        </section>
-      ))}
+      <IssueGroups groups={groups} nav={nav} onPatch={patch} />
+      {creating && (
+        <CreateIssueDialog defaultTeamKey={teamKey} onClose={() => setCreating(false)} />
+      )}
     </div>
   );
 }

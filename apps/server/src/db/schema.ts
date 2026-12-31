@@ -1,3 +1,4 @@
+import type { SidebarEntry } from '@task-app/shared/sidebar';
 import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
@@ -1097,6 +1098,18 @@ export const issueResourcesRelations = relations(issueResources, ({ one }) => ({
 export const externalLinksRelations = relations(externalLinks, ({ one }) => ({
   issue: one(issues, { fields: [externalLinks.issueId], references: [issues.id] }),
 }));
+
+/** How a person arranged their sidebar (`services/sidebar.ts`); no row = the default. */
+export const sidebarPreferences = pgTable(
+  'sidebar_preferences',
+  {
+    workspaceId: workspaceId(),
+    userId: personId(),
+    // In order. Read through `mergeSidebar`: the list of pages changes over time.
+    items: jsonb('items').$type<SidebarEntry[]>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
+);
 
 /** The Checklist page's items: plain checkboxes, deliberately not issues. */
 export const checklistItems = pgTable('checklist_items', {

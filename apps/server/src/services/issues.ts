@@ -256,7 +256,11 @@ export async function listIssues(filter: ListIssuesInput, who: Viewer) {
 
 /** `listIssues` plus each row's open blocking relations, for the web list's blocked / blocking chips. */
 export async function listIssuesWithBlocks(filter: ListIssuesInput, who: Viewer) {
-  const rows = await listIssues(filter, who);
+  return withBlocks(await listIssues(filter, who));
+}
+
+/** Adds the open blocking relations to list rows. */
+export async function withBlocks<T extends { id: string }>(rows: T[]) {
   const blocks = await openBlocks(
     db,
     rows.map((r) => r.id),

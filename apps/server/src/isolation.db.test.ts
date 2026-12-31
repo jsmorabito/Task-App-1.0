@@ -379,6 +379,12 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
     (a, b) => ({ projectId: b.project, ids: [a.milestone2, a.milestone] }),
   ],
   'milestone.delete': [(a) => ({ id: a.milestone })],
+  'issue.mine': [
+    () => ({ view: 'assigned' }),
+    () => ({ view: 'created' }),
+    () => ({ view: 'subscribed' }),
+    () => ({ view: 'activity' }),
+  ],
   'issue.list': [
     () => ({ includeTriage: true }),
     (a) => ({ teamId: a.team }),
@@ -555,6 +561,9 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'favorite.createFolder': [() => ({ name: 'Folder' })],
   'favorite.renameFolder': [(a) => ({ id: a.folder, name: 'Mine' })],
   'favorite.deleteFolder': [(a) => ({ id: a.folder }), (_a, b) => ({ id: b.folder })],
+  'sidebar.get': [none],
+  'sidebar.save': [() => ({ items: [{ id: 'inbox', show: 'always' }] })],
+  'sidebar.reset': [none],
   'checklist.list': [none],
   // With A's id it says the id is taken: ids are random, so that gives nothing away.
   'checklist.add': [() => ({ text: 'Milk' })],

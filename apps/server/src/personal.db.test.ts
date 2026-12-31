@@ -293,6 +293,56 @@ test(
         assert.deepEqual(await sam.api.checklist.list(), [item]);
       });
 
+      await t.test('the sidebar: arranging it changes only one’s own', async () => {
+        const start = await sam.api.sidebar.get();
+        const hidden = start.items.map((e) => ({
+          ...e,
+          show: e.id === 'projects' ? ('never' as const) : e.show,
+        }));
+        await sam.api.sidebar.save({ items: hidden });
+        const saved = await sam.api.sidebar.get();
+        assert.deepEqual(saved, { items: hidden, customized: true });
+        assert.deepEqual(await ana.api.sidebar.get(), start);
+        await ana.api.sidebar.reset();
+        assert.deepEqual(await sam.api.sidebar.get(), saved, "a reset is one's own too");
+        await sam.api.sidebar.reset();
+        assert.deepEqual(await sam.api.sidebar.get(), start);
+      });
+
+      await t.test(
+        'my issues: assigned, created, subscribed and activity are each their own',
+        async () => {
+          const mine = async (who: Who, view: 'assigned' | 'created' | 'subscribed' | 'activity') =>
+            (await who.api.issue.mine({ view })).map((row) => row.id);
+          const issue = await make(ana, 'Mine');
+          assert.ok((await mine(ana, 'created')).includes(issue.id));
+          assert.ok((await mine(ana, 'subscribed')).includes(issue.id));
+          assert.equal((await mine(ana, 'activity'))[0], issue.id);
+          for (const view of ['assigned', 'created', 'subscribed', 'activity'] as const)
+            assert.ok(!(await mine(sam, view)).includes(issue.id), view);
+
+          await ana.api.issue.update({ ref: issue.id, patch: { assignee: 'Sam' } });
+          assert.ok((await mine(sam, 'assigned')).includes(issue.id));
+          assert.ok(!(await mine(ana, 'assigned')).includes(issue.id));
+          assert.ok((await mine(sam, 'subscribed')).includes(issue.id));
+          assert.ok(
+            !(await mine(sam, 'activity')).includes(issue.id),
+            'being given it is not doing',
+          );
+
+          const later = await make(ana, 'Later');
+          await comment(sam, issue.id);
+          assert.equal((await mine(sam, 'activity'))[0], issue.id);
+          await comment(ana, issue.id);
+          assert.deepEqual((await mine(ana, 'activity')).slice(0, 2), [issue.id, later.id]);
+
+          await sam.api.issue.setSubscribed({ ref: issue.id, subscribed: false });
+          assert.ok(!(await mine(sam, 'subscribed')).includes(issue.id));
+          await ana.api.issue.delete({ ref: issue.id });
+          assert.ok(!(await mine(sam, 'assigned')).includes(issue.id), 'in the trash');
+        },
+      );
+
       await t.test('chats are private, to the owner too', async () => {
         let calls = 0;
         let broken = false;

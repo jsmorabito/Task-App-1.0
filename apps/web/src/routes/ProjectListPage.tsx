@@ -1,3 +1,4 @@
+import { Box } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { formatRange } from '@task-app/shared/fuzzy-date';
 import { useMemo, useState } from 'react';
@@ -5,6 +6,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { ProjectStatusIcon } from '../components/Icons';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
+import { EmptyState } from '../components/EmptyState';
 import { Loading } from '../components/Loading';
 import { ProjectsSwitch } from '../components/ViewSwitch';
 import { todayISO } from '../lib/dates';
@@ -49,9 +51,13 @@ export function ProjectListPage() {
       )}
       {isPending && <Loading />}
       {projects?.length === 0 && (
-        <p className="p-4 text-sm text-muted-foreground">
-          No projects yet. Click "New project" to create one.
-        </p>
+        <EmptyState
+          icon={Box}
+          title="No projects yet"
+          actions={<Button onClick={() => setCreating(true)}>New project</Button>}
+        >
+          A project gathers the issues that lead to one result, with milestones, dates and progress.
+        </EmptyState>
       )}
 
       {groups.map((group) => (

@@ -181,7 +181,7 @@ function TriageList({
             ) : (
               <>
                 <Button size="sm" asChild>
-                  <Link to="/settings">Turn on workspace triage</Link>
+                  <Link to="/settings/workspace">Turn on workspace triage</Link>
                 </Button>
                 <Button size="sm" variant="outline" asChild>
                   <Link to="/teams">Turn it on for a team</Link>

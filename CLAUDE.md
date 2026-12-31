@@ -269,6 +269,8 @@ false` so the metadata points back at the dev web port. Behavior spec: the OpenS
 
 ### Theming (`apps/web`)
 
+Settings is four tabs (`/settings/:section?`): You, Workspace, Connections, and Server (the server owner's). Anything about `.env` is shown to the server owner only.
+
 Two independent choices on `/settings`: **Appearance** (light / dark / system) and **Theme** (Default / Humongous / Console),
 stored separately so switching theme keeps the appearance. Colors are CSS variables in `src/index.css` (`:root` = light,
 `:root[data-theme='dark']`), exposed to Tailwind through `@theme inline` as semantic utilities. The names are
@@ -360,6 +362,7 @@ tooltip, or peer-checked native radio anywhere in the app:
   (reminder set) or can undo (`action: { label: 'Undo', onClick }`, like the inbox's archive).
   Creating an issue shows Linear's "Issue created" toast (`toastIssueCreated`, `components/IssueCreatedToast.tsx`):
   View issue, copy link / ID on hover, and ⌘⌥O opens the newest one's issue.
+- An empty page is `EmptyState` (`components/EmptyState.tsx`): what the page is for and the first step, not a bare line of text.
 - Dialogs that must control focus (the palette hands focus to the next dialog from `onCloseAutoFocus`) use
   `Dialog`/`DialogContent` directly rather than `CommandDialog`, which doesn't pass those props through.
 - `Tooltip` needs `TooltipProvider` once at the root (`main.tsx`); it's not per-component.
@@ -840,6 +843,25 @@ round-trips but differs from lucide's file name for ten icons (`arrow-up-01` vs 
 up with `teamIconFor` / `useTeamIcon`, never `TEAM_ICONS[name]` or `icons[name]` (own keys only: `constructor`).
 `TeamIcon` renders one anywhere a team appears; `TeamIconPicker` is the create dialog's and each `/teams` row's picker
 (`team.update`). The server only checks the name's shape; an unknown name falls back to the letter tile.
+
+### Sidebar pages (`packages/shared/src/sidebar.ts`, `services/sidebar.ts`, web `lib/sidebar.ts`, `components/SidebarPages.tsx`)
+
+Linear's "Customize sidebar", and **the app's feature flags**: each person picks, per workspace, which pages show (always / when badged /
+never) and in what order. Hiding a page deletes and blocks nothing: it moves to "More", and its address, the palette and shortcuts still work.
+
+- `SIDEBAR_ITEMS` lists the pages and what a new person starts with (Agent, Checklist, Next actions and Initiatives hidden, Triage when badged).
+  The server owner starts with everything in the first workspace. `mergeSidebar` fits a saved arrangement to the current list, so **a new page is one entry
+  there plus one in `PAGES`** (`lib/sidebar.ts`); make an experimental one `start: 'never'`.
+- The page on screen always has its row, hidden or not. Links to a hidden page inside other pages go with it: `useKeepsPage(id)` (the Projects switch's Next
+  actions, a project's Initiatives unless it is in one).
+- The agent is offered only where it answers (`useAgentOffered`: configured for this person, or they are the server owner, who is told what is missing).
+- The phone menu follows the same arrangement, minus the pages that are tabs. Behavior spec: the OpenSpec capability `sidebar`.
+
+### My issues (`services/my-issues.ts`, `routes/MyIssuesPage.tsx`)
+
+`/my-issues/:view?`, `G then M`: Assigned / Created / Subscribed / Activity, always the caller's own (`issue.mine`, a `sessionProcedure`).
+The first three are grouped by status (`components/IssueGroups.tsx`, shared with `IssueListPage`) with finished issues folded away; Activity is flat, latest first.
+Anything that changes who follows an issue must invalidate `issue.mine`. Behavior spec: the OpenSpec capability `my-issues`.
 
 ### Sidebar sections & Favorites (`components/SidebarSection.tsx`, `SidebarFavorites.tsx`, `services/favorites.ts`)
 

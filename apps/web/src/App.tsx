@@ -14,6 +14,7 @@ import {
   ProjectIssuesTab,
   ProjectOverviewTab,
 } from './routes/ProjectDetailPage';
+import { MyIssuesPage } from './routes/MyIssuesPage';
 import { NextActionsPage } from './routes/NextActionsPage';
 import { ProjectListPage } from './routes/ProjectListPage';
 import { TeamListPage } from './routes/TeamListPage';
@@ -50,6 +51,7 @@ export function App() {
           <Route element={<Layout />}>
             <Route index element={<IssueListPage />} />
             <Route path="inbox/:ref?" element={<InboxPage />} />
+            <Route path="my-issues/:view?" element={<MyIssuesPage />} />
             <Route path="triage/:ref?" element={<TriagePage />} />
             <Route path="team/:teamKey/triage/:ref?" element={<TriagePage />} />
             <Route path="week" element={<WeekBoardPage />} />
@@ -71,7 +73,7 @@ export function App() {
               <Route path="activity" element={<ProjectActivityTab />} />
               <Route path="issues" element={<ProjectIssuesTab />} />
             </Route>
-            <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings/:section?" element={<SettingsPage />} />
             <Route path="settings/labels" element={<LabelSettingsPage />} />
             <Route path="trash" element={<TrashPage />} />
           </Route>

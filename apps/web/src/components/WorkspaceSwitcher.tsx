@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useSession, useWorkspaces } from '../lib/auth';
 import { openWorkspace } from '../lib/workspace';
+import { WorkspaceIcon } from './WorkspaceIcon';
 
 /** The sidebar's title: which workspace this is, and the way to the others. */
 export function WorkspaceSwitcher() {
@@ -25,7 +26,7 @@ export function WorkspaceSwitcher() {
           aria-label={`Workspace: ${current?.name ?? ''}. Switch workspace`}
           className="-ml-1 min-w-0 shrink gap-2 px-1 text-sm font-semibold tracking-tight"
         >
-          <img src="/logo.svg" alt="" className="size-5 shrink-0 rounded-[5px]" />
+          {current && <WorkspaceIcon name={current.name} image={current.image} />}
           <span className="truncate">{current?.name}</span>
           <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
         </Button>
@@ -53,6 +54,7 @@ export function WorkspaceMenuItems() {
             if (w !== current) openWorkspace(w.slug);
           }}
         >
+          <WorkspaceIcon name={w.name} image={w.image} className="size-4 text-[9px]" />
           <span className="truncate">{w.name}</span>
         </DropdownMenuCheckboxItem>
       ))}

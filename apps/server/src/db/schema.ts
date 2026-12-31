@@ -35,6 +35,8 @@ export const workspaces = pgTable('workspaces', {
   // In every address of the workspace, so it never changes.
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
+  // A small `data:image/` URL, like an assignee's; null = the name's first letter.
+  image: text('image'),
   createdAt: createdAt(),
 });
 

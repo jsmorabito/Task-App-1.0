@@ -170,6 +170,9 @@ fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can cr
   localStorage that belongs to a workspace (tabs, open chats, recent issues, folded rows) uses `workspaceKey()`; theme and sidebar
   size are shared. Links without a workspace redirect to `/w/main`; `/` opens the one last used. `/join` and `/connect` stand outside
   any (no `basename`, no header). `/new-workspace` works in both; it and `/invite` (the step after creating) stand outside the tabs and `Layout`.
+- **Picture** (`workspaces.image`, a small `data:` URL like an assignee's, Settings → General, admins): comes with the session's
+  `workspaces`; draw it with `WorkspaceIcon` (no picture = the name's first letter). The Tasker logo is the app's, not a workspace's: it
+  opens `HelpMenu` (shortcuts, settings, log out) at the bottom of the sidebar, on the settings pages too.
 - The Obsidian _plugin_ setting still reaches only the first workspace, so it is hidden in the others.
 - In a test, pick a team with `listTeams(USER)`, not `select().from(teams)`: other tests leave other workspaces behind.
 

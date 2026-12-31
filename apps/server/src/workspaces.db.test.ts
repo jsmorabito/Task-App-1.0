@@ -201,6 +201,24 @@ test(
       assert.notEqual(mine.find((w) => w.slug === 'main')!.name, 'Acme');
     });
 
+    await t.test('admins set the picture of their own workspace only', async () => {
+      const image = 'data:image/png;base64,AAAA';
+      const imageOf = async (slug: string) =>
+        ((await sam.session()).workspaces as { slug: string; image: string | null }[]).find(
+          (w) => w.slug === slug,
+        )!.image;
+      const before = await imageOf('main');
+      await assert.rejects((await sam.api()).workspace.setImage({ image }), code('FORBIDDEN'));
+      const { workspace } = await sam.api(acme);
+      await workspace.setImage({ image });
+      assert.equal(await imageOf(acme), image);
+      assert.equal(await imageOf('main'), before);
+      const svg = 'data:image/svg+xml;base64,AAAA';
+      await assert.rejects(workspace.setImage({ image: svg }), code('BAD_REQUEST'));
+      await workspace.setImage({ image: null });
+      assert.equal(await imageOf(acme), null);
+    });
+
     const invite = async (
       who: string,
       role: 'admin' | 'member' = 'member',

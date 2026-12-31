@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
-import { cleanPersonName } from './assignees';
+import { checkImage, cleanPersonName } from './assignees';
 import { BadRequestError, ForbiddenError, NameError } from './errors';
 import type { Scope } from './scope';
 import { createTeam } from './teams';
@@ -39,7 +39,12 @@ function cleanSlug(input: string) {
 /** The workspaces someone has access to, in the order they joined them. */
 export async function listWorkspacesOf(userId: string) {
   return db
-    .select({ slug: workspaces.slug, name: workspaces.name, role: memberships.role })
+    .select({
+      slug: workspaces.slug,
+      name: workspaces.name,
+      image: workspaces.image,
+      role: memberships.role,
+    })
     .from(memberships)
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
     .where(and(eq(memberships.userId, userId), isNull(memberships.deactivatedAt)))
@@ -141,4 +146,10 @@ export async function renameWorkspace(input: string, { workspaceId }: Scope) {
   const name = cleanName(input);
   await db.update(workspaces).set({ name }).where(eq(workspaces.id, workspaceId));
   return { name };
+}
+
+/** Its picture in the switcher; null goes back to the letter. */
+export async function setWorkspaceImage(image: string | null, { workspaceId }: Scope) {
+  checkImage(image);
+  await db.update(workspaces).set({ image }).where(eq(workspaces.id, workspaceId));
 }

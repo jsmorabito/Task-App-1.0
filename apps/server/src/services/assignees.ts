@@ -157,7 +157,7 @@ const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_IMAGE_CHARS = 60_000;
 
 /** A picture is a small `data:image/png|jpeg|webp` URL (the web resizes it), or null to clear. */
-function checkImage(image: string | null) {
+export function checkImage(image: string | null) {
   if (image !== null && (image.length > MAX_IMAGE_CHARS || !IMAGE.test(image))) {
     throw new BadRequestError('The image must be a small PNG, JPEG or WebP');
   }

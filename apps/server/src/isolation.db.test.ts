@@ -594,6 +594,7 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'user.resetLink': [(a) => ({ id: a.user })],
   'workspace.create': [() => ({ name: 'C', slug: newSlug, teamKey: 'ISO' })],
   'workspace.rename': [() => ({ name: 'Renamed' })],
+  'workspace.setImage': [() => ({ image: 'data:image/png;base64,AAAA' })],
   'workspace.delete': { exempt: 'takes no id: only the workspace the request is in' },
   'server.overview': { exempt: "the server owner's list of every workspace, without content" },
   'server.updates': { exempt: 'the version and public release notes' },

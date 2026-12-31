@@ -13,7 +13,13 @@ export type SessionUser = {
   /** Runs the server; not a role in any workspace. */
   isServerOwner: boolean;
 };
-export type MyWorkspace = { slug: string; name: string; role: SessionUser['role'] };
+export type MyWorkspace = {
+  slug: string;
+  name: string;
+  /** Its picture, a `data:` URL; null = its first letter. */
+  image: string | null;
+  role: SessionUser['role'];
+};
 export type SessionInfo = {
   authEnabled: boolean;
   authenticated: boolean;

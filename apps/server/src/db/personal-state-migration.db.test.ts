@@ -43,11 +43,11 @@ test(
       await writeFile(journalPath, JSON.stringify(journal));
       await migrate(db, { migrationsFolder: folder });
 
-      const [ws] = await db
-        .insert(schema.workspaces)
-        .values({ slug: 'acme', name: 'Acme' })
-        .returning();
-      const workspaceId = ws!.id;
+      // Plain SQL: the schema has columns that later migrations add.
+      const { rows: created } = await db.execute<{ id: string }>(
+        sql`insert into workspaces (slug, name) values ('acme', 'Acme') returning id`,
+      );
+      const workspaceId = created[0]!.id;
       const person = async (who: string, role: 'owner' | 'member') => {
         const [user] = await db
           .insert(schema.users)

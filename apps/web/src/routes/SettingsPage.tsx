@@ -53,6 +53,8 @@ import { PhoneHeader } from '../components/PhoneHeader';
 import { SettingsIndex } from '../components/SettingsSidebar';
 import { WorkspaceTriageSection } from '../components/TriageSettings';
 import { ServerSection } from '../components/ServerSettings';
+import { WorkspaceIcon } from '../components/WorkspaceIcon';
+import { toAvatar, type Fit } from '../lib/avatar';
 import { SESSION_KEY, useRole, useSession, useWorkspaces } from '../lib/auth';
 import { isFirstWorkspace, openWorkspace, workspaceSlug } from '../lib/workspace';
 import { baseOf } from '../lib/workspacePath';
@@ -719,6 +721,12 @@ function WorkspaceSection() {
       },
     }),
   );
+  const picture = useMutation(
+    trpc.workspace.setImage.mutationOptions({
+      meta: { errorToast: "Couldn't save the picture" },
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: SESSION_KEY }),
+    }),
+  );
   const dirty = !!current && value.trim() !== '' && value.trim() !== current.name;
   if (!current) return null;
   return (
@@ -750,6 +758,19 @@ function WorkspaceSection() {
           Save
         </Button>
       </form>
+      <h2 className="mt-6 text-sm font-medium">Picture</h2>
+      <p className="mt-1 mb-3 text-sm text-muted-foreground">
+        A logo or photo, shown in the sidebar to everyone in the workspace.
+      </p>
+      <div className="flex items-center gap-2">
+        <WorkspaceIcon name={current.name} image={current.image} className="size-10 text-lg" />
+        <PicturePicker
+          image={current.image}
+          fit="contain"
+          pending={picture.isPending}
+          onChange={(image) => picture.mutate({ image })}
+        />
+      </div>
     </section>
   );
 }
@@ -899,36 +920,16 @@ function ProfileSection() {
       {mine && (
         <div className="mt-2 flex items-center gap-2">
           <PicturePicker
-            assignee={mine}
+            image={mine.image}
             pending={picture.isPending}
             onChange={(image) => picture.mutate({ image })}
-          />
+          >
+            <AssigneeIcon kind={mine.kind} id={mine.id} size={18} />
+          </PicturePicker>
         </div>
       )}
     </section>
   );
-}
-
-/** Resizes a picked picture to a 64px square (cover) PNG data URL, small enough to store inline. */
-async function toAvatar(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const side = Math.min(bitmap.width, bitmap.height);
-  ctx.drawImage(
-    bitmap,
-    (bitmap.width - side) / 2,
-    (bitmap.height - side) / 2,
-    side,
-    side,
-    0,
-    0,
-    size,
-    size,
-  );
-  return canvas.toDataURL('image/png');
 }
 
 /** An agent's picture (or the bot): click to choose one, with a small × to clear it. */
@@ -943,22 +944,31 @@ function AgentImage({ agent }: { agent: PictureOf }) {
   );
   return (
     <PicturePicker
-      assignee={agent}
+      image={agent.image}
       pending={save.isPending}
       onChange={(image) => save.mutate({ id: agent.id, image })}
-    />
+    >
+      <AssigneeIcon kind={agent.kind} id={agent.id} size={18} />
+    </PicturePicker>
   );
 }
 
 type PictureOf = { id: string; kind: 'person' | 'agent'; image: string | null };
 
-/** The picture as a button that picks a new one, and "Remove picture" once there is one. */
+/**
+ * A button that picks a new picture, and "Remove picture" once there is one. `children`: the picture
+ * itself as the button; without it, the button says what it does.
+ */
 function PicturePicker({
-  assignee,
+  image,
+  fit = 'cover',
+  children,
   pending,
   onChange,
 }: {
-  assignee: PictureOf;
+  image: string | null;
+  fit?: Fit;
+  children?: ReactNode;
   pending: boolean;
   onChange: (image: string | null) => void;
 }) {
@@ -966,7 +976,7 @@ function PicturePicker({
   const pick = async (file: File | undefined) => {
     if (!file) return;
     try {
-      onChange(await toAvatar(file));
+      onChange(await toAvatar(file, fit));
     } catch {
       toast("That file isn't an image the browser can read");
     }
@@ -983,16 +993,22 @@ function PicturePicker({
           e.target.value = '';
         }}
       />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        title="Change picture"
-        aria-label="Change picture"
-        onClick={() => input.current?.click()}
-      >
-        <AssigneeIcon kind={assignee.kind} id={assignee.id} size={18} />
-      </Button>
-      {assignee.image && (
+      {children ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Change picture"
+          aria-label="Change picture"
+          onClick={() => input.current?.click()}
+        >
+          {children}
+        </Button>
+      ) : (
+        <Button variant="outline" disabled={pending} onClick={() => input.current?.click()}>
+          {image ? 'Change picture' : 'Choose picture'}
+        </Button>
+      )}
+      {image && (
         <Button variant="ghost" size="xs" disabled={pending} onClick={() => onChange(null)}>
           Remove picture
         </Button>

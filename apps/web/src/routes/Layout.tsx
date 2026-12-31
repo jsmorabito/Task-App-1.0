@@ -7,7 +7,6 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
-  Settings,
   SquarePen,
 } from 'lucide-react';
 import {
@@ -37,6 +36,7 @@ import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
+import { HelpMenu } from '../components/HelpMenu';
 import { NavIcon } from '../components/NavIcon';
 import { usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
@@ -322,6 +322,12 @@ export function Layout() {
       ) : (
         renderAppSidebar()
       )}
+      <div data-sidebar-footer className="mt-auto flex self-start">
+        <HelpMenu
+          onShowShortcuts={() => setShortcutsOpen(true)}
+          onLogOut={session?.authEnabled ? () => signOut.mutate() : undefined}
+        />
+      </div>
     </>
   );
 
@@ -469,17 +475,6 @@ export function Layout() {
             </Fragment>
           ))}
         </SidebarSection>
-      </div>
-
-      <div data-sidebar-footer className="mt-auto flex flex-col gap-3">
-        <SidebarNavLink to="/settings">
-          <span className="flex items-center gap-2">
-            <NavIcon icon={Settings} pixel="settings" /> Settings
-          </span>
-        </SidebarNavLink>
-        <div className="px-2 text-xs text-muted-foreground">
-          Press <Kbd>?</Kbd> for shortcuts
-        </div>
       </div>
     </>
   );

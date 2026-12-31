@@ -281,6 +281,13 @@
       "when": 1798730396878,
       "tag": "0039_sidebar_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798740578386,
+      "tag": "0040_workspace_image",
+      "breakpoints": true
     }
   ]
 }

@@ -64,7 +64,7 @@ export const SETTINGS_GROUPS: { title: string; pages: SettingsPageInfo[] }[] = [
         label: 'General',
         icon: Building2,
         pixel: 'building',
-        keywords: 'workspace name rename address trash restore delete',
+        keywords: 'workspace name rename logo picture address trash restore delete',
       },
       {
         id: 'people',

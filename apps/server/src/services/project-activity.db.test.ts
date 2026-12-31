@@ -58,6 +58,8 @@ test(
       await updateIssue(a.id, { state: 'Done' }, USER);
       await updateIssue(b.id, { state: 'Canceled' }, USER);
       const comment = await addProjectComment({ projectId: project.id, body: 'hi' }, via('mcp'));
+      // The feed orders by the millisecond, and a fast machine fits both posts in one.
+      await new Promise((done) => setTimeout(done, 5));
       const second = await postProjectUpdate(
         { projectId: project.id, health: 'at_risk', body: 'late' },
         via('mcp'),

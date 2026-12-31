@@ -33,9 +33,9 @@ const filter = (_value: string, search: string, keywords: string[] = []) =>
   keywords.join(' ').toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0;
 
 /**
- * Linear-style picker: click the trigger (`children`) to get a searchable list; picking an option
+ * Picker: click the trigger (`children`) to get a searchable list; picking an option
  * closes it and calls `onChange`. Picking the current value is a no-op. On phones the list opens
- * as a modal card instead of a popover (`PickerModal`), like Linear's iOS app.
+ * as a modal card instead of a popover (`PickerModal`).
  */
 export function Picker<V extends string | number>({
   value,
@@ -138,7 +138,7 @@ const matches = (option: { label: string; keywords?: string[] }, query: string) 
     .includes(query.trim().toLowerCase());
 
 /**
- * The phone modal card, after Linear's iOS app: a rounded card in the visible part of the screen
+ * The phone modal card: a rounded card in the visible part of the screen
  * (clear of the notch, the home indicator and an open keyboard), with a heading and a close
  * button. Render it inside a `Dialog.Root`. `anchor="top"` pins it under the status bar instead of
  * centering it, for content whose height changes while it is open (a filtered list), so only its
@@ -157,7 +157,7 @@ export function PhoneModal({
   const viewport = useVisualViewport();
   return (
     <DialogPrimitive.Portal>
-      {/* Page-colored and blurred rather than the dark scrim, like Linear: iOS paints the status
+      {/* Page-colored and blurred rather than the dark scrim: iOS paints the status
           bar itself, and a dimmed page under an undimmed status bar looks broken. */}
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-background/70 backdrop-blur-sm duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
       <DialogPrimitive.Content
@@ -219,8 +219,8 @@ export const phoneModalScrollProps = {
 };
 
 /**
- * The search-to-filter field of a `PhoneModal`, a pill like Linear's. It takes focus when the modal
- * opens, as Linear's does; the modal is sized to the visual viewport, so the keyboard shortens it
+ * The search-to-filter field of a `PhoneModal`, a pill. It takes focus when the modal
+ * opens; the modal is sized to the visual viewport, so the keyboard shortens it
  * rather than covering it. Enter calls `onEnter` (pick the first match).
  */
 export function PhoneModalSearch({
@@ -352,7 +352,7 @@ function IconTrigger({
  * - `icon`: just the icon, for dense rows. `label` names it for assistive tech and the tooltip
  *   ("Status: Todo"); `shortcut` is appended to the tooltip.
  * - `chip`: a pill with icon and label, for the phone issue page. An unset value (`''` or `0`)
- *   shows `label` ("Priority") dimmed instead of "No priority", like Linear's iOS app.
+ *   shows `label` ("Priority") dimmed instead of "No priority".
  */
 export function PickerField<V extends string | number>({
   value,

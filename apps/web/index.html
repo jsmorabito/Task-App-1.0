@@ -35,7 +35,7 @@
           appearance === 'dark' ||
           (appearance !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         root.dataset.theme = dark ? 'dark' : 'light';
-        if (name === 'humongous' || name === 'console') root.dataset.skin = name;
+        if (name) root.dataset.skin = name === 'console' ? 'console' : 'cartoon';
         if (name === 'console') {
           var known = ['amber', 'green', 'white', 'ice', 'orange', 'cyan', 'red'];
           root.dataset.crt = known.indexOf(phosphor) >= 0 ? phosphor : 'amber';

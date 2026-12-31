@@ -1,4 +1,4 @@
-// The agent's bottom bar (Linear's): a tab per open chat, then the Agent button and the history.
+// The agent's bottom bar: a tab per open chat, then the Agent button and the history.
 // Desktop only; it sits at the bottom of the main panel, and the chat panel opens just above it.
 import { History, Loader2, Sparkles, X } from 'lucide-react';
 import { useEffect } from 'react';

@@ -389,7 +389,7 @@ function DayColumn({
         {finished.map((issue) => (
           <DraggableCard key={issue.id} issue={issue} dragging={false} {...cardProps} />
         ))}
-        {/* Linear-style "+" card: shown on column hover (always on touch, which has no hover). */}
+        {/* "+" card: shown on column hover (always on touch, which has no hover). */}
         {column.droppable && !dragging && (
           <Button
             variant="ghost"

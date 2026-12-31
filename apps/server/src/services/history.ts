@@ -15,7 +15,7 @@ const { issues, issueHistory } = schema;
 
 /**
  * A burst of edits to one field by the same person and source (typing a title, Obsidian autosaving a note
- * every ~2s, clicking through statuses) becomes one entry, like Linear's: the newest entry is
+ * every ~2s, clicking through statuses) becomes one entry: the newest entry is
  * updated in place if it is this recent.
  */
 const COALESCE_MS = 5 * 60_000;

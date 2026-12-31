@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useFavoriteToggle } from '../lib/favorites';
 import type { RouterInputs } from '../lib/trpc';
 
-/** Linear's star beside a page's title: adds the issue/project/initiative/team to Favorites. */
+/** The star beside a page's title: adds the issue/project/initiative/team to Favorites. */
 export function FavoriteButton({
   kind,
   id,

@@ -11,7 +11,7 @@
 # against it without re-running or conflicting with migrations.
 #
 # Safety: it refuses to touch a database that holds tables which are not Tasker's. That is the
-# guard against pointing it at another app's database (say, Trainer's) by mistake, where the
+# guard against pointing it at another app's database by mistake, where the
 # replace below would drop same-named tables.
 set -euo pipefail
 

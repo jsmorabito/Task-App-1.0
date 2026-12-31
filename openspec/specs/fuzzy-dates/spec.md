@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets a date name a period rather than a day — a month, quarter, half-year or year — as Linear's start and target
+Lets a date name a period rather than a day — a month, quarter, half-year or year — as the start and target
 dates do, so plans can be recorded at the precision they are made. Defines the value (its token, period bounds,
 label and overdue rule) and the picker that sets one; the `projects`, `initiatives` and `issue-target-dates`
 capabilities use it.

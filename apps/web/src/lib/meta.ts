@@ -29,7 +29,7 @@ export const PROJECT_STATUSES = [
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]['value'];
 
-// An initiative's status (`initiative_status` in the DB), Linear's names. Also the display order of
+// An initiative's status (`initiative_status` in the DB), by name. Also the display order of
 // the groups on the initiatives page (`INITIATIVE_STATUS_ORDER`).
 export const INITIATIVE_STATUSES = [
   { value: 'proposed', label: 'Proposed' },

@@ -5,8 +5,7 @@ import { Button } from '@/components/ui/button';
 import { formatMonthDay, formatTime } from '../lib/dates';
 
 /**
- * A pill-shaped property button for the phone layouts (the create sheet, the issue page), after
- * Linear's iOS app. `empty` dims it, for an unset property that shows its name instead. Forwards
+ * A pill-shaped property button for the phone layouts (the create sheet, the issue page). `empty` dims it, for an unset property that shows its name instead. Forwards
  * its props and ref: `PopoverTrigger asChild` clones it.
  */
 export function Chip({

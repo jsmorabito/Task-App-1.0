@@ -3,7 +3,7 @@
 ## Why
 
 Projects group issues, but a project of any size has phases ("Design done", "Beta", "Launch") that the owner
-wants to track separately. Linear models these as project milestones: named checkpoints inside a project, each
+wants to track separately. These are project milestones: named checkpoints inside a project, each
 with an optional target date and its own progress, to which the project's issues are assigned. Task App has no
 equivalent, so a project's issue list is one flat pile with a single target date.
 

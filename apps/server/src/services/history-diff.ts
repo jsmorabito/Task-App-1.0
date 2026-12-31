@@ -4,7 +4,7 @@
  *
  * `from`/`to` per field (display snapshots, never ids):
  * - `title`: string → string
- * - `description`: null → null (Linear only says "updated the description")
+ * - `description`: null → null (the timeline only says "updated the description")
  * - `status`: { name, type } → { name, type }
  * - `priority`: number → number (0 none … 4 low)
  * - `assignee`: { name, kind } | null
@@ -73,8 +73,8 @@ export type LinkSnapshot = { url: string; title: string | null; iconUrl: string 
 
 export type HistoryEntry = { field: HistoryField; from: unknown; to: unknown };
 
-/** In timeline order: a team move first (it changes the identifier), then the status, like
- * Linear, then the rest of the properties. */
+/** In timeline order: a team move first (it changes the identifier), then the status, then
+ * the rest of the properties. */
 export function diffSnapshots(before: IssueSnapshot, after: IssueSnapshot): HistoryEntry[] {
   const out: HistoryEntry[] = [];
   if (before.team.identifier !== after.team.identifier) {

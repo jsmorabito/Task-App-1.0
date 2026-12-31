@@ -13,7 +13,7 @@ import { createState, deleteStateTx } from './workflow-states';
 const { comments, issues, teams, workflowStates } = schema;
 
 /*
- * Linear's Triage, plus a workspace triage above the teams' (OpenSpec: triage, workspace-triage).
+ * Triage, plus a workspace triage above the teams' (OpenSpec: triage, workspace-triage).
  *
  * - A team has triage on exactly when it has a status of type `triage`.
  * - Workspace triage is the intake team (`teams.kind = 'intake'`, statuses Triage + Canceled):

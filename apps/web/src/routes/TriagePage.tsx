@@ -115,7 +115,7 @@ function TriageList({
     anchorId: opened?.id,
   });
 
-  // After an action the issue leaves the queue: select (and preview) its neighbor, like Linear.
+  // After an action the issue leaves the queue: select (and preview) its neighbor.
   const advanceFrom = (issue: TriageIssue) => () => {
     const at = ids.indexOf(issue.id);
     const next = byId(ids[at + 1]) ?? byId(ids[at - 1]);

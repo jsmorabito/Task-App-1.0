@@ -18,7 +18,7 @@ type Team = RouterOutputs['team']['list'][number];
  * `/teams`: every team in hierarchy order (sub-teams indented under their parent), each opening its
  * issue list (a click on its icon changes the icon, the tree button nests or un-nests it, the gear
  * opens its settings), and
- * where new teams are created. On phones it follows Linear's iOS Teams screen: a big title with a
+ * where new teams are created. On phones: a big title with a
  * round compose button, and tall rows.
  */
 export function TeamListPage() {

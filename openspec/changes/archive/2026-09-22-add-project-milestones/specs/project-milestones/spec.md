@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets the owner split a project into Linear-style milestones — named checkpoints with an optional target date —
+Lets the owner split a project into milestones — named checkpoints with an optional target date —
 assign the project's issues to them, and see each milestone's progress, from the web UI and MCP clients.
 
 ## ADDED Requirements

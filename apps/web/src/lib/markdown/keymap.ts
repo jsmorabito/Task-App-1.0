@@ -88,7 +88,7 @@ export const markdownFormatKeymap = keymap.of([
   { key: 'Mod-i', run: (v) => run(v, commands.italic) },
   { key: 'Mod-e', run: (v) => run(v, commands.code) },
   { key: 'Mod-Shift-x', run: (v) => run(v, commands.strike) },
-  // Linear's numbers: 7 checklist, 8 bulleted, 9 numbered.
+  // 7 checklist, 8 bulleted, 9 numbered.
   { key: 'Mod-Shift-7', run: (v) => run(v, commands.task) },
   { key: 'Mod-Shift-8', run: (v) => run(v, commands.bullet) },
   { key: 'Mod-Shift-9', run: (v) => run(v, commands.ordered) },

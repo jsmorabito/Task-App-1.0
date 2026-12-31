@@ -39,7 +39,7 @@ import { Chip } from './Chip';
 import { PhoneModal, phoneModalScrollProps } from './Picker';
 
 /**
- * Linear's "Remind me": at the chosen time the issue lands in the inbox. Desktop: `ReminderControl`
+ * "Remind me": at the chosen time the issue lands in the inbox. Desktop: `ReminderControl`
  * (the header chip, the ⇧H menu, the custom-date dialog); phone: `ReminderPhoneModal`. Server side:
  * `services/reminders.ts`.
  */
@@ -197,7 +197,7 @@ export function ReminderControl({
 }
 
 /**
- * The quick-pick list: a field that reads typed times ("4 pm", "2 days", "in 5 weeks"), Linear's
+ * The quick-pick list: a field that reads typed times ("4 pm", "2 days", "in 5 weeks"),
  * four presets, and "Custom…".
  */
 function ReminderMenu({
@@ -264,7 +264,7 @@ const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const MONTH_TITLE = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** "Remind me about this issue on": two months of calendar and a time, like Linear's dialog. */
+/** "Remind me about this issue on": two months of calendar and a time. */
 function CustomReminderDialog({
   open,
   onOpenChange,
@@ -433,7 +433,7 @@ function MonthGrid({
 export const RemindMeShortcut = () => <ShortcutKeys shortcut={SHORTCUTS.remind} />;
 
 /**
- * The phone version, after Linear's iOS app: a modal card with the presets, "Custom…" (the
+ * The phone version: a modal card with the presets, "Custom…" (the
  * phone's own date-time picker), and "Cancel reminder" when one is set. Render inside a
  * controlled `Dialog.Root`.
  */

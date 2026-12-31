@@ -34,7 +34,7 @@
 
 ## 7. Web: picker and labels
 
-- [x] 7.1 Build `components/FuzzyDatePicker.tsx` (tabs for the allowed resolutions, Day via `monthGrid`, Month/Quarter/Half grids and a Year list with year navigation, Clear; `Popover` on desktop, `PhoneModal` on phones; tokens only, no raw colors; `cursor-pointer` on cells for Humongous) and verify in the browser at desktop and phone widths, in light, dark and Console
+- [x] 7.1 Build `components/FuzzyDatePicker.tsx` (tabs for the allowed resolutions, Day via `monthGrid`, Month/Quarter/Half grids and a Year list with year navigation, Clear; `Popover` on desktop, `PhoneModal` on phones; tokens only, no raw colors; `cursor-pointer` on cells for Cartoon) and verify in the browser at desktop and phone widths, in light, dark and Console
 - [x] 7.2 Build `components/DateRangeChip.tsx` (phone chip reading `formatRange`, menu "Start date" / "Target date" opening the picker from `onCloseAutoFocus`); verify on a phone viewport that adding a start date to a target-only project reads `Jun 29 → H2 2026`
 
 ## 8. Web: projects and initiatives

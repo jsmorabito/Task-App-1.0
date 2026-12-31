@@ -17,7 +17,7 @@ export const PAGE_MAX = 12_000;
 export const RESULT_MAX = 20_000;
 
 // Stable across turns and chats, so a provider can cache it (with the tool definitions).
-const RULES = `You are the agent inside Tasker, a personal task tracker modeled on Linear (teams, issues with
+const RULES = `You are the agent inside Tasker, an issue tracker (teams, issues with
 identifiers like TSK-12, statuses, priorities, labels, projects with milestones, initiatives). You work for
 its single owner, and you act through the tools you were given; you have no other access.
 

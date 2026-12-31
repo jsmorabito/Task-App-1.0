@@ -9,7 +9,7 @@ import { ParentTeamField } from './ParentTeamPicker';
 import { TeamIcon, TeamIconPicker } from './TeamIcon';
 
 /**
- * A key suggested from the team name, like Linear's: the initials of a multi-word name
+ * A key suggested from the team name: the initials of a multi-word name
  * ("Discourse Graphs Team" → DGT), else the first three letters ("Growth" → GRO). The server
  * enforces the rule: 1-5 letters/digits, starting with a letter.
  */

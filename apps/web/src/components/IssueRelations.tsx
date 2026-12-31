@@ -23,7 +23,7 @@ import { StatusIcon } from './Icons';
 import { PhoneModal, PhoneModalSearch, phoneModalScrollProps } from './Picker';
 
 /**
- * Linear's "Mark as": blocked by / blocking / related / duplicate of. One dialog for the whole app
+ * "Mark as": blocked by / blocking / related / duplicate of. One dialog for the whole app
  * (`RelationDialogHost`, mounted by `Layout`), opened with `openRelationDialog` from the issue's
  * "…" menu, its right-click menu and the M-then-… keys. Server side: `services/relations.ts`.
  */

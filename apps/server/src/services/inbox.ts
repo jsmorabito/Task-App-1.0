@@ -35,7 +35,7 @@ const list = (values: readonly string[]) =>
   );
 
 /**
- * A person's inbox, Linear-style: one row per issue they follow (services/subscriptions.ts) that something
+ * A person's inbox: one row per issue they follow (services/subscriptions.ts) that something
  * or someone else changed or commented on, or whose reminder of theirs came due, showing the latest such
  * event. Left out are their own direct changes, what recurring issues and triage rules do, and colleagues'
  * edits to `QUIET_FIELDS`; what Claude did for them over MCP is in. Derived from `issue_history` +

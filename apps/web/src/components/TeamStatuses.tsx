@@ -47,7 +47,7 @@ const GROUPS: { type: StateType; label: string }[] = [
 ];
 
 /**
- * Team settings' "Issue statuses", after Linear's: the team's statuses grouped by type, each
+ * Team settings' "Issue statuses": the team's statuses grouped by type, each
  * renamed in place, dragged to reorder within its group, or deleted (its issues move to a status
  * picked in the dialog). "+" adds one to a group. A type's last status can't be deleted.
  */

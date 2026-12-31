@@ -3,8 +3,8 @@
 ## Why
 
 Recurring chores (weekly trash day, monthly bill review, daily standup notes) currently have to be
-re-created by hand every time they come due. Linear solves this with a "Make recurring…" flow on issue
-creation that spawns a fresh issue on a schedule. This change brings the same capability to Task App.
+re-created by hand every time they come due. What is missing is a "Make recurring…" flow on issue
+creation that spawns a fresh issue on a schedule. This change adds it.
 
 ## What Changes
 

@@ -18,7 +18,7 @@
 **Goals:** one row per relationship; the history readable from either side; reuse the link and
 history patterns rather than invent new ones; no migration that rewrites data (the table is empty).
 
-**Non-Goals:** a generic graph API; relation types beyond Linear's four; list-row indicators (see
+**Non-Goals:** a generic graph API; relation types beyond the four; list-row indicators (see
 proposal).
 
 ## Decisions
@@ -122,10 +122,10 @@ re-render a no-op.
 
 - [The direction of `kind` confuses Claude] → Name it from `ref`'s side, document it in the tool
   description, and return the resulting `relations` of `ref` so Claude can check.
-- [Two history rows per action double the inbox noise] → That matches Linear: both issues did
+- [Two history rows per action double the inbox noise] → That is intended: both issues did
   change. Erasing an undo cleans both.
 - [Duplicate auto-cancel surprises] → It only applies to open issues, it shows in the activity, and
-  it matches Linear. Removing the relation doesn't reopen, also like Linear.
+  it is intended. Removing the relation doesn't reopen, also.
 - [`issue.list` window (500) limits the search] → Same as the palette; the identifier fallback covers
   older issues.
 

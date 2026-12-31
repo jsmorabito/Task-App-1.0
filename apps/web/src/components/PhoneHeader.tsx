@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 
 /**
- * The round, 44px icon button of the phone detail pages (back, "…"), after Linear's iOS app.
+ * The round, 44px icon button of the phone detail pages (back, "…").
  * Forwards its props and ref, so it can be a `DropdownMenuTrigger asChild`.
  */
 export function RoundButton({ className, ...props }: ComponentProps<typeof Button>) {

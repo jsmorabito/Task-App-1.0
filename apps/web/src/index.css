@@ -19,7 +19,7 @@
    …), never raw colors, so a new theme only means a new block here.
    Note the shadcn meanings: `muted` / `accent` / `secondary` are *surfaces* (hover, subtle fills);
    `muted-foreground` is the dimmed *text* color; `primary` is the brand color. `panel` and `raised`
-   are Linear-style surface levels with no shadcn equivalent. */
+   are our surface levels, with no shadcn equivalent. */
 :root {
   color-scheme: light;
   --background: #ffffff;
@@ -198,14 +198,14 @@
   width: fit-content;
 }
 
-/* Humongous: a cartoon theme after Humongous Entertainment's games, light and dark. `data-skin` on
-   <html> is set by src/lib/theme.ts (and the inline script in index.html). Daytime (light) takes its
-   purples from Putt-Putt's dashboard; Bedtime (dark) is Pajama Sam's night room, with his mint and
-   cape red. Status colors: Freddi Fish's yellow, Luther's green, Spy Fox's orange. Icons become
+/* Cartoon: pixel art and thick outlines, light and dark. `data-skin` on
+   <html> is set by src/lib/theme.ts (and the inline script in index.html). Daytime (light) has
+   bright purples; Bedtime (dark) is a room at night, with mint and
+   red. Status colors: yellow, green, orange. Icons become
    pixel art (lib/pixelArt.ts), the cursors too (lib/pixelCursors.ts), and the sidebar gets a
    sky (components/SidebarSky.tsx). `--ink` outlines sprites (always dark); `--ink-line` and
    `--ink-shadow` are the UI's outlines (a muted violet on dark, so they read without glaring). */
-:root[data-skin='humongous'] {
+:root[data-skin='cartoon'] {
   color-scheme: light;
   --background: #fffcf5;
   --foreground: #1e1430;
@@ -239,7 +239,7 @@
   --ink-shadow: #1e1430;
 }
 
-:root[data-skin='humongous'][data-theme='dark'] {
+:root[data-skin='cartoon'][data-theme='dark'] {
   color-scheme: dark;
   --background: #151029;
   --foreground: #f3ecdc;
@@ -275,37 +275,37 @@
 
 /* Hand-lettered text everywhere (code stays mono). Patrick Hand runs small, so body copy goes up a
    pixel; headings keep Fredoka's chunky rounded lettering. */
-:root[data-skin='humongous'] {
+:root[data-skin='cartoon'] {
   --font-sans: 'Patrick Hand', 'Comic Sans MS', ui-rounded, sans-serif;
   --text-sm: 0.875rem;
   --text-sm--line-height: calc(1.25 / 0.875);
 }
-:root[data-skin='humongous'] body {
+:root[data-skin='cartoon'] body {
   font-size: 14px;
 }
-:root[data-skin='humongous'] :is(h1, h2, h3) {
+:root[data-skin='cartoon'] :is(h1, h2, h3) {
   font-family: 'Fredoka Variable', var(--font-sans);
   font-weight: 600;
   letter-spacing: 0;
 }
 
 /* Ink outlines with a hard offset shadow, on the things you press and the things that pop up. */
-:root[data-skin='humongous']
+:root[data-skin='cartoon']
   [data-slot='button']:is([data-variant='default'], [data-variant='outline']) {
   border: 2px solid var(--ink-line);
   box-shadow: 2px 2px 0 var(--ink-shadow);
 }
-:root[data-skin='humongous'][data-theme='dark'] [data-slot='button'][data-variant='default'] {
+:root[data-skin='cartoon'][data-theme='dark'] [data-slot='button'][data-variant='default'] {
   border-color: var(--primary);
 }
-:root[data-skin='humongous']
+:root[data-skin='cartoon']
   [data-slot='button']:is([data-variant='default'], [data-variant='outline']):active:not(
     :disabled
   ) {
   translate: 1px 1px;
   box-shadow: 1px 1px 0 var(--ink-shadow);
 }
-:root[data-skin='humongous']
+:root[data-skin='cartoon']
   :is(
     [data-slot='popover-content'],
     [data-slot='hover-card-content'],
@@ -321,7 +321,7 @@
   box-shadow: 4px 4px 0 var(--ink-shadow);
 }
 /* A checked choice card (Settings), drawn by the label after its hidden radio. */
-:root[data-skin='humongous'] [data-slot='radio-group-item'][data-state='checked'] + * {
+:root[data-skin='cartoon'] [data-slot='radio-group-item'][data-state='checked'] + * {
   border: 2px solid var(--ink-line);
   box-shadow: 2px 2px 0 var(--ink-shadow);
 }
@@ -330,15 +330,15 @@
    and in the gutters around the main panel, which sits on the landscape as an ink-outlined card.
    The floating (collapsed) sidebar draws its own sky and is outlined the same way. Text over the
    sky uses the full text color, and the current page is a paper chip with an ink edge. */
-:root[data-skin='humongous'] [data-app-frame],
-:root[data-skin='humongous'] [data-sidebar] {
+:root[data-skin='cartoon'] [data-app-frame],
+:root[data-skin='cartoon'] [data-sidebar] {
   background: transparent;
 }
-:root[data-skin='humongous'] [data-sidebar] {
+:root[data-skin='cartoon'] [data-sidebar] {
   --muted-foreground: var(--foreground);
 }
 @media not all and (width < 48rem) and (pointer: coarse) and (hover: none) {
-  :root[data-skin='humongous'] [data-sidebar='floating'] {
+  :root[data-skin='cartoon'] [data-sidebar='floating'] {
     border: 2px solid var(--ink-line);
     box-shadow: 3px 3px 0 var(--ink-shadow);
   }
@@ -347,7 +347,7 @@
 /* The main panel is a manila folder (after Backyard Soccer's team tabs): the open tabs stand on the
    sky as folder tabs, and the page is the folder itself. Its surfaces are re-tinted to manila here,
    scoped to the panel, so popovers and dialogs (portaled to <body>) stay white paper on top. */
-:root[data-skin='humongous'] [data-main-panel] {
+:root[data-skin='cartoon'] [data-main-panel] {
   --background: #f8e7b0;
   --panel: #efd894;
   --raised: #e8cc7c;
@@ -359,7 +359,7 @@
   --input: #c8a55c;
   --folder-tab: #ecd38a;
 }
-:root[data-skin='humongous'][data-theme='dark'] [data-main-panel] {
+:root[data-skin='cartoon'][data-theme='dark'] [data-main-panel] {
   /* Bedtime: the same folder under a nightlight. */
   --background: #2a2318;
   --panel: #241e15;
@@ -374,7 +374,7 @@
   --folder-tab: #211b13;
 }
 /* The page itself is a sheet of paper in the folder (drawn below, desktop only). */
-:root[data-skin='humongous'] [data-folder] > main {
+:root[data-skin='cartoon'] [data-folder] > main {
   --background: #fffdf4;
   --panel: #f8f3e3;
   --raised: #efe7cf;
@@ -386,7 +386,7 @@
   --input: #cdbf98;
   --paper-rule: #dbe6f2;
 }
-:root[data-skin='humongous'][data-theme='dark'] [data-folder] > main {
+:root[data-skin='cartoon'][data-theme='dark'] [data-folder] > main {
   --background: #3a362f;
   --panel: #332f29;
   --raised: #48433a;
@@ -401,7 +401,7 @@
 }
 /* The properties column of the issue/project/initiative pages is a sticky note stuck on the paper,
    with a strip of tape across its top. */
-:root[data-skin='humongous'] [data-properties] {
+:root[data-skin='cartoon'] [data-properties] {
   --background: #fff3a0;
   --panel: #fbea86;
   --raised: #f5df6c;
@@ -419,7 +419,7 @@
   box-shadow: 3px 3px 0 var(--ink-shadow);
   rotate: 0.6deg;
 }
-:root[data-skin='humongous'][data-theme='dark'] [data-properties] {
+:root[data-skin='cartoon'][data-theme='dark'] [data-properties] {
   /* Under the nightlight. */
   --background: #4a4220;
   --panel: #433b1b;
@@ -432,7 +432,7 @@
   --border: #5c5229;
   --input: #776a36;
 }
-:root[data-skin='humongous'] [data-properties]::before {
+:root[data-skin='cartoon'] [data-properties]::before {
   content: '';
   position: absolute;
   top: -0.6rem;
@@ -445,17 +445,17 @@
   background: color-mix(in srgb, white 55%, transparent);
   pointer-events: none;
 }
-:root[data-skin='humongous'][data-theme='dark'] [data-properties]::before {
+:root[data-skin='cartoon'][data-theme='dark'] [data-properties]::before {
   background: color-mix(in srgb, white 20%, transparent);
 }
 @media not all and (width < 48rem) and (pointer: coarse) and (hover: none) {
-  :root[data-skin='humongous'] [data-main-panel] {
+  :root[data-skin='cartoon'] [data-main-panel] {
     overflow: visible;
     border: 0;
     border-radius: 0;
     background: transparent;
   }
-  :root[data-skin='humongous'] [data-folder] {
+  :root[data-skin='cartoon'] [data-folder] {
     padding: 0.625rem;
     border: 2px solid var(--ink-line);
     border-radius: calc(var(--radius) * 1.4);
@@ -464,7 +464,7 @@
   }
   /* A sheet of ruled paper in the folder. The rules scroll with the page (`local`); sticky headers
      paint plain paper over them. */
-  :root[data-skin='humongous'] [data-folder] > main {
+  :root[data-skin='cartoon'] [data-folder] > main {
     border: 1.5px solid var(--ink-line);
     border-radius: 0.25rem;
     background-color: var(--background);
@@ -479,7 +479,7 @@
   /* The tab strip sits on the sky and overlaps the folder's top edge by its border width, so the
      open tab can paint over that edge and join the folder; the other tabs stop short and the edge
      runs along under them. */
-  :root[data-skin='humongous'] [data-folder-tabs] {
+  :root[data-skin='cartoon'] [data-folder-tabs] {
     position: relative;
     z-index: 1;
     height: 2.5rem;
@@ -490,7 +490,7 @@
     background: transparent;
     color: var(--foreground);
   }
-  :root[data-skin='humongous'] [data-folder-tabs] [role='tab'] {
+  :root[data-skin='cartoon'] [data-folder-tabs] [role='tab'] {
     height: 1.875rem;
     margin-bottom: 2px;
     padding-inline: 0.75rem 0.375rem;
@@ -505,14 +505,14 @@
     color: var(--muted-foreground);
     font-size: 15px;
   }
-  :root[data-skin='humongous'][data-theme='dark'] [data-folder-tabs] [role='tab'] {
+  :root[data-skin='cartoon'][data-theme='dark'] [data-folder-tabs] [role='tab'] {
     background: var(--folder-tab);
   }
-  :root[data-skin='humongous'] [data-folder-tabs] [role='tab']:hover {
+  :root[data-skin='cartoon'] [data-folder-tabs] [role='tab']:hover {
     background: var(--raised);
     color: var(--foreground);
   }
-  :root[data-skin='humongous'] [data-folder-tabs] [role='tab'][data-active='true'] {
+  :root[data-skin='cartoon'] [data-folder-tabs] [role='tab'][data-active='true'] {
     height: calc(2rem + 2px);
     margin-bottom: 0;
     padding-bottom: 2px;
@@ -520,13 +520,13 @@
     color: var(--foreground);
   }
   /* The tab's close button is a little round knob, like the folder tabs' buttons in the game. */
-  :root[data-skin='humongous'] [data-folder-tabs] [role='tab'] [data-slot='button'] {
+  :root[data-skin='cartoon'] [data-folder-tabs] [role='tab'] [data-slot='button'] {
     border: 1.5px solid var(--ink-line);
     border-radius: 9999px;
     background: var(--background);
   }
   /* Controls in the strip stand on the sky: give them a paper backing so they read over it. */
-  :root[data-skin='humongous']
+  :root[data-skin='cartoon']
     [data-folder-tabs]
     > :is([data-slot='button'], [data-slot='tooltip-trigger']):not([role='tab']) {
     border: 1.5px solid var(--ink-line);
@@ -537,7 +537,7 @@
   }
 }
 /* The bottom of the sidebar sits on the field; a paper sign keeps it readable over the flowers. */
-:root[data-skin='humongous'] [data-sidebar-footer] {
+:root[data-skin='cartoon'] [data-sidebar-footer] {
   gap: 0.25rem;
   padding: 0.25rem 0.25rem 0.5rem;
   border: 1.5px solid var(--ink-line);
@@ -550,13 +550,13 @@
    (border-image, sliced left/right only), the bump and the slopes keep their shape. It reaches past
    the row so the icon sits under the bump and the count/team key clear the right slope, and 5px up
    so the label sits in the white band between the outlines. */
-:root[data-skin='humongous'] [data-sidebar] a[aria-current='page'] {
+:root[data-skin='cartoon'] [data-sidebar] a[aria-current='page'] {
   position: relative;
   isolation: isolate;
   border-radius: 0;
   background: transparent;
 }
-:root[data-skin='humongous'] [data-sidebar] a[aria-current='page']::before {
+:root[data-skin='cartoon'] [data-sidebar] a[aria-current='page']::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -623,7 +623,7 @@
 }
 
 @theme {
-  /* Linear-density type: body copy is 13px. `text-xs` stays 12px. */
+  /* Dense type: body copy is 13px. `text-xs` stays 12px. */
   --text-sm: 0.8125rem;
   --text-sm--line-height: calc(1.25 / 0.8125);
 
@@ -631,7 +631,7 @@
     'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
 
-  /* The Humongous loading hourglass: turns over every 0.8s, in one step like a sprite. */
+  /* The Cartoon loading hourglass: turns over every 0.8s, in one step like a sprite. */
   --animate-hourglass: hourglass 1.6s steps(1) infinite;
   @keyframes hourglass {
     50% {

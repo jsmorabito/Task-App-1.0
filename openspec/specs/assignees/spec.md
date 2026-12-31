@@ -3,7 +3,7 @@
 ## Purpose
 
 Lets the owner assign an issue to themselves or to an agent (Claude, a local model, anything that
-works through MCP), like Linear's assignee, so work can be handed over and found again.
+works through MCP), so work can be handed over and found again.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ A recurring-issue template MAY have an assignee, and each issue it spawns SHALL 
 
 ### Requirement: Assignee is visible and editable where issues are listed
 
-The assignee SHALL be shown, and changeable with a picker (or `A` on the selected row), on the issue
+Assignee SHALL be shown, and changeable with a picker (or `A` on the selected row), on the issue
 page, list rows, week-board cards, Next actions rows and the issue's right-click menu, and SHALL be
 filterable over MCP.
 

@@ -91,7 +91,7 @@ _Alternative:_ `AsyncLocalStorage`. Less churn, but a missing context fails only
 | Webhooks, other connectors                | connector id               | none                                                 |
 | Triage rules, recurring issues            | `triage-rule`, `recurring` | none                                                 |
 
-`API_TOKEN` acts for the owner because existing clients depend on it, such as the Local Chat app's checklist sync. Anyone holding the token already has the host's trust.
+`API_TOKEN` acts for the owner because existing clients depend on it, such as another app's checklist sync. Anyone holding the token already has the host's trust.
 
 ### 7. Attribution is a nullable `user_id` beside `source`
 

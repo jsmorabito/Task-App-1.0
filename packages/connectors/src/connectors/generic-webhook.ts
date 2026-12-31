@@ -6,7 +6,7 @@ import type { Connector } from '../types';
  *     "description": "...", "priority": 2, "dueDate": "2026-10-01", "labels": ["reading"] }
  *
  * The lowest-effort integration: anything that can send an HTTP request (News keyword alerts,
- * Mail rules, Trainer reminders, shell scripts, n8n) can create tasks. `source` namespaces
+ * mail rules, shell scripts, n8n) can create tasks. `source` namespaces
  * `externalId`, so the same id from two apps never collides. Re-posting the same
  * source + externalId updates the existing issue instead of duplicating it.
  */

@@ -31,7 +31,7 @@ Three PRs, in order. Database tests are `*.db.test.ts` files run with `TEST_DATA
 
 ## 4. PR 2: Identity on the web
 
-- [x] 4.1 Return the person with activity and comments, and show "You", "Sam", "Claude (Sam)" and "Agent (Sam)" in both timelines, including the Humongous avatars. Verify in the browser as two people.
+- [x] 4.1 Return the person with activity and comments, and show "You", "Sam", "Claude (Sam)" and "Agent (Sam)" in both timelines, including the Cartoon avatars. Verify in the browser as two people.
 - [x] 4.2 List yourself, then people, then agents in every assignee picker and the right-click menu, sending the assignee's id. Verify assigning to a colleague from the issue page, a list row, the create dialog and the phone page.
 - [x] 4.3 Let each person set their own name and picture. Verify the change appears for the other person after a refocus.
 - [x] 4.4 Update CLAUDE.md (Activity history, Assignees), then run `pnpm typecheck` and `pnpm test`. Verify both pass.

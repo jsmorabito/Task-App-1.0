@@ -1,7 +1,7 @@
 # issue-relations Specification
 
 ## Purpose
-Lets the owner relate two issues, like Linear's "Mark as": blocked by, blocking, related to and
+Lets the owner relate two issues: blocked by, blocking, related to and
 duplicate of. Relations show on both issues and in their activity.
 
 ## Requirements

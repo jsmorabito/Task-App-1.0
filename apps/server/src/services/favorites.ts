@@ -9,7 +9,7 @@ import { inWorkspace, ofPerson } from './scoped';
 const { favorites, favoriteFolders, issues, projects, initiatives, teams, workflowStates } = schema;
 
 /**
- * The sidebar's Favorites (Linear's): issues, projects, initiatives and teams, each person's own.
+ * The sidebar's Favorites: issues, projects, initiatives and teams, each person's own.
  * Deleting the thing removes its favorite (FK cascade); a trashed issue's favorite is hidden until
  * it is restored. Favorites can sit in folders (one level deep); top-level folders and top-level
  * favorites share one order.

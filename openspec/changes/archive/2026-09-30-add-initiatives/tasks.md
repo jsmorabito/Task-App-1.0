@@ -15,10 +15,10 @@
 
 ## 3. Web building blocks
 
-- [x] 3.1 Add `INITIATIVE_STATUSES` to `lib/meta.ts` and `InitiativeStatusIcon` to `components/Icons.tsx` (delegating to `StatusIcon` shapes: proposed = backlog, planned = unstarted, active = started, completed, canceled); verify the five icons differ by shape in Default, Console and Humongous
+- [x] 3.1 Add `INITIATIVE_STATUSES` to `lib/meta.ts` and `InitiativeStatusIcon` to `components/Icons.tsx` (delegating to `StatusIcon` shapes: proposed = backlog, planned = unstarted, active = started, completed, canceled); verify the five icons differ by shape in Default, Console and Cartoon
 - [x] 3.2 Add `InitiativeStatusPicker`, `TeamPicker` (indented by depth, "No team") and the "add" pickers `AddProjectPicker` / `AddInitiativePicker` (a caller-supplied trigger, the list fetched on first open, an exclude list) to `components/IssuePickers.tsx`, following `ProjectStatusPicker`/`ProjectPicker` (`ProjectPicker` itself is a current-value field, so it stays as is); verify desktop popover and phone modal both select and clear
 - [x] 3.3 Move `LabelsChip` from `routes/IssuePhoneView.tsx` to `components/Labels.tsx` (it edits names only, so no label-source prop is needed) and add the desktop `LabelsField` beside it; verify the issue phone page's labels chip still adds and removes labels
-- [x] 3.4 Add the `initiatives` 7×7 sprite to `NAV` in `lib/pixelArt.ts` and use lucide `Target` for the vector icon; verify it renders at 14px in the Humongous sidebar
+- [x] 3.4 Add the `initiatives` 7×7 sprite to `NAV` in `lib/pixelArt.ts` and use lucide `Target` for the vector icon; verify it renders at 14px in the Cartoon sidebar
 
 ## 4. Initiative pages
 

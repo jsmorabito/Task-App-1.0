@@ -46,7 +46,7 @@ export type SheetFields = {
 };
 
 /**
- * The phone version of `CreateIssueDialog`, after Linear's iOS app: a full-height sheet with a
+ * The phone version of `CreateIssueDialog`: a full-height sheet with a
  * close button, the team and a send button on top, a big title and description, and the
  * properties as a scrolling row of chips pinned just above the on-screen keyboard.
  */
@@ -156,7 +156,7 @@ export function CreateIssueSheet({
                 onChange={f.title.onChange}
                 placeholder="Issue title"
                 enterKeyHint="next"
-                // Return moves on to the description, like Linear; the send button creates.
+                // Return moves on to the description; the send button creates.
                 onEnter={() => descriptionRef.current?.focus()}
                 className="text-2xl font-semibold desk:text-2xl"
               />
@@ -257,7 +257,7 @@ export function CreateIssueSheet({
                 </Picker>
               )}
             </div>
-            {/* Under the chips while the description is being typed, like Linear's. */}
+            {/* Under the chips while the description is being typed. */}
             {formatting && <MarkdownToolbar editor={formatting} className="mx-3 mb-3 shrink-0" />}
           </form>
         </DialogPrimitive.Content>

@@ -30,8 +30,7 @@ function parentOptions(teams: Team[], teamId?: string): PickerOption<string>[] {
 }
 
 /**
- * The "Parent team" field of the create-team dialog and team settings (Linear's "Team
- * hierarchy"). `''` = none; `teamId` = the team being edited (undefined = a new one).
+ * The "Parent team" field of the create-team dialog and team settings. `''` = none; `teamId` = the team being edited (undefined = a new one).
  */
 export function ParentTeamField({
   teams,

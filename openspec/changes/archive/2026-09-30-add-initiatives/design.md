@@ -33,7 +33,7 @@ motivation and specs/initiatives/spec.md for the behavior.
 `ON DELETE CASCADE`. That gives the spec's delete rules for free (deleting either side drops the link only)
 and makes "add twice" an `ON CONFLICT DO NOTHING`.
 
-_Alternative:_ `projects.initiative_id` (one initiative per project). Simpler queries, but Linear allows a
+_Alternative:_ `projects.initiative_id` (one initiative per project). Simpler queries, but we want a
 project in several initiatives, and a personal project often serves two goals (a "Home gym" project under
 both "Fitness" and "Home"). Moving to many-to-many later would need a data migration, so start there.
 
@@ -46,11 +46,11 @@ writers can't create a duplicate. `color` gets the same default as issue labels;
 
 _Alternative:_ reuse `labels`. Its `teamId` is NOT NULL and its resolution walks the team tree, which means
 nothing for an initiative without a team. Making `teamId` nullable would touch every issue-label path and the
-sub-teams label rules. Linear also keeps initiative labels separate.
+sub-teams label rules. 
 
 ### A new status enum
 
-`initiative_status` = `proposed | planned | active | completed | canceled`, Linear's initiative names.
+`initiative_status` = `proposed | planned | active | completed | canceled`, the initiative names.
 `project_status` differs (`started`, `paused`, no `proposed`), so it can't be reused. Priority is a plain
 `integer` 0–4 validated in zod, like `issues.priority`.
 
@@ -112,7 +112,7 @@ percentages would weigh a 2-issue project like a 200-issue one.
 ## Risks / Trade-offs
 
 - [Two sets of labels named alike may confuse] → The initiative page's picker only lists initiative labels,
-  and the proposal records it as Linear's model.
+  and the proposal records it.
 - [A project in several initiatives counts in each one's progress] → This is intended: each initiative
   answers "how is this goal going". The spec states it per initiative.
 - [Progress query on a large issue table] → It is indexed by `issues.project_id` (`issues_project_idx`) and

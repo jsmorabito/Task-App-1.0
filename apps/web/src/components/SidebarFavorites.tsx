@@ -121,7 +121,7 @@ function useCollapsedFolders() {
 }
 
 /**
- * Linear's Favorites: issues, projects, initiatives and teams the owner starred, optionally in
+ * Favorites: issues, projects, initiatives and teams the owner starred, optionally in
  * folders (one level deep). Hidden until there is a favorite or a folder. Drag a row to reorder it;
  * drag a favorite sideways to move it into or out of the folder above it (the tree logic is
  * `lib/favoriteTree.ts`). Right-click for "Move to folder", rename and delete.
@@ -186,7 +186,7 @@ export function SidebarFavorites() {
   const createFolder = useMutation(
     trpc.favorite.createFolder.mutationOptions({
       meta: { errorToast: "Couldn't create the folder" },
-      // Name it in place, like Linear.
+      // Name it in place.
       onSuccess: (folder) => setRenamingId(folder.id),
     }),
   );
@@ -445,7 +445,7 @@ function FavoriteRow({
   );
 }
 
-/** Linear's favorites folder: folder icon, name and caret; click folds it, right-click renames. */
+/** The favorites folder: folder icon, name and caret; click folds it, right-click renames. */
 function FolderRow({
   folder,
   open,

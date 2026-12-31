@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tasker logo">
-  <!-- Pajama Sam palette: night-sky indigo, Sam's pajama blue, cape red, moon/star yellow, ink navy -->
+  <!-- Palette: night-sky indigo, blue, cape red, moon/star yellow, ink navy -->
   <defs>
     <clipPath id="tile"><rect width="512" height="512" /></clipPath>
     <clipPath id="outer"><rect x="116" y="132" width="280" height="280" rx="58" /></clipPath>
@@ -30,7 +30,7 @@
     <!-- Drop shadow -->
     <rect x="128" y="150" width="280" height="280" rx="58" fill="#14103A" opacity="0.55" />
 
-    <!-- Frame: Sam's pajama blue with cel shading -->
+    <!-- Frame: blue with cel shading -->
     <rect x="116" y="132" width="280" height="280" rx="58" fill="#1F4FB5" />
     <g clip-path="url(#outer)">
       <rect x="108" y="124" width="280" height="280" rx="58" fill="#2F6BDB" />
@@ -38,7 +38,7 @@
     </g>
     <rect x="116" y="132" width="280" height="280" rx="58" fill="none" stroke="#14103A" stroke-width="12" />
 
-    <!-- Inner box: warm pajama-cream -->
+    <!-- Inner box: warm cream -->
     <rect x="148" y="164" width="216" height="216" rx="34" fill="#F0D59A" />
     <g clip-path="url(#inner)">
       <rect x="142" y="158" width="216" height="216" rx="34" fill="#FFF3D3" />

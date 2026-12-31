@@ -37,7 +37,7 @@ export function IssueRow({
   /** With no due date, show the target instead (Upcoming's Overdue: a missed target). */
   showTarget?: boolean;
 }) {
-  // Like Linear's iOS list, phone rows leave the labels (and blocked / blocking chips) out so the
+  // Phone rows leave the labels (and blocked / blocking chips) out so the
   // title gets the width.
   const phone = useIsPhone();
   const to = `/issue/${issue.identifier}`;
@@ -108,7 +108,7 @@ export function IssueRow({
   );
 }
 
-/** The assignee's icon at the end of the row; click it (or press A) to reassign. */
+/** Assignee's icon at the end of the row; click it (or press A) to reassign. */
 function RowAssignee({
   issue,
   open,

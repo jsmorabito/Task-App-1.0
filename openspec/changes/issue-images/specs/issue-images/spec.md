@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets people put images in an issue's description and comments — like Linear's paste-a-screenshot — stored by
+Lets people put images in an issue's description and comments — stored by
 the server, shown inline, kept in sync with Obsidian notes, and visible to Claude over MCP.
 
 ## ADDED Requirements

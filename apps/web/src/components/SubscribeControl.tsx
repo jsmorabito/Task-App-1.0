@@ -28,7 +28,7 @@ export function useSubscription(issue: IssueDetail) {
   return { subscribed, toggle };
 }
 
-/** Linear's Subscribe / Unsubscribe, beside the "Activity" heading. `keys`: ⇧S does it too. */
+/** Subscribe / Unsubscribe, beside the "Activity" heading. `keys`: ⇧S does it too. */
 export function SubscribeControl({ issue, keys }: { issue: IssueDetail; keys: boolean }) {
   const { subscribed, toggle } = useSubscription(issue);
   useShortcut(SHORTCUTS.subscribe, toggle, { enabled: keys });

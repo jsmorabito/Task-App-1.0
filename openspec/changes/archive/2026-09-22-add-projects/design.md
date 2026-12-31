@@ -28,7 +28,7 @@ no user rows).
 
 ## Decisions
 
-**No `lead` field.** Linear's project lead is a user reference. This app has no `users` table (single
+**No `lead` field.** The project lead is a user reference. This app has no `users` table (single
 owner, `auth.ts` has one password hash, no user rows) — a `lead` column would have nothing meaningful to
 reference and a free-text name field would be a stray, unvalidated string that duplicates "the owner" for
 no benefit. Skipped entirely; can be added later if the app ever grows a `users` table (multi-user is
@@ -43,7 +43,7 @@ already exercises via `with: { project: true }` on issues.
 
 **Projects have no human identifier scheme.** Issues get `TSK-12` because they're filed under a team and
 teams give them a stable per-team counter. Projects aren't team-scoped, so there's no natural short code to
-mint (and Linear itself references projects by uuid/slug, not a counter). `projectRef` in
+mint (projects are referenced by uuid, not a counter). `projectRef` in
 `services/schemas.ts` is therefore just `z.uuid()` — simpler than `issueRef`, which has to handle both a
 uuid and an identifier via `resolveIssueId`.
 

@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 // Two independent choices. Appearance is light / dark / system. Theme is the look: `default`,
-// `humongous` (cartoon palette + pixel art, both light and dark) or `console` (one phosphor color
+// `cartoon` (cartoon palette + pixel art, both light and dark) or `console` (one phosphor color
 // on black, always dark). Their colors live in index.css (`data-skin`, `data-crt`), not here.
 export type Appearance = 'light' | 'dark' | 'system';
-export type ThemeName = 'default' | 'humongous' | 'console';
+export type ThemeName = 'default' | 'cartoon' | 'console';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const PHOSPHORS = [
@@ -21,7 +21,7 @@ export type Phosphor = (typeof PHOSPHORS)[number]['value'];
 
 type Crt = { phosphor: Phosphor; accent: boolean };
 
-/** Humongous's sidebar sky: follow the clock (between two times of day), or pin it. */
+/** Cartoon's sidebar sky: follow the clock (between two times of day), or pin it. */
 export type SkyMode = 'clock' | 'day' | 'night';
 export type Sky = { mode: SkyMode; dayStart: string; nightStart: string };
 
@@ -83,7 +83,8 @@ function readAppearance(): Appearance {
 
 function readThemeName(): ThemeName {
   const stored = read(THEME_KEY);
-  return stored === 'humongous' || stored === 'console' ? stored : 'default';
+  // The cartoon theme was stored under another name before: whoever picked it keeps it.
+  return stored === null || stored === 'console' ? (stored ?? 'default') : 'cartoon';
 }
 
 function readCrt(): Crt {
@@ -195,7 +196,7 @@ const subscribe = (listener: () => void) => {
 /** Light, dark or system. */
 export const useAppearance = () => useSyncExternalStore(subscribe, () => appearance);
 
-/** The look: default, humongous or console. */
+/** The look: default, cartoon or console. */
 export const useThemeName = () => useSyncExternalStore(subscribe, () => themeName);
 
 /** What's actually showing right now — for "System (currently dark)". */
@@ -204,7 +205,7 @@ export const useResolvedTheme = () => useSyncExternalStore(subscribe, resolve);
 /** The console theme's own options; only meaningful while the theme is `console`. */
 export const useCrt = () => useSyncExternalStore(subscribe, () => crt);
 
-/** The Humongous sky settings. */
+/** The Cartoon sky settings. */
 export const useSky = () => useSyncExternalStore(subscribe, () => sky);
 
 const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));

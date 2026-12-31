@@ -122,7 +122,7 @@ This covers every front door (web, MCP, agent chat, connectors, the routing UI a
 
 `triage-rule` joins `OWN_SOURCES`: the rules are the owner's configuration acting for them. This also keeps `initialState()`'s entry rule unaffected. Rules run only after entry, and an `updateIssueTx` never re-evaluates entry.
 
-The web's `actorName('triage-rule')` is "Triage rule". The Humongous avatar is the connector plug.
+The web's `actorName('triage-rule')` is "Triage rule". The Cartoon avatar is the connector plug.
 
 The burst coalescing in `recordChanges` (same field, same source, 5 minutes) does not merge two different issues. On one issue, two rule runs within 5 minutes on the same field coalesce, like any source.
 
@@ -133,7 +133,7 @@ The burst coalescing in `recordChanges` (same field, same source, 5 minutes) doe
   - a grip;
   - an on/off switch;
   - the name;
-  - a summary line ("Source is Claude · title contains invoice → Route to Tenant Association, label Bills"), built by a pure `describeRule()` that is unit-tested on the web side;
+  - a summary line ("Source is Claude · title contains invoice → Route to Housing, label Bills"), built by a pure `describeRule()` that is unit-tested on the web side;
   - a conflict line when `last_conflict` is set ("Skipped priority Low on TSK-41: an earlier rule set High").
 - **The editor** is a `Dialog`, with:
   - a name field;
@@ -171,5 +171,5 @@ The burst coalescing in `recordChanges` (same field, same source, 5 minutes) doe
 
 ## Open Questions
 
-- Whether a rule should be able to snooze (Linear can't). Left out for now.
+- Whether a rule should be able to snooze (not needed so far). Left out for now.
 - Whether to offer "Run on waiting issues" when a rule is saved. Deferred, since the pure planner makes it a small follow-up.

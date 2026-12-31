@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Tasker** (the name on screen; packages, database and repo keep `task-app`): a personal, local-first, open-source Linear alternative. People can be invited to a workspace, and can create their own. Goals that shape decisions:
-Linear-style data model and speed, lots of integrations with the owner's other apps (Mail, Trainer, News),
+**Tasker** (the name on screen; packages, database and repo keep `task-app`): a local-first, open-source issue tracker. People can be invited to a workspace, and can create their own. Goals that shape decisions:
+speed, a simple data model (teams, issues, projects), lots of integrations with other apps,
 local LLMs (Ollama / LM Studio), and Obsidian. The server is meant to run on the owner's Mac (so it can reach
 Ollama and the vault), optionally reached from a phone over Tailscale.
 
@@ -18,7 +18,7 @@ pnpm v10 workspaces + Turbo. Node 22.
 - `packages/connectors/` — the `Connector` interface, the registry, and each integration
 - `packages/shared/` — pure code all three need (`@task-app/shared/fuzzy-date`)
 
-Ports: web `3100`, API `4100`, Postgres `5434` (chosen to avoid Mail's 3000/8787/5433 and Trainer's 3000/4000).
+Ports: web `3100`, API `4100`, Postgres `5434` (chosen to stay clear of the usual defaults).
 
 ## Commands
 
@@ -67,16 +67,16 @@ tRPC routers (the web UI), the MCP server (`src/mcp.ts`), and connectors (via `c
 
 ### Data model (`src/db/schema.ts`)
 
-Mirrors Linear: team → workflow states (typed: backlog/unstarted/started/completed/canceled) → issues, plus
+Team → workflow states (typed: backlog/unstarted/started/completed/canceled) → issues, plus
 projects (with milestones), cycles, labels, relations, comments. An issue's milestone must be in the issue's project —
 enforced in `services/issues.ts` (picking a milestone sets the project; changing the project clears the milestone).
 Milestones are ordered by hand (`sortOrder`, drag on the project page, `@dnd-kit/sortable`); `reorderMilestones()` takes the
 project's full id list, like `placeIssues()` does for a day column. Issue identifiers (`TSK-12`) are `team.key` + a per-team counter
-incremented inside the create transaction. `priority` follows Linear: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
+incremented inside the create transaction. `priority`: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
 `issues.description` is Markdown (it is what will sync with Obsidian).
 Anywhere an issue is referenced (`ref`) it may be a uuid **or** an identifier — `resolveIssueId()` handles both.
 **Moving an issue to another team** (`updateIssue({ teamId | teamKey })`, `moveToTeam()`; "Move to team…" in the issue's "…"
-menu) gives it that team's next number, like Linear, plus the status of the same name (else type) there and the same label
+menu) gives it that team's next number, plus the status of the same name (else type) there and the same label
 names as that team's labels; the cycle is dropped. The old identifier keeps resolving: `resolveIssueId()` falls back to the
 `team` history rows, whose `from`/`to` carry the identifiers — so those rows are never coalesced, and must not be deleted.
 
@@ -232,7 +232,7 @@ passes (`autoDeployTrigger: checksPass`).
 One image, one process: the API also serves the built SPA (`main.ts` mounts `apps/web/dist` when it exists), so
 there's a single origin and no CORS. Migrations run on boot. `render.yaml` is a Render Blueprint: **one web service
 (Docker runtime, free plan by default) and no database block — the database is a Supabase project created by hand**
-(Render's free Postgres expires after 30 days; Trainer made the same move). The image was chosen over Render's Node
+(Render's free Postgres expires after 30 days). The image was chosen over Render's Node
 buildpack because it can be built and run locally exactly as deployed. Hosted, Obsidian sync and Ollama don't apply
 (they need the machine with the vault/model); `/mcp` is the HTTP MCP endpoint (bearer `API_TOKEN` or an OAuth token,
 stateless, only mounted when `API_TOKEN` is set). The agent chat works hosted with `AGENT_PROVIDER=anthropic`
@@ -271,17 +271,17 @@ false` so the metadata points back at the dev web port. Behavior spec: the OpenS
   connector that isn't running (disabled/misconfigured) must return nothing from `start()` — returning a stop function
   is what says "I'm running". Hosted, that means zero idle LISTEN connections.
 - **The copy script refuses** any target that has tables but no Drizzle migration history, or tables that aren't Task
-  App's, so a wrong URL (e.g. Trainer's Supabase) can't be `--clean`ed.
+  App's, so a wrong URL (e.g. another app's Supabase) can't be `--clean`ed.
 
 ### Theming (`apps/web`)
 
 Settings is four tabs (`/settings/:section?`): You, Workspace, Connections, and Server (the server owner's). Anything about `.env` is shown to the server owner only.
 
-Two independent choices on `/settings`: **Appearance** (light / dark / system) and **Theme** (Default / Humongous / Console),
+Two independent choices on `/settings`: **Appearance** (light / dark / system) and **Theme** (Default / Cartoon / Console),
 stored separately so switching theme keeps the appearance. Colors are CSS variables in `src/index.css` (`:root` = light,
 `:root[data-theme='dark']`), exposed to Tailwind through `@theme inline` as semantic utilities. The names are
 **shadcn/ui's** (`bg-background`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-destructive`,
-`border-border`, …) so `shadcn add` output works unedited; `panel`/`raised` (Linear-style surface levels),
+`border-border`, …) so `shadcn add` output works unedited; `panel`/`raised` (surface levels),
 `scrim` (the dialog backdrop, dark in both themes) and `started`/`completed`/`urgent` are ours. Mind the shadcn meanings: `muted`/`accent`/`secondary` are _surfaces_
 (hover, subtle fills), `muted-foreground` is the dimmed _text_, `primary` is the brand indigo. shadcn's `dark:` variant
 is wired to `data-theme` (`@custom-variant` in `index.css`), not a `.dark` class. **Never hard-code a color in a
@@ -303,8 +303,8 @@ video (rule in `index.css`); with it, `destructive` and `urgent` become `--crt-a
 `text-destructive`/`bg-destructive` (not a raw color) and carry text or a shape too, or it vanishes in the monochrome variant.
 The theme also swaps the font to mono, squares the radius, and adds glow and scanlines (`body::after`, pointer-events none).
 
-**Humongous** (`data-skin='humongous'`): a cartoon theme after Humongous Entertainment's games, in light ("Daytime", Putt-Putt's
-purples) and dark ("Bedtime", Pajama Sam's night). Tokens are two blocks in `index.css`, plus `--ink` (sprite outlines, always
+**Cartoon** (`data-skin='cartoon'`): a cartoon theme, in light ("Daytime", purples)
+and dark ("Bedtime", a night sky). Tokens are two blocks in `index.css`, plus `--ink` (sprite outlines, always
 dark) and `--ink-line`/`--ink-shadow` (the UI's outlines: primary/outline buttons, popovers, dialogs, the checked settings
 card — hard offset shadows). Text is hand-lettered (Patrick Hand, `--font-sans`, with `text-sm`/body bumped to 14px because
 it runs small); headings (`h1`–`h3`) are Fredoka. On desktop the main panel is a **manila folder**: the open-tabs strip
@@ -332,7 +332,7 @@ background so they scroll with the page), and the properties column of the issue
   not per-pixel, since it fills the window. `[data-sidebar-footer]` gets a paper panel over the field. Day/night follows the clock between two user-set times (`sky-day` / `sky-night`, default 07:00 / 19:00, re-checked
   each minute by `useSkyTime`) or is pinned (`sky` = `day` | `night`).
 - **Cursors** (`lib/pixelCursors.ts`, installed once from `main.tsx`): SVG data URIs built from the cursor sprites, in one
-  unlayered stylesheet scoped to `data-skin='humongous'`. Every element gets the arrow, then keywords are mapped by selector
+  unlayered stylesheet scoped to `data-skin='cartoon'`. Every element gets the arrow, then keywords are mapped by selector
   (links/buttons/roles and `.cursor-pointer` → glove, text fields → I-beam, `.cursor-grabbing` → fist, `aria-busy` → hourglass,
   disabled → `not-allowed`). A cursor can't be read back in CSS, so **new UI that needs a non-arrow cursor must use a Tailwind
   `cursor-*` class or a matching element/role**, or it shows the arrow here. The week board puts `cursor-grabbing` on the board
@@ -340,13 +340,13 @@ background so they scroll with the page), and the properties column of the issue
 
 ### UI components (`apps/web/src/components/ui/`)
 
-shadcn/ui (`radix-nova` style, Radix primitives, `apps/web/components.json`), used to get close to Linear's look.
+shadcn/ui (`radix-nova` style, Radix primitives, `apps/web/components.json`), used for a dense, quiet look.
 The components are copied into the repo — **edit them freely** (density, radius, overlay are ours to tune), but add new
 ones with `pnpm dlx shadcn@latest add <name>` from `apps/web` and then run `pnpm format`, since the CLI writes
 double-quoted, semicolon-less code. The `@/` alias maps to `apps/web/src`. `cn()` comes from the `cn` package (shadcn's
 clsx + tailwind-merge replacement) — there is no `lib/utils.ts`. Radius is one knob (`--radius` in `index.css`).
 
-**Density (Linear-like), keep new UI on this grid:** body text is 13px — `--text-sm` is redefined to 13px/20px in
+**Density, keep new UI on this grid:** body text is 13px — `--text-sm` is redefined to 13px/20px in
 `index.css`, so `text-sm` (and every shadcn component) follows; `text-xs` stays 12px. Controls are 28px (`Button`
 default, `Input`), 24px `sm`, 20px `xs`, with 14px icons. Page headers are `h-10 px-4`; sidebar rows
 `h-7`; list group headers `h-8`, list rows `h-9`; palette rows 28px. Gutters are `px-4`, not `px-6`. Section labels
@@ -366,7 +366,7 @@ tooltip, or peer-checked native radio anywhere in the app:
   or `meta: { errorToast: false }` when it shows its own error (forms: the create dialogs, login, composers) — so don't
   add an inline error banner for a mutation that isn't a form. Use success toasts sparingly, for results you can't see
   (reminder set) or can undo (`action: { label: 'Undo', onClick }`, like the inbox's archive).
-  Creating an issue shows Linear's "Issue created" toast (`toastIssueCreated`, `components/IssueCreatedToast.tsx`):
+  Creating an issue shows an "Issue created" toast (`toastIssueCreated`, `components/IssueCreatedToast.tsx`):
   View issue, copy link / ID on hover, and ⌘⌥O opens the newest one's issue.
 - An empty page is `EmptyState` (`components/EmptyState.tsx`): what the page is for and the first step, not a bare line of text.
 - Dialogs that must control focus (the palette hands focus to the next dialog from `onCloseAutoFocus`) use
@@ -387,13 +387,13 @@ tooltip, or peer-checked native radio anywhere in the app:
   back via an inline `style`, not a class, because a Tailwind arbitrary-property class (`[field-sizing:fixed]`) loses
   the cascade to the base component's named utility class regardless of source order.
 
-**Pickers** (`components/Picker.tsx`, `components/IssuePickers.tsx`): Linear-style searchable popovers (Popover +
+**Pickers** (`components/Picker.tsx`, `components/IssuePickers.tsx`): searchable popovers (Popover +
 Command). `Picker` takes a trigger as `children`; `PickerField` is `Picker` plus a built-in trigger showing the current
 option, as `variant="field"` (full-width, for forms) or `variant="icon"` (icon-only, for list rows; `label` and
 `shortcut` feed its tooltip). `StatusPicker` and `PriorityPicker` each render one `PickerField`. `StatusPicker` fetches
 the team's statuses on first open with `queryClient.fetchQuery`, not `useQuery`: a list has a picker on every row, and an
 observer per row would all be notified on each cache update. Search is plain substring on label/keywords, not cmdk's
-fuzzy default. On phones (`useIsPhone()`) `Picker` opens a Linear iOS-style modal card instead of the popover
+fuzzy default. On phones (`useIsPhone()`) `Picker` opens a modal card instead of the popover
 (`PickerModal`: `title` heading — `PickerField` passes its `label` —, close button, big rows, a check on the current
 value; a search-to-filter pill only with `searchable` — project, milestone and team, the lists that grow — because it
 takes focus and brings up the keyboard; status and priority are quicker to tap without). The card is `PhoneModal` +
@@ -414,12 +414,12 @@ don't jump), and "Create label …" for a query that names none. It edits names 
 `scope` = `{ teamId }` (issue labels) or `'initiative'` only fetches the offered labels and their colors. `label.list`
 (`listLabelsFor`) offers every team's labels, the team's own chain first; picking another team's makes a same-color copy.
 `LabelsChip` (phone) and `LabelsField` (desktop sidebar pills + "+", or `variant="field"` in a form) are its triggers.
-**Label groups** (Linear's; `labels.isGroup` / `parentId`, one level, same team): a group is never applied (`labelIdsFor`
+**Label groups** (`labels.isGroup` / `parentId`, one level, same team): a group is never applied (`labelIdsFor`
 refuses its name from the web/MCP, and drops it from connector input and team moves so it can't block a sync or a move) and its labels are exclusive on an issue — the picker swaps siblings, and the server keeps the last one
 listed, so MCP/Obsidian input can't break it. Groups are headings in the picker; pills read `Type › Bug`. Names share the
 team's namespace. A copy of another team's grouped label lands in the team's group of the same name (`ownCopy`). Moving a
 label into a group is refused while an issue holds a sibling; deleting a group ungroups its labels. Managed on
-`/settings/labels?team=KEY` (`routes/LabelSettingsPage.tsx`, Linear's "Issue labels" table: one team at a time; name,
+`/settings/labels?team=KEY` (`routes/LabelSettingsPage.tsx`, the "Issue labels" table: one team at a time; name,
 description, issues, last applied, created, sortable; new label/group, rename, color, move, delete), linked from Settings,
 team settings and the palette. "Last applied" is `issue_labels.applied_at` (null for rows older than the column), so
 `setIssueLabels` writes only the difference — never delete-and-reinsert an issue's labels. List rows are a
@@ -456,8 +456,8 @@ and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invar
   header (40px); a group's first row also clears the group header (32px).
 - **Tell a real pointer move from a scroll-induced one by coordinates**, not `movementX` (browsers fire a mousemove at
   unchanged coordinates when content scrolls under a still pointer).
-- **Shortcuts are Linear's** (`docs/linear-shortcuts.md` lists Linear's whole sheet, marked Bound / Later / Skip — when a
-  feature lands, give it Linear's key from there). Every binding is an entry in `SHORTCUTS` (`lib/shortcuts.ts`), written
+- **Shortcuts are planned ahead** (`docs/shortcuts.md` lists the whole sheet, marked Bound / Later / Skip — when a
+  feature lands, give it the key from there). Every binding is an entry in `SHORTCUTS` (`lib/shortcuts.ts`), written
   `mod+shift+m` (chord) or `g i` (sequence: "G then I"), and bound with `useShortcut(SHORTCUTS.x, handler, opts)`
   (`lib/useShortcut.ts`): one capture-phase `window` listener, newest binding wins, a match is consumed
   (`stopPropagation`), so it runs before `useListNavigation`'s own listener. Letters and modified punctuation match the
@@ -466,7 +466,7 @@ and pickers are controlled via `pickerProps` (`Picker`'s optional `open`). Invar
   `inFields` / `overDialogs`. A sequence's first key isn't consumed (a list's `o`/`p` still work); if something else
   prevents it, the sequence is off. Issue-wide actions (copy, ⌥F, ⌘⌫, ⌘⇧D) are `useIssueShortcuts(issue)`, called by the
   issue page and with the selected row by the lists/boards. "O then …" opens the palette on a page (`PalettePage`).
-- **The `?` / ⌘/ sheet** (`ShortcutsDialog`, Linear's right-hand panel with a search field) renders `SHORTCUT_GROUPS`.
+- **The `?` / ⌘/ sheet** (`ShortcutsDialog`, the right-hand panel with a search field) renders `SHORTCUT_GROUPS`.
   A few keys are bound outside `useShortcut` and only listed (`useListNavigation`, the toast's ⌘⌥O, ⌘Enter in forms, the
   CodeMirror keymap): change the list with them. Render a binding with `ShortcutKeys` / `BindingKeys`, not hand-made
   `Kbd`s. ⌘K is disabled while the create dialog or the sheet is open, and left to the editor (link) over selected text.
@@ -483,7 +483,7 @@ page renders `MarkdownToolbar` itself — required inside a dialog (the create s
 Its buttons cancel `mousedown` so a tap never blurs the editor (the keyboard stays up and the uncontrolled `onBlur` save
 doesn't fire mid-edit).
 
-**Right-click menu** (`components/IssueContextMenu.tsx`, on `ui/context-menu.tsx`): Linear's issue context menu on list
+**Right-click menu** (`components/IssueContextMenu.tsx`, on `ui/context-menu.tsx`): the issue context menu on list
 rows (`IssueRow`, the project page's rows), week-board cards and month chips — status, priority, due date, labels, project,
 move to team, remind me, copy, open in new tab, delete (Undo toast). Wrap a row in `<IssueContextMenu issue>`; the row must
 forward props/ref (`ContextMenuTrigger asChild`). Its items and queries mount only while it is open, so its mutations keep
@@ -502,7 +502,7 @@ to scroll.
 
 ### Week board (`apps/web/src/routes/WeekBoardPage.tsx`)
 
-Asana-style board at `/week` and `/team/:key/week`: one column per day, drag a card to reschedule or reorder. A
+Board at `/week` and `/team/:key/week`: one column per day, drag a card to reschedule or reorder. A
 "day" is just `issues.dueDate`. A drop calls `issue.place({ dueDate, ids })` (`placeIssues()` in the service layer):
 "these issues, in this order, are that day's column" — it numbers the whole destination column `sortOrder` 1..n in one
 transaction and writes only rows that changed. `sortOrder` 0 means never placed and sorts _after_ placed cards (then
@@ -521,7 +521,7 @@ the dragged card's center vs. the column's `[data-card-id]` rects (`insertIndex`
 
 `/checklist`: quick checkbox items (`checklist_items`), deliberately **not issues** — no team, status, history, inbox or
 trash; removing one is permanent. MCP: `list_checklist`, `add_checklist_item`, `set_checklist_item_done`,
-`update_checklist_item` (text) and `delete_checklist_item` (the Local Chat app syncs its checklist with these, so keep
+`update_checklist_item` (text) and `delete_checklist_item` (another app syncs its checklist with these, so keep
 their names and shapes).
 
 ### Upcoming (`routes/UpcomingPage.tsx`)
@@ -538,7 +538,7 @@ Not team-scoped yet. The issue row is `components/IssueRow.tsx` (shared with `Is
 
 ### Inbox (`services/inbox.ts`, `routes/InboxPage.tsx`)
 
-Linear-style inbox at `/inbox`, one per person: one row per issue they are **subscribed** to that something else (a colleague,
+Inbox at `/inbox`, one per person: one row per issue they are **subscribed** to that something else (a colleague,
 Claude over MCP, a webhook or connector) created, changed or commented on, newest event first. It is **derived** from
 `issue_history` + `comments`; its tables are `inbox_state` (per issue and person, `read_at` / `archived_at`) and `issue_subscriptions`. Activity after `read_at` is
 unread; archiving hides activity up to `archived_at`, so the next event brings the issue back.
@@ -551,7 +551,7 @@ unread; archiving hides activity up to `archived_at`, so the next event brings t
   their edits to a title, description or labels (`QUIET_FIELDS`), which would flood it on every autosave. What Claude does for
   you over MCP is news to you. `recurring` and `triage-rule` never are.
 
-Opening a row marks it read; `E` archives (with an Undo toast), `U` toggles read. On desktop it is Linear's split view:
+Opening a row marks it read; `E` archives (with an Undo toast), `U` toggles read. On desktop it is a split view:
 `/inbox/:ref` shows the issue (`IssueDetailPage`, whose grid is a container query so its properties stack in a narrow
 pane) beside the list, which scrolls in its own pane (`useListNavigation`'s `scrollRef`). With a preview open, `j`/`k`
 move it too (`onKeySelect`); archiving the previewed issue opens its neighbor; Esc closes it; moves replace the history
@@ -561,7 +561,7 @@ inbox events come from other processes and there is no push channel to the brows
 
 ### Triage (`services/triage.ts`, `routes/TriagePage.tsx`, web `components/Triage.tsx`)
 
-Linear's Triage, plus a **workspace triage** above the teams'. A team has triage on **exactly when it has a status of type
+Triage, plus a **workspace triage** above the teams'. A team has triage on **exactly when it has a status of type
 `triage`** (first in `STATE_TYPES`; the one type a team may lack — `deleteState` exempts it, a second is refused); the
 toggle is team settings (`enableTriage` / `disableTriage`, which moves waiting issues through the history).
 
@@ -618,7 +618,7 @@ toggle is team settings (`enableTriage` / `disableTriage`, which moves waiting i
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
 
 Personal: each person has their own, whether or not they follow the issue.
-Linear's "Remind me": `issue_reminders` rows; at `remind_at` the issue shows up in the inbox ("You asked to be reminded
+"Remind me": `issue_reminders` rows; at `remind_at` the issue shows up in the inbox ("You asked to be reminded
 about this issue"). **Nothing fires at that moment** — `listInbox()` unions in rows whose `remind_at <= now()` (one's
 own, set by hand or by Claude: reminders bypass `OWN_SOURCES`), so there is no scheduler and a reminder that came due while the server was
 down still appears. An issue has at most one _pending_ reminder per person (`setReminder` replaces it, `clearReminder` deletes only
@@ -631,9 +631,9 @@ panel. Setting one toasts "Reminder set" with the time. MCP: `set_reminder` / `c
 
 ### Links / Resources (`services/issue-resources.ts`, `services/link-preview.ts`, web `components/IssueResources.tsx`)
 
-Linear's "Add link…": `issue_resources` rows (url, title, description, icon), listed under **Resources** on the issue page
+"Add link…": `issue_resources` rows (url, title, description, icon), listed under **Resources** on the issue page
 and returned by `getIssue` as `resources`. Not `external_links` (`links`), which is where a connector's issue came from.
-Opened from the "…" menu, **Ctrl+L** (Ctrl on every platform, like Linear: ⌘L is the browser's address bar) or the
+Opened from the "…" menu, **Ctrl+L** (Ctrl on every platform: ⌘L is the browser's address bar) or the
 section's "+". Adding reads the page first (`fetchPreview`: 4s timeout, only the `<head>`, `og:*` then `<title>`/meta
 description, the largest `<link rel=icon>` else `/favicon.ico`; `parsePreview` is pure and tested) — outside the
 transaction, and a page that can't be read still links with no preview. **SSRF guard:** links can come from Claude
@@ -688,7 +688,7 @@ Pasted, dropped or picked images in issue descriptions and comments. The bytes a
 
 ### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
 
-Linear's "Mark as": blocked by / blocking / related / duplicate of, in `issue_relations`. **One row per relationship,
+"Mark as": blocked by / blocking / related / duplicate of, in `issue_relations`. **One row per relationship,
 in a canonical direction** (the pure, tested `relations-group.ts`): "A blocked by B" is B's `blocks` row, `related`
 is stored in uuid order, `duplicate` from the duplicate. A pair has at most one row: `addRelation` takes an advisory
 lock on the pair and replaces whatever was there. Input `kind` reads from `ref`'s side (`blockedBy | blocking | related
@@ -702,12 +702,12 @@ menu (desktop and phone), the right-click menu and `M then B/X/R/M` (in `useIssu
 share it; menus open it from `onCloseAutoFocus`. tRPC `issue.addRelation` / `removeRelation`; MCP `add_relation` /
 `remove_relation`. List rows (`IssueRow` → `RowBlocks`) show blocked / blocking chips (count + hover card) from
 `issue.list`'s `blockedBy`/`blocking` — tRPC only (`listIssuesWithBlocks`; `listIssues` stays lean for MCP and
-connectors). `openBlocks()` counts a relation only while both issues are open and untrashed, like Linear (the pure
+connectors). `openBlocks()` counts a relation only while both issues are open and untrashed (the pure
 pairing is `pairBlocks`, unit-tested); desktop only. Obsidian ignores relations. Behavior spec: the OpenSpec capability `issue-relations`.
 
 ### Assignees (`services/assignees.ts`, web `components/AssigneeIcon.tsx`, `AssigneePicker` in `IssuePickers.tsx`)
 
-Linear's assignee. `assignees` holds one `person` row per account (`user_id`; the name set in Settings → Profile) plus
+Assignee. `assignees` holds one `person` row per account (`user_id`; the name set in Settings → Profile) plus
 `agent` rows (Claude, a local model, …), unique on `lower(name)` across both. Credentials are in `users`, never here. `issues.assigneeId` (and `recurring_issues.assigneeId`, copied onto each spawned issue) is a nullable FK,
 `SET NULL`. The API/MCP speak **names**: `"me"` is the person acting (refused for a webhook or automation); an unknown name is an agent, **created
 on first use** (`resolveAssignee`); the web sends the assignee's **id** (a cached name may be stale), which never creates one; a deactivated person is refused (but can be filtered by), and automations skip them (`assignableId`; automations assign by id, since an owner on their own is called "Me"); `null`, `""`, `none`/`unassigned`/`nobody`/`null` unassign and are not valid agent
@@ -755,7 +755,7 @@ trash runtime purges projects too. MCP has no project delete.
 The project page is three URL-routed tabs — Overview (`/project/:id`: description + milestones), Activity
 (`/activity`), Issues (`/issues`) — as child routes of `ProjectDetailPage` (the layout: title, tab strip, properties
 sidebar, `<Outlet context>` carrying `{ project, phone, refresh, patch }`). The strip is Radix `Tabs` driven by the path,
-each trigger a `NavLink asChild`, like `ViewSwitch`. The Activity tab is Linear's: a composer (Comment / Update) above a
+each trigger a `NavLink asChild`, like `ViewSwitch`. The Activity tab is a composer (Comment / Update) above a
 newest-first feed grouped by month (the current month has no heading).
 
 `project_comments` and `project_updates` are separate tables merged at read time (`mergeFeed`, 200 newest; pure and
@@ -774,7 +774,7 @@ Behavior spec: the OpenSpec capability `project-activity`.
 
 ### Initiatives (`services/initiatives.ts`, `routes/InitiativeListPage.tsx`, `routes/InitiativeDetailPage.tsx`)
 
-Linear's initiatives: a goal above projects, at `/initiatives` and `/initiative/:id`. Projects link **many-to-many**
+Initiatives: a goal above projects, at `/initiatives` and `/initiative/:id`. Projects link **many-to-many**
 through `initiative_projects` (both FKs cascade, so deleting either side only drops the link; adding twice is
 `ON CONFLICT DO NOTHING`). Status is its own enum (`initiative_status`: proposed/planned/active/completed/canceled —
 not `project_status`), priority is issues' 0–4, the owning team is optional (`SET NULL`; the list filter takes the
@@ -800,7 +800,7 @@ the team of the project's newest issue. MCP: `list_next_actions`. Behavior spec:
 
 ### Fuzzy dates (`packages/shared/src/fuzzy-date.ts`, `services/fuzzy-columns.ts`, web `components/FuzzyDatePicker.tsx`)
 
-Linear's start/target dates. A fuzzy date is a period at `day | month | quarter | half | year`, written as one token:
+Start/target dates. A fuzzy date is a period at `day | month | quarter | half | year`, written as one token:
 `2026-10-15`, `2026-11`, `2026-Q4`, `2026-H2`, `2026`. The API, MCP, Obsidian and history speak tokens; the tables store
 an **anchor date + a `date_resolution`** — a start on its period's first day, a target on its last — so SQL sorts and
 compares plain dates (`ORDER BY target_date`, overdue = last day < today). `fuzzy-columns.ts` converts at the service
@@ -830,7 +830,7 @@ Behavior specs: the OpenSpec capabilities `fuzzy-dates` and `issue-target-dates`
 `/teams` lists every team and creates new ones (so do the sidebar's "Teams" heading + "+", and the palette's
 "New team"). The dialog suggests the key from the name (initials, else the first three letters) until the key is
 edited. `createTeam()` rejects a key already in use with a `BadRequestError`, not a unique-violation 500. On phones
-the page is Linear iOS's Teams screen: big title, round compose button, tall rows.
+the page has a big title, round compose button, tall rows.
 
 **Team settings** (`routes/TeamSettingsPage.tsx`, `/team/:key/settings`; the gear on each `/teams` row and "Team settings"
 in the sidebar team menu): name + icon, identifier, parent team, and issue statuses. Each field saves on its own through
@@ -846,7 +846,7 @@ matched with `ilike`). Deleting asks for a replacement and moves its issues (tra
 least one status of every type (new issues, the done button and team moves rely on it). Renaming announces the status's issues
 so Obsidian rewrites `status:`. `workflow_states.color` is still unused; types can't be changed. Web-only (no MCP tools).
 
-**Sub-teams** (`teams.parentId`, Linear's): at most 5 levels, no cycles — checked by the pure `services/team-tree.ts`
+**Sub-teams** (`teams.parentId`): at most 5 levels, no cycles — checked by the pure `services/team-tree.ts`
 (mirrored client-side in `lib/teamTree.ts` so the parent picker only offers legal moves) under an advisory lock.
 `listTeams()` returns tree order with `depth`; indent with `TeamIndent` in rows, or `PickerOption.indent` in pickers
 (it indents only the list row, not the trigger). A team filter on `listIssues` includes the whole subtree
@@ -867,7 +867,7 @@ up with `teamIconFor` / `useTeamIcon`, never `TEAM_ICONS[name]` or `icons[name]`
 
 ### Sidebar pages (`packages/shared/src/sidebar.ts`, `services/sidebar.ts`, web `lib/sidebar.ts`, `components/SidebarPages.tsx`)
 
-Linear's "Customize sidebar", and **the app's feature flags**: each person picks, per workspace, which pages show (always / when badged /
+"Customize sidebar", and **the app's feature flags**: each person picks, per workspace, which pages show (always / when badged /
 never) and in what order. Hiding a page deletes and blocks nothing: it moves to "More", and its address, the palette and shortcuts still work.
 
 - `SIDEBAR_ITEMS` lists the pages and what a new person starts with (Agent, Checklist, Next actions and Initiatives hidden, Triage when badged).
@@ -880,14 +880,14 @@ never) and in what order. Hiding a page deletes and blocks nothing: it moves to 
 
 ### My issues (`services/my-issues.ts`, `routes/MyIssuesPage.tsx`)
 
-Called "Issues" on screen, like Linear's. `/my-issues/:view?`, `G then M`: Assigned / Created / Subscribed / Activity, always the caller's own (`issue.mine`, a `sessionProcedure`).
+Called "Issues" on screen. `/my-issues/:view?`, `G then M`: Assigned / Created / Subscribed / Activity, always the caller's own (`issue.mine`, a `sessionProcedure`).
 The first three are grouped by status (`components/IssueGroups.tsx`, shared with `IssueListPage`) with finished issues folded away; Activity is flat, latest first.
 Anything that changes who follows an issue must invalidate `issue.mine`. Behavior spec: the OpenSpec capability `my-issues`.
 
 ### Sidebar sections & Favorites (`components/SidebarSection.tsx`, `SidebarFavorites.tsx`, `services/favorites.ts`)
 
 The sidebar's Favorites and Teams are `SidebarSection`s: the header folds the group shut, persisted per browser in
-`sidebar-<id>-collapsed`; `actions` (icon buttons) show on hover. Favorites (Linear's) are a `favorites` table with one
+`sidebar-<id>-collapsed`; `actions` (icon buttons) show on hover. Favorites are a `favorites` table with one
 nullable cascading FK per kind (issue / project / initiative / team, a CHECK makes exactly one set, each unique); a trashed
 issue's row is kept but not listed. Starred from the star beside a page's breadcrumb (`FavoriteButton`) or the issue
 right-click menu; the sidebar group is hidden while empty, rows drag to reorder (`favorite.reorder`, the full id list) and
@@ -906,29 +906,29 @@ inside one gets the function's source as its class — compute the class yoursel
 ### Phone layout (`apps/web/src/components/BottomTabBar.tsx`)
 
 Below `md` (30rem — deliberately small so a zoomed desktop browser stays desktop) the sidebar and the browser-style `TabBar` are hidden and `BottomTabBar` takes over — a floating,
-icon-only pill copied from Trainer's: Inbox, All issues (lucide `Copy`), New issue, Projects, and a Menu
+icon-only pill: Inbox, All issues (lucide `Copy`), New issue, Projects, and a Menu
 (`DropdownMenu`: Search → the palette, All teams → `/teams`, each team, Settings). All issues opens on the list (`/`); the list and the week
 board are one tab, switched by the header's `ViewSwitch`. Tabs light up by path pattern (`/`, `/week`, `/team/:key`
 and `/team/:key/week` → All issues), not `NavLink` prefix matching. The bar hides while a text field has focus (stand-in for the on-screen keyboard), and
 `<main>` gets bottom padding on phones so it never covers the last row. `viewport-fit=cover` in `index.html` makes
 `env(safe-area-inset-bottom)` non-zero.
 
-The issue page on phones is `routes/IssuePhoneView.tsx` (same mutations, `useIsPhone()` in `IssueDetailPage`), after
-Linear's iOS app: round back / "…" buttons, big title, the properties as `chip`-variant pickers (`PickerField`
+The issue page on phones is `routes/IssuePhoneView.tsx` (same mutations, `useIsPhone()` in `IssueDetailPage`):
+round back / "…" buttons, big title, the properties as `chip`-variant pickers (`PickerField`
 `variant="chip"`, `components/Chip.tsx`) in one rounded panel, an activity timeline, and a floating comment composer
 positioned against the visual viewport (hidden while another text field has focus, via `useFocusedTextField`). The project page does the same on phones (`phone` branch in `ProjectDetailPage`): status and target date as chips,
 Milestones/Issues as big-heading sections with a round "+", 44px rows, milestone grip and delete always visible (no hover).
 `PhoneHeader` / `RoundButton` (`components/PhoneHeader.tsx`) are the shared back / "…" bar of both pages. The activity timeline (`IssueActivity`) is shared with the desktop page. `BottomTabBar` returns null on `/issue/*` so the composer takes its spot.
 
 On phones `CreateIssueDialog` renders `CreateIssueSheet` instead (same state, `useIsPhone()` in `lib/useViewport.ts`):
-a Linear-style full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row
+a full-height sheet — X, team pill, ↑ send; big title (Return moves to the description); a scrolling row
 of property chips. It is a card with rounded corners, sized to `window.visualViewport` (`useVisualViewport`) so it
 ends just above the keyboard: iOS doesn't resize the layout viewport for the keyboard, so `bottom: 0` would sit behind
 it. Measure the layout viewport with `documentElement.clientHeight`, not `innerHeight` (iOS shrinks that with the
 keyboard too). Its backdrop is opaque `bg-background`, not the dimming scrim: in the Home Screen app iOS paints the
 status bar and the area behind the keyboard itself, in the page background, and nothing the page does reaches them —
 tried on a device: a dimmed backdrop, `theme-color`, a band under the notch, content painted past the sheet, `<html>`'s
-background. So the sheet floats on that one color instead of running under the keyboard like Linear's. Don't use
+background. So the sheet floats on that one color instead of running under the keyboard. Don't use
 `apple-mobile-web-app-status-bar-style: black-translucent` either: iOS then sizes the layout viewport short by the status
 bar's height, so everything at `bottom` floats ~47pt too high. The due-date chip is covered by a
 transparent native `<input type="date">` so the tap opens the phone's own picker. Text inputs on phones must be ≥16px
@@ -964,7 +964,7 @@ test it there. Behavior spec: the OpenSpec capability `calendar-feed`.
 
 ### Agent chat (`services/agent.ts`, `tools.ts`, `routes/agent.ts`, web `components/AgentPanel.tsx`)
 
-Linear's ⌘J agent: a chat that answers questions and changes things through the same operations as MCP. Behavior
+The ⌘J agent: a chat that answers questions and changes things through the same operations as MCP. Behavior
 spec: the OpenSpec capability `agent-chat`.
 
 - **One tool table** (`src/tools.ts`, `TOOLS`): every tool is `{ name, description, input, write, run(args, ctx) }`.
@@ -1003,7 +1003,7 @@ spec: the OpenSpec capability `agent-chat`.
   run it with `OLLAMA_CONTEXT_LENGTH=32768` or a Modelfile `PARAMETER num_ctx 32768`. Small local models sometimes end
   a turn after thinking without acting; the panel says so.
 - **Panel**: a fixed `section`, **not a Radix Dialog** (an open dialog suspends every bare-key shortcut, and this
-  stays open while you work), floating just above **`AgentBar`** (Linear's bottom bar, desktop only, at the bottom
+  stays open while you work), floating just above **`AgentBar`** (the bottom bar, desktop only, at the bottom
   of `[data-main-panel]`: a tab per open chat, the Agent button, history). **Every open chat's conversation stays
   mounted** (hidden unless shown) and the panel is never unmounted after the first open — unmounting useChat ends its
   stream, and background chats must keep working. Each conversation reports `setBusy`, which drives the tab's
@@ -1065,4 +1065,4 @@ Optimistic updates / true local-first sync · an Obsidian sync agent for a _host
 same connector running on the Mac against the hosted API) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·
-Mail / News / Trainer connectors · Tauri wrapper + global quick-add hotkey.
+more connectors · Tauri wrapper + global quick-add hotkey.

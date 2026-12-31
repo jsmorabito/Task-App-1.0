@@ -72,7 +72,7 @@ import { workspaceKey } from '../lib/workspace';
 const SIDEBAR_COLLAPSE_AT = 140;
 const SIDEBAR_RESIZE_STEP = 16;
 
-/** A sidebar icon: lucide normally, pixel art under the Humongous theme. */
+/** A sidebar icon: lucide normally, pixel art under the Cartoon theme. */
 function NavIcon({ icon: Icon, pixel }: { icon: LucideIcon; pixel: NavIconName }) {
   return usePixelArt() ? <PixelSprite sprite={NAV_SPRITES[pixel]} /> : <Icon size={13} />;
 }
@@ -141,14 +141,14 @@ export function Layout() {
   const agentOffered = useAgentOffered();
   const agentInSidebar = !!useSidebarPages()?.some((page) => page.id === 'agent' && page.visible);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // The page the palette opens on: "O then P" opens it listing projects, like Linear.
+  // The page the palette opens on: "O then P" opens it listing projects.
   const [palettePage, setPalettePage] = useState<PalettePage>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const pixel = usePixelArt();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
-  // Only meaningful while collapsed: the sidebar floats over the content on hover, like Linear.
+  // Only meaningful while collapsed: the sidebar floats over the content on hover.
   const [peeking, setPeeking] = useState(false);
   const [width, setWidth] = useSidebarWidth();
   // The live width while the resize handle is held; null the rest of the time, so a drag doesn't
@@ -180,7 +180,7 @@ export function Layout() {
         drag.raw = raw;
         setDragWidth(clampSidebarWidth(raw));
       };
-      // Below the threshold, collapse instead of snapping back open — "drag it closed", like Linear.
+      // Below the threshold, collapse instead of snapping back open — "drag it closed".
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
@@ -257,7 +257,7 @@ export function Layout() {
     },
   );
   useShortcut(SHORTCUTS.search, () => openPalette());
-  // Works from a text field (like Linear's); the panel isn't a dialog, so not over one.
+  // Works from a text field; the panel isn't a dialog, so not over one.
   useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true, enabled: agentOffered });
   useShortcut(SHORTCUTS.openIssue, () => openPalette('open-issue'));
   useShortcut(SHORTCUTS.openFavorite, () => openPalette('open-favorite'));
@@ -363,7 +363,7 @@ export function Layout() {
 
       {/* The sky keeps its sun, moon and clouds below here. */}
       {/* Scrolls when the pages, Favorites and Teams outgrow the sidebar. The negative margin + padding keep
-          the box's clip edge where the aside's was, so Humongous's current-row cloud (which sticks
+          the box's clip edge where the aside's was, so Cartoon's current-row cloud (which sticks
           out of its row) isn't cropped; overflow-x is hidden or a scrolling y would make x scroll. */}
       <div
         data-sky-clear
@@ -459,7 +459,7 @@ export function Layout() {
   );
 
   return (
-    // `isolate` holds the Humongous sky canvas behind everything in the frame. Below md there's no
+    // `isolate` holds the Cartoon sky canvas behind everything in the frame. Below md there's no
     // frame (and no sidebar), so there's no sky either.
     <div
       data-app-frame
@@ -487,7 +487,7 @@ export function Layout() {
       {!collapsed && (
         // A sibling of the aside, not a child of it: the aside is `overflow-hidden`, which would
         // clip a wide handle straddling its right edge. Spans the whole gap before the main panel
-        // (not just the sidebar's own edge) because under Humongous that gap sits right next to the
+        // (not just the sidebar's own edge) because under Cartoon that gap sits right next to the
         // main panel's bold ink border/shadow, which visually reads as "the draggable edge" even
         // though it isn't — a handle only as wide as the gutter is easy to miss by a few px.
         <div
@@ -525,7 +525,7 @@ export function Layout() {
           {/* `absolute` (not a flex item) so it takes no layout space — the content pane's left gap
               then matches the other three sides. Sized to just the empty gap itself, so the sidebar
               only opens once the pointer actually reaches it, not from inside the content. Hovering
-              it floats the sidebar over the content, like Linear's collapsed sidebar; `onClick` is
+              it floats the sidebar over the content; `onClick` is
               the touch/no-hover equivalent. The sidebar stays mounted as a child so leaving it for
               the strip (or vice versa) doesn't fire this element's onMouseLeave. */}
           <div
@@ -567,7 +567,7 @@ export function Layout() {
             }}
           />
         </div>
-        {/* The folder around the page (Humongous draws a manila folder with a paper sheet inside;
+        {/* The folder around the page (Cartoon draws a manila folder with a paper sheet inside;
             elsewhere it's a plain flex column). */}
         <div data-folder className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Below md the floating BottomTabBar covers the bottom of the page; leave room for it. */}

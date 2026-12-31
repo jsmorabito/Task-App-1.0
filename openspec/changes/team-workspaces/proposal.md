@@ -2,7 +2,7 @@
 
 ## Why
 
-Task App has one owner, one password and no users. A small team that wants an open-source, self-hosted Linear alternative can run the server today, but can't use it together: two people sharing the password are the same person in every comment, assignment and inbox. This change lets one self-hosted server be shared by a team, meeting a simple test: "I can invite my colleague, and we both see the same thing."
+Task App has one owner, one password and no users. A small team that wants an open-source, self-hosted issue tracker can run the server today, but can't use it together: two people sharing the password are the same person in every comment, assignment and inbox. This change lets one self-hosted server be shared by a team, meeting a simple test: "I can invite my colleague, and we both see the same thing."
 
 ## What Changes
 

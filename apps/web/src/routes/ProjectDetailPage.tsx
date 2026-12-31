@@ -204,7 +204,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     });
   const context: ProjectTabContext = { project, phone, refresh, patch, saveDescription };
 
-  // Linear's project shortcuts (desktop).
+  // Project shortcuts (desktop).
   const [picker, setPicker] = useState<'status' | 'start' | 'target' | 'initiatives'>();
   // P then N works with the field left out too: it shows for as long as its picker is open.
   const showInitiatives = useShowsInitiatives(project.id) || picker === 'initiatives';
@@ -461,7 +461,7 @@ export function ProjectIssuesTab() {
     trpc.milestone.list.queryOptions({ projectId: project.id }),
   );
 
-  // Linear's project view: one group per milestone, in milestone order, then the rest. With no
+  // The project view: one group per milestone, in milestone order, then the rest. With no
   // milestones there is a single, headerless group. An issue whose milestone isn't in the list
   // (still loading, or created elsewhere since it was fetched) goes in the last group rather than
   // disappearing.
@@ -934,7 +934,7 @@ function Milestones({
   }
 
   return (
-    // Linear's: no heading or hint until there is a milestone, just a quiet "+ Milestone".
+    // No heading or hint until there is a milestone, just a quiet "+ Milestone".
     <div className="mt-6">
       {(adding || !!milestones?.length) && (
         <h2 className="mb-2 flex h-6 items-center text-xs font-medium text-muted-foreground">

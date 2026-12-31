@@ -23,7 +23,7 @@ export const copyText = (text: string, what: string) =>
 
 export const issueUrl = (identifier: string) => appUrl(`/issue/${identifier}`);
 
-/** Linear's branch name, minus the user: `tsk-12-fix-the-login-page`. */
+/** The branch name, minus the user: `tsk-12-fix-the-login-page`. */
 export function branchName(issue: { identifier: string; title: string }) {
   const slug = issue.title
     .toLowerCase()

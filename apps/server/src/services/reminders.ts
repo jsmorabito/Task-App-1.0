@@ -8,7 +8,7 @@ import type { PersonScope, Viewer } from './scope';
 const { issueReminders } = schema;
 
 /**
- * Linear's "Remind me": at the chosen time the issue lands in that person's inbox ("You asked to be reminded
+ * "Remind me": at the chosen time the issue lands in that person's inbox ("You asked to be reminded
  * about this issue"). Nothing runs at that moment — `listInbox()` derives the event from rows whose
  * `remind_at` has passed, so a reminder that came due while the server was down still shows up.
  * Someone has at most one *pending* reminder per issue: setting a new one replaces it. Nobody else sees it. Past ones are kept,

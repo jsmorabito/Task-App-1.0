@@ -21,7 +21,7 @@ LISTEN/NOTIFY, it doesn't poll on a timer).
 **Non-Goals:**
 
 - Precise wall-clock scheduling (e.g. "at 9:00 AM"). Recurrence is calendar-date granularity, matching how
-  `issues.dueDate` already works — same as the Linear screenshots, which only show a date, not a time.
+  `issues.dueDate` already works — same as the mockups, which only show a date, not a time.
 - Complex recurrence rules (weekdays only, "last Friday of the month", skip holidays). Only fixed
   `count` × `unit` intervals.
 - Multi-instance/horizontal scaling correctness (e.g. advisory locks against two server processes racing to

@@ -1,4 +1,4 @@
-// Pixel art for the Humongous theme. A sprite is a grid of characters, one per pixel ('.' is
+// Pixel art for the Cartoon theme. A sprite is a grid of characters, one per pixel ('.' is
 // empty), plus a palette from character to CSS color — usually a theme token, so sprites follow
 // light and dark like the vector icons do. Rows may be shorter than the widest; they are padded.
 // `components/PixelSprite.tsx` draws them; `pixelCursors.ts` and `sky.ts` reuse the same art.

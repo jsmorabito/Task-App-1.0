@@ -165,7 +165,7 @@ type SidebarTeam = {
 };
 
 /**
- * A team row, with Linear's team menu: new issue in the team, favorite, its views, open in a new
+ * A team row, with the team menu: new issue in the team, favorite, its views, open in a new
  * tab, copy link, all teams. Not `end`: the team's week board lights it up too. An issue row
  * dropped on it moves the issue to the team (`lib/issueDrag.ts`). A team with sub-teams gets a
  * chevron at the row's end that folds them away (`fold`); it sits beside the link, not in it,

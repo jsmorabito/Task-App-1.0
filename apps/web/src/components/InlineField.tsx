@@ -79,7 +79,7 @@ export function InlineTextarea({
 }
 
 /**
- * A single-line title that wraps instead of scrolling sideways, like Linear's create modal: a
+ * A single-line title that wraps instead of scrolling sideways: a
  * one-row textarea that grows with its text. Newlines are never kept (a paste's become spaces), and
  * Enter calls `onEnter` — by default it submits the enclosing form, as Enter in an `<input>` would.
  * Height is set from `scrollHeight` rather than `field-sizing: content`, which Safari lacks.

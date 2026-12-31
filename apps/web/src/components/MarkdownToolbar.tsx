@@ -45,7 +45,7 @@ const GROUPS: Action[][] = [
 ];
 
 /**
- * Linear iOS-style formatting bar for the focused `MarkdownEditor` (one with a `toolbar`
+ * Formatting bar for the focused `MarkdownEditor` (one with a `toolbar`
  * placement). Its buttons cancel `mousedown`, so a tap never takes focus from the editor — the
  * keyboard stays up and the selection stays put.
  */

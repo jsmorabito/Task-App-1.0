@@ -26,7 +26,7 @@ import { Actor, When } from './IssueActivity';
 type Mode = 'comment' | 'update';
 
 /**
- * The project's Activity tab, after Linear's: a composer with Comment / Update modes above the
+ * The project's Activity tab: a composer with Comment / Update modes above the
  * feed of both, newest first, grouped by month (the current month has no heading).
  */
 export function ProjectActivity({ project, phone }: { project: ProjectDetail; phone: boolean }) {

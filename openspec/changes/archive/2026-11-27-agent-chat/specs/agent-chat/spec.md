@@ -2,7 +2,7 @@
 
 ## Purpose
 
-An in-app agent, like Linear's ⌘J chat: the owner asks questions about their work and has it changed in plain
+An in-app agent: the owner asks questions about their work and has it changed in plain
 language, from whatever page they are on, through the same operations MCP exposes.
 
 ## ADDED Requirements

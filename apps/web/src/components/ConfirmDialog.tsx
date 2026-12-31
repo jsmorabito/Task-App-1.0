@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog';
 
 /**
- * Linear's confirmation dialog: a title, what will happen, Cancel and a destructive action that
+ * The app's confirmation dialog: a title, what will happen, Cancel and a destructive action that
  * has focus, so Enter confirms and Esc cancels. Use it instead of `window.confirm()`. Opening it
  * from a menu item must happen in the menu's `onCloseAutoFocus` (the menu's focus return would
  * otherwise close it straight away).
@@ -37,7 +37,7 @@ export function ConfirmDialog({
       <DialogContent
         showCloseButton={false}
         className="gap-3 sm:max-w-md"
-        // Radix focuses the first button (Cancel); Linear focuses the action.
+        // Radix focuses the first button (Cancel); the action is what they came for.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           confirmRef.current?.focus();

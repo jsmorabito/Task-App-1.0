@@ -1,7 +1,7 @@
 # triage Specification
 
 ## Purpose
-Gives each team a Linear-style Triage queue. Issues from outside sources (MCP, webhooks, connectors) wait there until the owner accepts, declines, marks them as duplicates or snoozes them, so they don't mix with planned work.
+Gives each team a Triage queue. Issues from outside sources (MCP, webhooks, connectors) wait there until the owner accepts, declines, marks them as duplicates or snoozes them, so they don't mix with planned work.
 
 ## Requirements
 
@@ -172,7 +172,7 @@ The MCP server and the agent chat SHALL offer `list_triage` (optionally by team,
 
 ### Requirement: Triage icon
 
-The triage status SHALL be drawn as a circle with two opposing arrows, a shape distinct from every other status, so it stays recognizable in the monochrome Console theme. The Humongous theme SHALL have a pixel sprite of the same idea. The sidebar's team Triage entry SHALL use the two-way-arrows icon.
+The triage status SHALL be drawn as a circle with two opposing arrows, a shape distinct from every other status, so it stays recognizable in the monochrome Console theme. The Cartoon theme SHALL have a pixel sprite of the same idea. The sidebar's team Triage entry SHALL use the two-way-arrows icon.
 
 #### Scenario: Console theme
 

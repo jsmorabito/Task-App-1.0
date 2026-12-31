@@ -123,7 +123,7 @@ export function FuzzyDateChip({
 }
 
 /**
- * A start + target pair as one phone chip, like Linear's iOS app: it reads `Jun 29 → H2 2026` (or
+ * A start + target pair as one phone chip: it reads `Jun 29 → H2 2026` (or
  * the one that is set), and its menu offers "Start date" / "Target date", each opening the picker.
  * The picker opens from the menu's `onCloseAutoFocus` — earlier, the menu's focus return would
  * dismiss it at once.

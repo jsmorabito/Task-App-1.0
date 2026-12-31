@@ -4,7 +4,7 @@ import { drawSky } from '../lib/sky';
 import { useResolvedTheme, useSkyTime } from '../lib/theme';
 
 /**
- * The Humongous sky-and-field backdrop. Fills its parent (which must be positioned and `isolate`,
+ * The Cartoon sky-and-field backdrop. Fills its parent (which must be positioned and `isolate`,
  * so the canvas's z-index -1 stays inside it): the app frame for the pinned sidebar — sky in the
  * gutters around the main panel, grass below it — or the floating sidebar itself.
  *

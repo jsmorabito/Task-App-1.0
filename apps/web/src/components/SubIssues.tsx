@@ -8,7 +8,7 @@ import { useTRPC, type IssueDetail } from '../lib/trpc';
 import { StatusIcon } from './Icons';
 
 /**
- * Linear's sub-issues: the children of an issue (`issues.parentId`), listed under its description
+ * Sub-issues: the children of an issue (`issues.parentId`), listed under its description
  * with a done / total count and an inline composer. A sub-issue starts in its parent's team,
  * project and milestone. The composer stays open after Enter so several can be typed in a row.
  */

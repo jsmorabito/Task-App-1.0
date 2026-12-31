@@ -3,7 +3,7 @@
 ## Why
 
 There is no way to say that one issue is blocked by another, or that two issues are related or
-duplicates, as you can in Linear. The data model has had an `issue_relations` table
+duplicates. The data model has had an `issue_relations` table
 (`blocks` / `duplicate` / `related`) from the start, but no service, API, MCP tool or UI uses it. The
 owner now needs it for real work (e.g. "DG-5 is blocked by DG-3").
 
@@ -21,21 +21,21 @@ owner now needs it for real work (e.g. "DG-5 is blocked by DG-3").
   - Undoing your own add within 5 minutes erases that entry instead of recording a removal, like links.
   - Because the activity records it, Claude's changes reach the inbox.
 - Marking an issue as a **duplicate of** another also moves it to its team's first canceled status
-  if it is still open, like Linear.
+  if it is still open.
 - `getIssue` returns `relations` grouped as `blockedBy`, `blocking`, `related`, `duplicateOf` and
   `duplicates`. Each entry carries the other issue's id, identifier, title and status. Relations to a
   trashed issue are hidden, but kept so a restore brings them back.
 - **Web:**
   - A "Mark as ›" submenu in the issue page's "…" menu and the issue right-click menu, with Blocked
     by…, Blocking…, Related to… and Duplicate of…. Each opens an issue search dialog.
-  - Linear's keys: `M then B`, `M then X`, `M then R` and `M then M`. On the issue page they act on
+  - the keys: `M then B`, `M then X`, `M then R` and `M then M`. On the issue page they act on
     the open issue; in lists and boards, on the selected row.
   - The issue page's properties column gets Blocked by / Blocking / Related / Duplicate of sections
     (the row links to the issue; hovering shows remove). The phone view gets the same sections and
     the menu entries.
   - Activity rows render relation changes.
 - **MCP:** `add_relation` / `remove_relation` tools, and `get_issue` includes `relations`.
-- **Shortcuts sheet / `docs/linear-shortcuts.md`:** the four keys move from Later to Bound.
+- **Shortcuts sheet / `docs/shortcuts.md`:** the four keys move from Later to Bound.
 
 Front doors affected: web UI and MCP. Connectors are not affected; Obsidian does not sync relations.
 **Schema:** no new table. The existing `issue_relations` gets indexes on both issue columns, and
@@ -43,7 +43,7 @@ Front doors affected: web UI and MCP. Connectors are not affected; Obsidian does
 
 ## Non-goals
 
-- Parent / sub-issue editing ("Parent of…", "Sub-issue of…" in Linear's menu). `parentId` already
+- Parent / sub-issue editing ("Parent of…", "Sub-issue of…" in the menu). `parentId` already
   exists; its picker is separate work.
 - A "blocked" indicator on list rows and board cards, and filtering by relation.
 - Command palette entries for relations.
@@ -76,4 +76,4 @@ None.
     `components/IssueContextMenu.tsx`, `components/IssueActivity.tsx`, `lib/shortcuts.ts` and
     `lib/useIssueShortcuts.ts`.
 - **Docs:** `CLAUDE.md` (a Relations section; remove "relations UI" from Not built yet) and
-  `docs/linear-shortcuts.md`.
+  `docs/shortcuts.md`.

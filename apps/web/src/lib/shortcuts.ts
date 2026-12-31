@@ -28,9 +28,9 @@ export function isSubmitChord(e: { key: string; metaKey: boolean; ctrlKey: boole
 }
 
 /**
- * A binding, written like Linear's sheet reads: chords are `+`-joined (`mod+shift+m`), a sequence
+ * A binding: chords are `+`-joined (`mod+shift+m`), a sequence
  * is chords separated by a space (`g i` = "G then I"). `mod` is ⌘ on Apple devices and Ctrl
- * elsewhere; `ctrl` is Ctrl everywhere (Linear's Ctrl+L, which ⌘L would steal from the address bar).
+ * elsewhere; `ctrl` is Ctrl everywhere (Ctrl+L, which ⌘L would steal from the address bar).
  * Key names: a character, or `enter`, `esc`, `backspace`, `up`, `down`, `left`, `right`, `tab`.
  */
 export type Binding = string;
@@ -41,7 +41,7 @@ export type Shortcut = { label: string; keys: Binding[]; keywords?: string[] };
 const s = (label: string, ...keys: Binding[]): Shortcut => ({ label, keys });
 
 /**
- * Every shortcut in the app, after Linear's. The `?` sheet renders these groups, and the bindings
+ * Every shortcut in the app. The `?` sheet renders these groups, and the bindings
  * that go through `useShortcut` read their keys from here, so the two can't drift. A few are bound
  * elsewhere and only listed: `useListNavigation.ts` (lists, board, inbox moves), the inbox's E / U,
  * the toast's ⌘⌥O (`IssueCreatedToast.tsx`), the forms' ⌘Enter and `lib/markdown/keymap.ts`; when
@@ -148,7 +148,7 @@ export const SHORTCUTS = {
 
 const S = SHORTCUTS;
 
-/** What the `?` sheet lists, in Linear's order, then the views and editors Linear doesn't have. */
+/** What the `?` sheet lists, in its order: general keys, then each view and editor. */
 export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   {
     title: 'General',

@@ -17,8 +17,8 @@ Each suggestion SHALL carry a short reason. A name the model returns that doesn'
 
 #### Scenario: Unrouted issue
 
-- **WHEN** an unrouted issue "Ask landlord about the leak" is shown, and a team named Tenant Association exists
-- **THEN** a suggested team may be Tenant Association, with a reason
+- **WHEN** an unrouted issue "Ask landlord about the leak" is shown, and a team named Housing exists
+- **THEN** a suggested team may be Housing, with a reason
 
 #### Scenario: Invented label
 

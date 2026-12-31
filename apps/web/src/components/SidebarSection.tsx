@@ -33,8 +33,7 @@ function useSectionCollapsed(id: string) {
 }
 
 /**
- * A titled sidebar group that folds shut, like Linear's "Favorites ▾" and "Your teams ▾": the
- * whole header toggles it, and `actions` (small icon buttons) sit at its right edge.
+ * A titled sidebar group that folds shut: the whole header toggles it, and `actions` (small icon buttons) sit at its right edge.
  */
 export function SidebarSection({
   id,
@@ -67,7 +66,7 @@ export function SidebarSection({
           />
         </Button>
         {actions && (
-          // Shown on hover, like Linear's, and whenever one of them has focus.
+          // Shown on hover, and whenever one of them has focus.
           <div className="flex items-center opacity-0 group-hover/section:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
             {actions}
           </div>

@@ -12,7 +12,7 @@ import { appUrl } from '../lib/workspace';
 
 type CreatedIssue = { identifier: string; title: string; state: { type: StateType } };
 
-/** Linear's "Issue created" toast: the issue, a link to it, and on hover copy actions plus ⌘⌥O. */
+/** The "Issue created" toast: the issue, a link to it, and on hover copy actions plus ⌘⌥O. */
 export function toastIssueCreated(issue: CreatedIssue) {
   toast.custom((id) => <IssueCreatedToast toastId={id} issue={issue} />, { duration: 8000 });
 }

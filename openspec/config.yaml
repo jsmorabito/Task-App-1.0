@@ -2,7 +2,7 @@ schema: spec-driven
 
 # Project context, shown to the AI when it creates artifacts.
 context: |
-  Task App: a local-first, self-hosted Linear alternative for one person or a small team.
+  Task App: a local-first, self-hosted issue tracker for one person or a small team.
   People have accounts and are in one or more workspaces. Everyone in a workspace sees and edits all its issues;
   the inbox, reminders, favorites, checklist, agent chats, connected apps and calendar URL are personal.
   Stack: pnpm v10 workspaces + Turbo, Node 22, TypeScript strict.

@@ -64,7 +64,7 @@ import { FavoriteIcon, favoritePath } from './SidebarFavorites';
 import { needsAllIcons, TeamIcon, teamIconFor, useAllIcons } from './TeamIcon';
 
 /**
- * A nested page of the palette: "Move to team…" for the issue on screen, or one of Linear's
+ * A nested page of the palette: "Move to team…" for the issue on screen, or one of the
  * "O then …" pickers (open an issue / favorite / project / team / initiative).
  */
 export type PalettePage =
@@ -106,7 +106,7 @@ const APPEARANCES: { value: Appearance; label: string; Icon: LucideIcon }[] = [
 
 const THEMES: { value: ThemeName; label: string; Icon: LucideIcon }[] = [
   { value: 'default', label: 'Default', Icon: Palette },
-  { value: 'humongous', label: 'Humongous', Icon: Gamepad2 },
+  { value: 'cartoon', label: 'Cartoon', Icon: Gamepad2 },
   { value: 'console', label: 'Console', Icon: Tv },
 ];
 
@@ -163,7 +163,7 @@ export function CommandPalette({
   );
   const issue = issueRef && current && !current.deletedAt ? current : null;
   const moveToTeam = useMoveToTeam();
-  // A nested page, like Linear's: "Move to team…" swaps the list for the teams. Backspace in the
+  // A nested page: "Move to team…" swaps the list for the teams. Backspace in the
   // empty field or Esc goes back.
   const [page, setPage] = useState<PalettePage>(null);
   const openPage = (next: typeof page) => {

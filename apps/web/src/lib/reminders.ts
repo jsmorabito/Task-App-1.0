@@ -1,5 +1,5 @@
 // "Remind me" times, all in the local calendar. Pure (every function takes `now`), so it is tested
-// in `reminders.test.ts`. The day-granular choices land at 9:00 AM, like Linear's.
+// in `reminders.test.ts`. The day-granular choices land at 9:00 AM.
 
 const MORNING = 9;
 
@@ -20,7 +20,7 @@ const nextWeekday = (d: Date, weekday: number) => plusDays(d, ((weekday - d.getD
 
 export type ReminderPreset = { label: string; at: Date };
 
-/** The menu's fixed choices, as in Linear. */
+/** The menu's fixed choices. */
 export function reminderPresets(now: Date): ReminderPreset[] {
   const hour = new Date(now.getTime() + 3_600_000);
   hour.setSeconds(0, 0);

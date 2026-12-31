@@ -2,7 +2,7 @@
 
 ## Why
 
-Issues that the owner didn't write go straight into a team's Backlog. That includes issues from webhooks, connectors, and Claude over MCP or the HTTP connector. They mix with planned work, and nothing asks for a decision on them. Linear solves this with **Triage**, a per-team holding queue in front of the workflow where each incoming issue is accepted, declined, marked as a duplicate, or snoozed. Task App is about to get more intake (the Mail, News and Trainer connectors), and many of those issues won't know their team. So we also want a **workspace triage** above the team triages: one queue for unrouted issues, plus a single page that shows every team's triage.
+Issues that the owner didn't write go straight into a team's Backlog. That includes issues from webhooks, connectors, and Claude over MCP or the HTTP connector. They mix with planned work, and nothing asks for a decision on them. The usual answer is **Triage**, a per-team holding queue in front of the workflow where each incoming issue is accepted, declined, marked as a duplicate, or snoozed. Task App is about to get more intake (more connectors), and many of those issues won't know their team. So we also want a **workspace triage** above the team triages: one queue for unrouted issues, plus a single page that shows every team's triage.
 
 ## What Changes
 
@@ -24,16 +24,16 @@ Issues that the owner didn't write go straight into a team's Backlog. That inclu
   - **Route to team…** moves an issue to another team with the existing team-move logic: the issue gets a new number, the old identifier keeps resolving, and labels carry over. The owner chooses whether the issue lands in that team's triage or is accepted straight into its workflow.
   - **The `/triage` page** shows an Unrouted section, then each triage-enabled team's queue grouped by team, with the same keyboard actions. Its keyboard shortcut is `G then T`.
   - **The intake team is kept out of the normal team UI.** It isn't listed under Teams in the sidebar, can't be nested or be a parent, can't turn its triage off, and can't be the default team for new issues.
-- **Triage issues are excluded by default** from issue lists, the week board, Upcoming, the calendar feed, the command palette's issue search, Obsidian sync, and `list_issues`, as in Linear. An explicit `stateType: 'triage'` filter or `includeTriage` returns them.
+- **Triage issues are excluded by default** from issue lists, the week board, Upcoming, the calendar feed, the command palette's issue search, Obsidian sync, and `list_issues`. An explicit `stateType: 'triage'` filter or `includeTriage` returns them.
 - **Icons:**
   - The triage status icon is a circle with two-way arrows, a distinct shape for the Console theme. On the sidebar, the team triage entry uses lucide `ArrowRightLeft` and workspace triage uses lucide `Split`.
-  - The Humongous theme gets pixel sprites for all of them.
+  - The Cartoon theme gets pixel sprites for all of them.
 - **MCP:** new tools `accept_issue`, `decline_issue`, `snooze_issue` and `route_issue`, plus `list_triage`. `create_issue` follows the entry rules above.
 
 ## Non-goals
 
 - **Triage rules** (ordered conditions that set team, labels, priority or assignee on entry, workspace rules first and then the target team's rules). Planned as a follow-up change, `triage-rules`.
-- **Triage suggestions from a local LLM** (suggested team, labels and likely duplicates, in the spirit of Linear's Triage Intelligence). Planned as a follow-up change, `triage-suggestions`, after `triage-rules`. This change only keeps the room for them: the issue page has a slot for suggestions.
+- **Triage suggestions from a local LLM** (suggested team, labels and likely duplicates, in the spirit of the Triage Intelligence). Planned as a follow-up change, `triage-suggestions`, after `triage-rules`. This change only keeps the room for them: the issue page has a slot for suggestions.
 - **Triage responsibility and rotations.** Task App has one user.
 - **Requiring a priority before an issue can leave triage.** It can be added later as a team setting.
 - **Sending triage arrivals to the Inbox.** Triage is the queue for those issues; the Inbox keeps its current rules (see design.md).

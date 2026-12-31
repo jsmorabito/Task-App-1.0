@@ -73,7 +73,7 @@ const APPEARANCES: {
 
 const THEMES: { value: ThemeName; label: string; hint: string }[] = [
   { value: 'default', label: 'Default', hint: 'Clean and quiet' },
-  { value: 'humongous', label: 'Humongous', hint: 'Cartoon, pixel art' },
+  { value: 'cartoon', label: 'Cartoon', hint: 'Pixel art, hand-lettered' },
   { value: 'console', label: 'Console', hint: 'Old-monitor phosphor' },
 ];
 
@@ -233,7 +233,7 @@ function ThemeSection() {
     <section className="mb-10">
       <h2 className="text-sm font-medium">Theme</h2>
       <p className="mt-1 mb-3 text-sm text-muted-foreground">
-        Colors and style. Default and Humongous come in light and dark.
+        Colors and style. Default and Cartoon come in light and dark.
       </p>
 
       <RadioGroup
@@ -248,7 +248,7 @@ function ThemeSection() {
             <div className={`${CARD} flex flex-col items-center gap-1.5 p-2 pb-3`}>
               <div className="h-12 w-full overflow-hidden rounded-md border border-border">
                 {value === 'default' && <div className="theme-thumb-default size-full" />}
-                {value === 'humongous' && <SkyThumbnail mode={resolved} time={skyTime} />}
+                {value === 'cartoon' && <SkyThumbnail mode={resolved} time={skyTime} />}
                 {value === 'console' && (
                   <div
                     data-phosphor={crt.phosphor}
@@ -265,7 +265,7 @@ function ThemeSection() {
         ))}
       </RadioGroup>
 
-      {theme === 'humongous' && (
+      {theme === 'cartoon' && (
         <>
           <h3 className="mt-5 mb-1 text-sm font-medium">Sky</h3>
           <p className="mb-2 text-sm text-muted-foreground">
@@ -838,7 +838,7 @@ function ProfileSection() {
         setDraft(null);
         queryClient.invalidateQueries({ queryKey: SESSION_KEY });
         queryClient.invalidateQueries({ queryKey: trpc.user.pathKey() });
-        // The assignee's name is embedded in issues and the picker's list.
+        // Assignee's name is embedded in issues and the picker's list.
         queryClient.invalidateQueries({ queryKey: trpc.assignee.pathKey() });
         queryClient.invalidateQueries({ queryKey: trpc.issue.pathKey() });
       },

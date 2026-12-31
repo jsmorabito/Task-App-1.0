@@ -68,7 +68,7 @@ export function groupRelations<T>(
   return groups;
 }
 
-/** A blocker in a done or canceled status no longer blocks (Linear's rule for the row chips). */
+/** A blocker in a done or canceled status no longer blocks (rule for the row chips). */
 export const CLOSED_STATE_TYPES = ['completed', 'canceled'] as const;
 
 export type BlockSummary<T> = { blockedBy: T[]; blocking: T[] };

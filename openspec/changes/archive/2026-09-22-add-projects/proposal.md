@@ -5,7 +5,7 @@
 Issues can already be filed against a project (`issues.projectId` and the `projects` table exist in the
 schema, and a minimal `project.list`/`project.create` tRPC endpoint already runs), but there is no way to
 see or manage that structure: no Projects page, no project detail view, no create-project dialog, and no
-MCP tools, so the owner can't group issues into a Linear-style project or track a project's status/target
+MCP tools, so the owner can't group issues into a project or track a project's status/target
 date from the app. This closes that gap end-to-end (schema → service → tRPC → MCP → web UI), matching how
 issues are already built through the service layer.
 
@@ -51,7 +51,7 @@ new `projects` capability above)
 
 ## Non-goals
 
-- Cycles (a separate, currently schema-only, unbuilt Linear concept) — out of scope.
+- Cycles (a separate, currently schema-only, unbuilt concept) — out of scope.
 - A project "lead"/owner field — this is a single-user app with no `users` table; there is no natural
   value to assign there yet (see design.md).
 - Drag-and-drop project boards or a Kanban-style project view — the list/detail pages are enough for v1.

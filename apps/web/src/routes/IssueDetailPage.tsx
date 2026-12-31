@@ -152,7 +152,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const move = useMoveToTeam();
   const moveToTeam = (teamId: string) => move(issue, teamId);
 
-  // Linear's issue shortcuts. Desktop only, and none while it is in the trash but Restore (#).
+  // Issue shortcuts. Desktop only, and none while it is in the trash but Restore (#).
   const keys = !isPhone && !trashed;
   const [picker, setPicker] = useState<
     'status' | 'priority' | 'assignee' | 'labels' | 'project' | 'milestone'
@@ -211,7 +211,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   });
   useShortcut(
     SHORTCUTS.back,
-    // A tab's first page has nowhere to go back to: the list, as Linear does.
+    // A tab's first page has nowhere to go back to: the list.
     () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/')),
     { enabled: !isPhone && ownPage },
   );

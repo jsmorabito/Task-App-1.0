@@ -1,7 +1,7 @@
 import { CLOUD } from './pixelArt';
 
-// Pixel art the Humongous theme's CSS draws (as opposed to PixelSprite in components): sprites from
-// pixelArt.ts as SVG data URIs, exposed as variables on `:root[data-skin='humongous']` and used
+// Pixel art the Cartoon theme's CSS draws (as opposed to PixelSprite in components): sprites from
+// pixelArt.ts as SVG data URIs, exposed as variables on `:root[data-skin='cartoon']` and used
 // from index.css. A data URI can't read CSS variables, so each is built per mode with literal
 // colors.
 
@@ -32,8 +32,8 @@ function svgUrl(rows: readonly string[], colors: Record<string, string>) {
 export function installPixelImages() {
   if (document.getElementById('pixel-images')) return;
   const css = `
-:root[data-skin='humongous'] { --sprite-cloud: ${svgUrl(CLOUD, COLORS.light)}; }
-:root[data-skin='humongous'][data-theme='dark'] { --sprite-cloud: ${svgUrl(CLOUD, COLORS.dark)}; }
+:root[data-skin='cartoon'] { --sprite-cloud: ${svgUrl(CLOUD, COLORS.light)}; }
+:root[data-skin='cartoon'][data-theme='dark'] { --sprite-cloud: ${svgUrl(CLOUD, COLORS.dark)}; }
 `;
   const style = document.createElement('style');
   style.id = 'pixel-images';

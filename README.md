@@ -1,6 +1,6 @@
 # Tasker
 
-A personal, open-source, local-first take on Linear — built to plug into your other apps, local LLMs, and Obsidian.
+An open-source, local-first issue tracker for you or a small team — built to plug into your other apps, local LLMs, and Obsidian.
 
 **Stack:** React + Vite + Tailwind · Hono + tRPC · Drizzle + Postgres · MCP · Vercel AI SDK (OpenAI-compatible, so Ollama / LM Studio work)
 
@@ -75,7 +75,7 @@ On your own server, with Docker: `cd selfhost && ./taskapp setup` starts the app
 ## Deploy (Render + Supabase)
 
 The app ships as one Docker image (the API also serves the web app). `render.yaml` runs it on
-[Render](https://render.com), and the database is a **Supabase** project — the same split Trainer uses (compute on
+[Render](https://render.com), and the database is a **Supabase** project (compute on
 Render, Postgres on Supabase), because Render's own free Postgres is deleted after 30 days with no backups.
 
 **What the free plan means.** `render.yaml` uses Render's free web service. It sleeps after 15 idle minutes and takes
@@ -84,7 +84,7 @@ time out. Free instance hours are shared across your whole Render workspace (750
 awake with a pinger. For always-on, change `plan: free` to a paid plan in `render.yaml` ([pricing](https://render.com/pricing)).
 
 1. **Commit and push** this repo to GitHub.
-2. **Create a new Supabase project** for it. Use a _new_ one, not Trainer's: this app needs its own empty database (the
+2. **Create a new Supabase project** for it. Use a _new_ one, not another app's: this app needs its own empty database (the
    data-copy script refuses a database that holds another app's tables). Pick a region near Render's — `us-east-1`
    matches `region: virginia` in `render.yaml` (`us-east-2` is `ohio`, `us-west-*` is `oregon`); change either one to
    match the other. Free plans limit how many projects can
@@ -107,8 +107,7 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 **Supabase details**
 
 - **TLS.** Supabase's certificate is signed by its own root CA, which a strict client rejects (`self-signed certificate`).
-  `render.yaml` sets `DATABASE_SSL=no-verify`: the connection is encrypted but the certificate isn't checked (what Trainer
-  does). For full verification, download the CA from Supabase → Database Settings → SSL Configuration, delete
+  `render.yaml` sets `DATABASE_SSL=no-verify`: the connection is encrypted but the certificate isn't checked. For full verification, download the CA from Supabase → Database Settings → SSL Configuration, delete
   `DATABASE_SSL`, and set `DATABASE_SSL_CA` to the certificate's contents (or its base64).
 - **Data API.** Supabase exposes every table in `public` over an auto-generated REST API. This app never uses it, so on
   every boot it turns on row-level security (with no policies) for all its tables: the app connects as the table owner
@@ -120,7 +119,7 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 
 **Point things at it:**
 
-- _Webhooks_ (Mail, News, Trainer, scripts): `POST https://<host>/webhooks/generic` with `Authorization: Bearer <API_TOKEN>`.
+- _Webhooks_ (other apps, mail rules, scripts): `POST https://<host>/webhooks/generic` with `Authorization: Bearer <API_TOKEN>`.
 - _Claude (web, desktop, phone):_ Claude → Settings → Connectors → **Add custom connector**, URL
   `https://<host>/mcp/<workspace>` (Settings → Claude shows it). Each workspace has its own; at plain `/mcp` you pick one
   when you approve. Claude sends you to Tasker to sign in and **Allow** it (OAuth); Settings → Claude lists

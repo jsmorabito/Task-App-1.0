@@ -56,7 +56,7 @@ export function UpcomingSwitch() {
   );
 }
 
-/** My issues' tabs, Linear's. */
+/** My issues' tabs. */
 export function MyIssuesSwitch() {
   return (
     <ViewTabs

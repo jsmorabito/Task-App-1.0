@@ -1,7 +1,7 @@
 // State of the agent chat (components/AgentPanel.tsx, AgentBar.tsx), in a module store so the bottom
 // bar, the sidebar, the palette, ⌘J and the phone menus share it without threading props.
 //
-// Like Linear: several chats can be open at once, each a tab in the bottom bar; one is shown in the
+// Several chats can be open at once, each a tab in the bottom bar; one is shown in the
 // panel. Every open chat stays mounted, so a chat keeps working while another is shown, and its tab
 // says so (`busy`) or that it finished unseen (`unread`). Open tabs persist per browser.
 import { useSyncExternalStore } from 'react';

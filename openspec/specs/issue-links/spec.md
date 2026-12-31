@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets the owner attach links to an issue — like Linear's "Add link…" — listed under the issue's Resources
+Lets the owner attach links to an issue — listed under the issue's Resources
 with the page's icon, title and description, and recorded in the issue's activity.
 
 ## Requirements

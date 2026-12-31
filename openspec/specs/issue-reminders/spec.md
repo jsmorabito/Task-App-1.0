@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets the owner ask to be reminded about an issue at a chosen time — like Linear's "Remind me" — so it
+Lets the owner ask to be reminded about an issue at a chosen time — so it
 comes back to their attention in the inbox without changing the issue itself (status, due date).
 
 ## Requirements
@@ -53,7 +53,7 @@ for an issue in the trash.
 
 ### Requirement: Quick picks and typed times
 
-The web UI SHALL offer, as Linear does: an hour from now; tomorrow, next Monday and a month from now at
+The web UI SHALL offer: an hour from now; tomorrow, next Monday and a month from now at
 9:00 AM local time; a custom date and time; and a field that reads typed times such as "4 pm", "2 days",
 "in 5 weeks", "tomorrow 4pm", "friday" or "oct 5", offering only future times.
 

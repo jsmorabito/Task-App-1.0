@@ -46,7 +46,7 @@ if (typeof window !== 'undefined') {
 const scrollContainer = () => document.querySelector<HTMLElement>('[data-scroll-container]');
 
 /**
- * Keyboard navigation for a list of rows, Linear-style. One row is "selected":
+ * Keyboard navigation for a list of rows. One row is "selected":
  * `j`/`↓` and `k`/`↑` move it, `Enter`/`o` open it, `s`, `p` and `l` open its status / priority /
  * labels picker (`l` only in a list: on a board it moves right),
  * `Esc` clears it. Moving the mouse selects the row under it, so there is one highlight, not two.

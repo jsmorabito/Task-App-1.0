@@ -46,7 +46,7 @@ import { appUrl } from '../lib/workspace';
 type Patch = RouterInputs['issue']['update']['patch'];
 
 /**
- * Linear's right-click menu on an issue (list rows, week-board cards): status, priority, due date,
+ * The right-click menu on an issue (list rows, week-board cards): status, priority, due date,
  * labels, project, team, reminder, copy, open in a new tab, delete. `children` is the row: one
  * element that forwards its props and ref to a DOM node (`ContextMenuTrigger asChild`).
  *

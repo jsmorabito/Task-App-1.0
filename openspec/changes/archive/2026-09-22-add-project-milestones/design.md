@@ -9,7 +9,7 @@ at a project through `issues.project_id`. There is no notion of phases within a 
 
 ### A milestone belongs to exactly one project; an issue's milestone must be in the issue's project
 
-This is Linear's rule and the only one that keeps the data coherent. Enforced in `updateIssue`/`createIssue`
+This is the rule and the only one that keeps the data coherent. Enforced in `updateIssue`/`createIssue`
 (the service layer, so tRPC and MCP get it for free):
 
 - Setting `milestoneId` without `projectId` **moves the issue into the milestone's project**. Picking a
@@ -31,7 +31,7 @@ issues' `milestone_id` is nulled by the FK and `deleteProject` already notifies 
 ### Progress is computed, not stored
 
 `listMilestones(projectId)` returns each milestone with `{ total, completed }` counted over the project's
-non-canceled issues (canceled issues don't count against progress, as in Linear). One grouped query; no
+non-canceled issues (canceled issues don't count against progress). One grouped query; no
 denormalized counters to keep in sync.
 
 ### Order: target date, then creation
@@ -41,7 +41,7 @@ No `sortOrder` column. Undated milestones sort last. Good enough until someone w
 ### Web
 
 - The project page gets a Milestones section (rows: diamond icon, inline-editable name, progress, target date,
-  delete) and its issue list is grouped by milestone with a trailing "No milestone" group — Linear's project
+  delete) and its issue list is grouped by milestone with a trailing "No milestone" group — the project
   view. Each milestone group has a "+" that creates an issue in that milestone.
 - `MilestonePicker` in `IssuePickers.tsx`, lazily fetched per project like `StatusPicker` fetches per team. It is
   shown on the issue page only when the issue has a project.

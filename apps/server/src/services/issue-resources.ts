@@ -12,7 +12,7 @@ import type { AddIssueResourceInput, UpdateIssueResourceInput } from './schemas'
 const { issueResources, issues } = schema;
 
 /**
- * Linear's "Add link…": URLs attached to an issue, shown under Resources with the page's title,
+ * "Add link…": URLs attached to an issue, shown under Resources with the page's title,
  * description and icon. Adding and removing one are issue history ("linked …"). Adding a URL the
  * issue already has returns the existing link (with a newly typed title applied).
  */

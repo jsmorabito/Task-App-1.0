@@ -3,7 +3,7 @@
 ## Why
 
 Issues are text-only. Screenshots of a bug, a photo of a whiteboard or a design mock-up have nowhere to
-live, so they end up in another app with a link pasted in. Linear lets you paste an image straight into a
+live, so they end up in another app with a link pasted in. Other trackers let you paste an image straight into a
 description or comment; Task App should too, and it should work hosted, from a phone, and through
 Obsidian and Claude.
 
@@ -56,7 +56,7 @@ Delivery is phased: (1) upload + render + serve, (2) orphan cleanup, (3) Obsidia
 
 - Images in project or initiative descriptions, project updates, or the Inbox (the editor takes an opt-in prop, so
   they can be added later).
-- A generic file/attachment feature (PDFs, zips) or the Linear "Attachments" list; this is images only.
+- A generic file/attachment feature (PDFs, zips) or an "Attachments" list; this is images only.
 - SVG, animated formats or video.
 - Image editing (crop, annotate), alt-text generation, OCR or semantic search over images.
 - Per-image revocation or sharing links; access is being in the workspace.

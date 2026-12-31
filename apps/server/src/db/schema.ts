@@ -52,9 +52,9 @@ const personId = () =>
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' });
 
-// Same category model as Linear: every workflow state belongs to one of these types,
+// Every workflow state belongs to one of these types,
 // so "done"/"active" logic never depends on what a team names its states.
-// `triage` (Linear's) is optional: a team has triage on exactly when it has a status of that type.
+// `triage` is optional: a team has triage on exactly when it has a status of that type.
 export const stateType = pgEnum('state_type', [
   'triage',
   'backlog',
@@ -74,8 +74,8 @@ export const projectStatus = pgEnum('project_status', [
 export const projectHealth = pgEnum('project_health', ['on_track', 'at_risk', 'off_track']);
 export const relationType = pgEnum('relation_type', ['blocks', 'duplicate', 'related']);
 export const recurrenceUnit = pgEnum('recurrence_unit', ['day', 'week', 'month', 'year']);
-// Linear's initiative statuses (not project_status: no "paused", and "active" rather than "started").
-// Fuzzy dates (Linear's start/target dates): the period a date column names. The column holds an
+// Initiative statuses (not project_status: no "paused", and "active" rather than "started").
+// Fuzzy dates (start/target dates): the period a date column names. The column holds an
 // anchor — a start on its period's first day, a target on its last — so SQL sorts and compares plain
 // dates; `@task-app/shared/fuzzy-date` converts to and from the `2026-Q4`-style token at the service
 // boundary.
@@ -104,7 +104,7 @@ export const teams = pgTable(
     name: text('name').notNull(),
     // A lucide icon name ("rocket"); null = the key's first letter on a tile.
     icon: text('icon'),
-    // Linear's sub-teams: a team nested under another (at most 5 levels, no cycles — enforced in
+    // Sub-teams: a team nested under another (at most 5 levels, no cycles — enforced in
     // services/teams.ts). A parent's views include its sub-teams' issues, and a sub-team's issues can
     // use its ancestors' labels.
     parentId: uuid('parent_id').references((): AnyPgColumn => teams.id, { onDelete: 'set null' }),
@@ -169,7 +169,7 @@ export type ProjectTrashedLinks = {
   recurring: { id: string; milestoneId: string | null }[];
 };
 
-// A checkpoint inside a project (Linear's project milestones). An issue's milestone must belong to
+// A checkpoint inside a project. An issue's milestone must belong to
 // the issue's project — enforced in services/issues.ts, not by a composite FK (see the
 // add-project-milestones design: SET NULL on a composite key would also clear the project).
 export const projectMilestones = pgTable(
@@ -191,7 +191,7 @@ export const projectMilestones = pgTable(
   (t) => [index('project_milestones_project_idx').on(t.projectId)],
 );
 
-// Linear's initiatives: a goal above projects. Projects link many-to-many (`initiativeProjects`);
+// Initiatives: a goal above projects. Projects link many-to-many (`initiativeProjects`);
 // progress is derived from the linked projects' issues (services/initiatives.ts), never stored.
 export const initiatives = pgTable('initiatives', {
   id: id(),
@@ -200,13 +200,13 @@ export const initiatives = pgTable('initiatives', {
   // Markdown, like issue and project descriptions.
   description: text('description'),
   status: initiativeStatus('status').notNull().default('planned'),
-  // Linear's convention, like issues: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
+  // Like issues: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
   priority: integer('priority').notNull().default(0),
   startDate: date('start_date'),
   startResolution: dateResolution('start_resolution').notNull().default('day'),
   targetDate: date('target_date'),
   targetResolution: dateResolution('target_resolution').notNull().default('day'),
-  // The owning team (Linear's team initiatives). Informational and a list filter only; deleting the
+  // The owning team . Informational and a list filter only; deleting the
   // team leaves the initiative unowned.
   teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
@@ -230,7 +230,7 @@ export const initiativeProjects = pgTable(
   ],
 );
 
-// Initiative labels are one set per workspace, apart from the team-scoped issue `labels` (like Linear's).
+// Initiative labels are one set per workspace, apart from the team-scoped issue `labels`.
 // Names are unique regardless of case; `labelIdsForInitiative()` creates them on first use.
 export const initiativeLabels = pgTable(
   'initiative_labels',
@@ -281,7 +281,7 @@ export const labels = pgTable(
     name: text('name').notNull(),
     color: text('color').notNull().default('#7c86ff'),
     description: text('description'),
-    // Linear's label groups: a group is a label that is never applied itself; its labels (one
+    // Label groups: a group is a label that is never applied itself; its labels (one
     // level, same team) are mutually exclusive on an issue. Names share the team's namespace.
     isGroup: boolean('is_group').notNull().default(false),
     parentId: uuid('parent_id').references((): AnyPgColumn => labels.id, { onDelete: 'set null' }),
@@ -402,7 +402,7 @@ export const issues = pgTable(
     stateId: uuid('state_id')
       .notNull()
       .references(() => workflowStates.id),
-    // Linear's convention: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
+    // 0 none, 1 urgent, 2 high, 3 medium, 4 low.
     priority: integer('priority').notNull().default(0),
     assigneeId: uuid('assignee_id').references(() => assignees.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
@@ -469,7 +469,7 @@ export const issueLabels = pgTable(
   (t) => [primaryKey({ columns: [t.issueId, t.labelId] })],
 );
 
-// A template for Linear-style recurring issues: the fields to stamp onto each spawned issue, plus
+// A template for recurring issues: the fields to stamp onto each spawned issue, plus
 // a fixed-interval schedule. Never appears as an issue itself — services/recurring-issues.ts spawns
 // real issues from it via createIssue(), and services/recurring-runtime.ts is the timer that checks
 // nextRunAt. Milestone/project consistency is enforced the same way as on issues (service layer).
@@ -596,7 +596,7 @@ export const projectComments = pgTable(
 );
 
 /**
- * A project update (Linear's "On track / At risk / Off track" post). `progress` is a snapshot taken
+ * A project update ("On track / At risk / Off track" post). `progress` is a snapshot taken
  * when it was posted: the % of the project's non-canceled issues that were completed. The previous
  * update's progress and time are copied onto the row (not joined at read time) so the delta stays
  * right after that earlier update is deleted.
@@ -622,7 +622,7 @@ export const projectUpdates = pgTable(
 );
 
 /**
- * One change to an issue, for its activity timeline (Linear's "changed status from Backlog to Todo").
+ * One change to an issue, for its activity timeline ("changed status from Backlog to Todo").
  * Values are display snapshots taken at write time (a status's name, a project's name), so the
  * history still reads right after a status is renamed or a project deleted. Written only by
  * `services/history.ts`, see there for the shape of `from`/`to` per field.
@@ -711,7 +711,7 @@ export const issueReminders = pgTable(
 );
 
 /**
- * Links the owner attached to an issue (Linear's "Add link…", listed under Resources), unlike
+ * Links the owner attached to an issue ("Add link…", listed under Resources), unlike
  * `external_links`, which records where a connector's issue came from. `title` is the one typed in
  * the dialog, else the page's own; `description` and `iconUrl` are read from the page when added.
  */
@@ -758,7 +758,7 @@ export type TriageRuleConflict = {
 };
 
 /**
- * Triage rules (Linear's): an ordered list per triage queue, run when an issue enters triage. The
+ * Triage rules: an ordered list per triage queue, run when an issue enters triage. The
  * workspace's rules hang off the intake team's row, which is kept while workspace triage is off.
  */
 export const triageRules = pgTable(
@@ -806,7 +806,7 @@ export const triageSuggestions = pgTable('triage_suggestions', {
 });
 
 /**
- * Folders in the sidebar's Favorites (Linear's). One level: a folder holds favorites, not folders.
+ * Folders in the sidebar's Favorites. One level: a folder holds favorites, not folders.
  * Top-level folders and top-level favorites share one `sort_order` sequence.
  */
 export const favoriteFolders = pgTable('favorite_folders', {
@@ -819,7 +819,7 @@ export const favoriteFolders = pgTable('favorite_folders', {
 });
 
 /**
- * The sidebar's Favorites (Linear's): exactly one of the four targets is set. Each FK cascades, so
+ * The sidebar's Favorites: exactly one of the four targets is set. Each FK cascades, so
  * deleting the thing drops its favorite; a trashed issue's row is kept but not listed.
  */
 export const favorites = pgTable(

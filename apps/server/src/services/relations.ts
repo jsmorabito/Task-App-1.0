@@ -20,7 +20,7 @@ import type { AddRelationInput, RemoveRelationInput } from './schemas';
 const { issueRelations, issues, teams, workflowStates } = schema;
 
 /**
- * Linear's "Mark as": blocked by / blocking / related / duplicate of. One row per relationship in a
+ * "Mark as": blocked by / blocking / related / duplicate of. One row per relationship in a
  * canonical direction (`relations-group.ts`), at most one per pair of issues: adding another
  * relation for a pair replaces it. Each add and removal is recorded in both issues' activity.
  * Marking an open issue as a duplicate also cancels it. Both return `ref`'s uuid.
@@ -156,7 +156,7 @@ async function recordBoth(
   }
 }
 
-/** Linear's: a duplicate that is still open moves to its team's first canceled status. */
+/** A duplicate that is still open moves to its team's first canceled status. */
 async function cancelDuplicate(ex: Executor, issueId: string, actor: Actor) {
   const [current] = await ex
     .select({ teamId: issues.teamId, type: workflowStates.type })
@@ -175,7 +175,7 @@ async function cancelDuplicate(ex: Executor, issueId: string, actor: Actor) {
 
 /**
  * The blocking relations still in force for `ids` (list rows): both issues open (a blocker that is
- * done or canceled no longer blocks, like Linear) and neither in the trash. Keyed by issue uuid; an
+ * done or canceled no longer blocks) and neither in the trash. Keyed by issue uuid; an
  * issue with none is absent. The ids go as one array parameter, so a long list can't hit
  * Postgres's parameter limit.
  */

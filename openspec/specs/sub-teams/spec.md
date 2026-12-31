@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Linear's sub-teams: nest a team under a parent team to reflect how work is organized. A parent team's views
-include its sub-teams' work, and sub-teams share the parent's labels. Everyone in a workspace sees every team, so Linear's team
+Sub-teams: nest a team under a parent team to reflect how work is organized. A parent team's views
+include its sub-teams' work, and sub-teams share the parent's labels. Everyone in a workspace sees every team, so the team
 membership, privacy and admin rules don't apply; statuses, cycles and estimates stay per team (no inheritance yet).
 
 ## Requirements

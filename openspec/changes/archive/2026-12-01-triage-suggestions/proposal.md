@@ -2,7 +2,7 @@
 
 ## Why
 
-Triage rules handle the cases the owner can describe in advance. Most incoming issues aren't like that: "Ask landlord about the leak" should go to Tenant Association, and "Plugin crashes on startup" may repeat something already filed in Obsidian Plugins. A language model can read the issue and the workspace and make those suggestions, the way Linear's Triage Intelligence does. The owner still makes every decision with one click. The planned `triage-suggestions` change from the triage feature is this.
+Triage rules handle the cases the owner can describe in advance. Most incoming issues aren't like that: "Ask landlord about the leak" should go to Housing, and "Plugin crashes on startup" may repeat something already filed in Obsidian Plugins. A language model can read the issue and the workspace and make those suggestions, the way the Triage Intelligence does. The owner still makes every decision with one click. The planned `triage-suggestions` change from the triage feature is this.
 
 ## What Changes
 
@@ -51,7 +51,7 @@ None. The triage banner gains a section, but the triage actions, routing and rul
 ## Non-goals
 
 - Applying suggestions automatically. That is what rules are for; a suggestion is never applied without a click.
-- Suggesting priority, assignee, project or due date (team, labels and duplicates first, as Linear's Triage Intelligence leads with).
+- Suggesting priority, assignee, project or due date (team, labels and duplicates first).
 - Embeddings and semantic search (pgvector). Full-text candidates are enough to start; a later change can swap the candidate step.
 - Background precomputation (a job queue or a LISTEN worker). Suggestions are computed when first viewed.
 - Learning from accepted or dismissed suggestions.

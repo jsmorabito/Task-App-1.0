@@ -3,7 +3,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import type { Binding, Shortcut } from '../lib/shortcuts';
 import { bindingLabels } from '../lib/useShortcut';
 
-/** One binding as keycaps: chords as a group, sequences as `G then I`, like Linear's sheet. */
+/** One binding as keycaps: chords as a group, sequences as `G then I`. */
 export function BindingKeys({ binding, className }: { binding: Binding; className?: string }) {
   return (
     <span className={cn('flex items-center gap-1', className)}>

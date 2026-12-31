@@ -76,7 +76,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   const phone = useIsPhone();
   useTabTitle(initiative.name);
 
-  // Linear's initiative shortcuts (desktop).
+  // Initiative shortcuts (desktop).
   const [datePicker, setDatePicker] = useState<'start' | 'target'>();
   const dateProps = (kind: 'start' | 'target') => ({
     open: datePicker === kind,

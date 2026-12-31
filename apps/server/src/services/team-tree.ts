@@ -1,7 +1,7 @@
-// Pure helpers for the team hierarchy (Linear's sub-teams). Teams are few, so the services load
+// Pure helpers for the team hierarchy (sub-teams). Teams are few, so the services load
 // them all and walk the tree in code rather than with recursive SQL.
 
-/** Linear's limit: a hierarchy is at most five teams deep (a top-level team is level 1). */
+/** The limit: a hierarchy is at most five teams deep (a top-level team is level 1). */
 export const MAX_TEAM_DEPTH = 5;
 
 type Node = { id: string; parentId: string | null };

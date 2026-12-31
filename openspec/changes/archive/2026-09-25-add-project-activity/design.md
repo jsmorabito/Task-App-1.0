@@ -89,7 +89,7 @@ agree. Delete is web-only.
 - [Splitting a 770-line page can regress phone/desktop layout] → Move code, don't rewrite; verify both
   layouts in the browser at desktop and 375px widths, and keep milestone drag-and-drop working.
 - [Existing links to `/project/:id` now land on Overview, not on issues] → Accepted; the issues are one
-  tab click away and Overview is the Linear default.
+  tab click away and Overview is the default.
 
 ## Migration Plan
 

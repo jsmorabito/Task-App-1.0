@@ -1,4 +1,4 @@
-// The agent chat (Linear's ⌘J): a floating panel on desktop, a full-height sheet on phones.
+// The agent chat (⌘J): a floating panel on desktop, a full-height sheet on phones.
 // Messages stream from POST /agent/chat (services/agent.ts) through the AI SDK's useChat; the chat
 // history is the tRPC `agent` router. Deliberately NOT a Radix Dialog: an open dialog suspends every
 // bare-key shortcut app-wide (lib/shortcuts.ts), and this panel can stay open while you work.
@@ -417,7 +417,7 @@ function Conversation({
           send();
         }}
       >
-        {/* Linear's composer: the page being sent on top, the field, then the actions. */}
+        {/* The composer: the page being sent on top, the field, then the actions. */}
         <div className="rounded-lg border border-input bg-background focus-within:border-ring">
           {context && (
             <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-1.5 text-xs text-muted-foreground">

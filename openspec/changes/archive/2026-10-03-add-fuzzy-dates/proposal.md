@@ -4,9 +4,8 @@
 
 Planning happens at different levels of precision. "I want to do this next month" or "this is an H2 thing"
 can't be recorded today: issues only have an exact due date (which puts them on a specific day of the week
-board), and projects and initiatives only have an exact target date and no start date. Linear solves this
-with start dates and fuzzy target dates (month, quarter, half-year, year). This change brings that model
-over, fitted to how this app already uses due dates.
+board), and projects and initiatives only have an exact target date and no start date. This change adds start dates and fuzzy target dates (month, quarter, half-year, year). They are
+fitted to how this app already uses due dates.
 
 ## What Changes
 
@@ -19,7 +18,7 @@ over, fitted to how this app already uses due dates.
 - **Issues** get a fuzzy **target date** of month, quarter, half-year or year: roughly when the owner
   means to do it. It is separate from the **due date**, which is unchanged: an exact day that places the
   issue on the week board, Upcoming and the calendar feed. Issues get **no** start date.
-- One shared **fuzzy date picker**, after Linear's: Day / Month / Quarter / Half-year / Year tabs, offering
+- One shared **fuzzy date picker**: Day / Month / Quarter / Half-year / Year tabs, offering
   only the resolutions the field allows, plus Clear. It is a popover on desktop and a modal card on phones.
   On phones, a project or initiative has one date chip whose menu offers "Start date" / "Target date".
 - **Upcoming** (List view) adds groups after the dated days for open issues that have a target but no due

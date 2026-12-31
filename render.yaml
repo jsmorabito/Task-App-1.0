@@ -1,5 +1,5 @@
 # Render Blueprint: one web service running the Docker image. The database is a Supabase project
-# you create yourself (the same split Trainer uses: compute on Render, Postgres on Supabase —
+# you create yourself (compute on Render, Postgres on Supabase —
 # Render's own free Postgres is deleted after 30 days and has no backups).
 # Deploy: Render dashboard → New → Blueprint → pick this repo. See README → Deploy.
 
@@ -26,7 +26,7 @@ services:
       - key: DATABASE_URL
         sync: false
       # Supabase's certificate is signed by its own root CA, which a strict client rejects.
-      # `no-verify` = encrypted, certificate not checked (what Trainer does). For full verification,
+      # `no-verify` = encrypted, certificate not checked . For full verification,
       # delete this and set DATABASE_SSL_CA to Supabase's CA certificate instead.
       - key: DATABASE_SSL
         value: no-verify

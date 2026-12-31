@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets the owner define a recurring issue template — like Linear's "Make recurring…" — that automatically
+Lets the owner define a recurring issue template — that automatically
 spawns a new real issue on a fixed schedule (every N days/weeks/months/years), without hand-recreating it
 each time it comes due.
 

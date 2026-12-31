@@ -97,7 +97,7 @@ The intake team SHALL NOT be listed in the sidebar's Teams section, on the Teams
 
 ### Requirement: Workspace triage icon
 
-The sidebar's workspace Triage entry SHALL use a branching ("split") icon, one line splitting into several, distinct from the Inbox's tray and the team triage's two-way arrows. The Humongous theme SHALL have a pixel sprite for it.
+The sidebar's workspace Triage entry SHALL use a branching ("split") icon, one line splitting into several, distinct from the Inbox's tray and the team triage's two-way arrows. The Cartoon theme SHALL have a pixel sprite for it.
 
 #### Scenario: Sidebar
 

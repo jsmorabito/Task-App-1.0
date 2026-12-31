@@ -2,7 +2,7 @@
 
 ## Why
 
-Triage holds what Claude, webhooks and connectors create until the owner decides on each issue. Many of those decisions repeat: a Sentry webhook always belongs to Software, anything titled "invoice" goes to Tenant Association, Claude's grocery items go to Shopping and can skip triage. Linear handles this with triage rules. This change adds them, including the workspace triage's routing step, which Linear doesn't have.
+Triage holds what Claude, webhooks and connectors create until the owner decides on each issue. Many of those decisions repeat: a Sentry webhook always belongs to Software, anything titled "invoice" goes to Finance, Claude's grocery items go to Shopping and can skip triage. This change adds triage rules, including the workspace triage's routing step.
 
 ## What Changes
 
@@ -50,6 +50,6 @@ None. Entry into triage, the triage actions and workspace routing keep their cur
 
 - Running rules on issues already waiting when a rule is created or changed (no "apply to existing" button yet).
 - LLM-based suggestions: the separate `triage-suggestions` change.
-- Rules outside triage (Linear-style workflow automations on status changes), and scheduled or time-based conditions.
+- Rules outside triage (workflow automations on status changes), and scheduled or time-based conditions.
 - OR-groups or nesting of conditions beyond all-of conditions with any-of values.
 - Triage responsibility or rotation. There is a single owner.

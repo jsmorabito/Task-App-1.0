@@ -94,7 +94,7 @@ export async function createTeam(
 
 /**
  * Renames the team, changes its identifier or icon, or moves it. `parentId` nests the team under
- * another (Linear's "Team hierarchy"); null un-nests it. Its own sub-teams move with it. Labels its
+ * another; null un-nests it. Its own sub-teams move with it. Labels its
  * issues borrowed from teams that are no longer its ancestors become its own copies
  * (`detachInheritedLabels`). A new `key` renumbers nothing but renames every issue (TSK-12 →
  * ENG-12): see `changeKey`.

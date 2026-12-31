@@ -45,7 +45,7 @@ const isDone = (issue: { state: { type: string } }) =>
 /** The lists showing finished issues, by `memoryKey`: going Back to one must find the row it left. */
 const showingDone = new Set<string>();
 
-/** Linear's "My issues": the person's own, in four tabs. Keyed like `IssueListPage`, for its reasons. */
+/** "My issues": the person's own, in four tabs. Keyed like `IssueListPage`, for its reasons. */
 export function MyIssuesPage() {
   const { key } = useLocation();
   const { view = 'assigned' } = useParams();

@@ -8,7 +8,7 @@ export type Candidate = {
   /** The milestone's place in the project's manual order; null = no milestone. */
   milestoneOrder: number | null;
   milestoneCreatedAt: Date | null;
-  /** Linear's: 0 none, 1 urgent … 4 low. */
+  /** 0 none, 1 urgent … 4 low. */
   priority: number;
   /** YYYY-MM-DD; null = no due date. */
   dueDate: string | null;

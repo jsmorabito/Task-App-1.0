@@ -22,7 +22,7 @@ type Item =
   | { kind: 'comment'; id: string; at: Date; row: CommentRow };
 
 /**
- * The issue's activity, Linear-style: property changes as one-line events on a rail, comments as
+ * The issue's activity: property changes as one-line events on a rail, comments as
  * bubbles, oldest first. Sized for both layouts (`text-base` on phones, `text-sm` from `md`).
  */
 export function IssueActivity({ issue }: { issue: IssueDetail }) {
@@ -90,7 +90,7 @@ export function Actor({ actor }: { actor: ActorInfo }) {
   const name = actorName(actor, useSession()?.user?.id);
   const pixel = usePixelArt();
   if (!pixel) return <span className="font-medium text-foreground">{name}</span>;
-  // Humongous: a pixel avatar before the name (Obsidian's gem, a robot for Claude and the agent, a
+  // Cartoon: a pixel avatar before the name (Obsidian's gem, a robot for Claude and the agent, a
   // plug for others).
   const avatar =
     source === 'user' || source === 'mcp' || source === 'obsidian'
@@ -363,7 +363,7 @@ export function describe({
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
-/** "just now", "5 minutes ago", "yesterday", then a date — like Linear's timeline. */
+/** "just now", "5 minutes ago", "yesterday", then a date. */
 export function When({ at }: { at: Date }) {
   const seconds = (Date.now() - at.getTime()) / 1000;
   const text =

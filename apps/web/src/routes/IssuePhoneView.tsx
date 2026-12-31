@@ -68,7 +68,7 @@ import { useVisualViewport } from '../lib/useViewport';
 import type { IssuePatch } from './IssueDetailPage';
 
 /**
- * The issue page on a phone, after Linear's iOS app: a back button and a "…" menu on top, the
+ * The issue page on a phone: a back button and a "…" menu on top, the
  * identifier and a big title, the properties as chips in one rounded panel, the description, the
  * activity as a timeline, and a floating comment composer in place of the bottom tab bar (which
  * hides itself on this route).
@@ -273,7 +273,7 @@ export function IssuePhoneView({
 }
 
 /**
- * The "…" menu, after Linear iOS's: share and copy, then the actions, then delete. Items that open
+ * The "…" menu: share and copy, then the actions, then delete. Items that open
  * a modal (add link, remind me, move to team, mark as) open it once the menu has closed: opened earlier,
  * the menu's focus return would dismiss it at once.
  */
@@ -395,7 +395,7 @@ function IssueMenu({
 }
 
 /**
- * Floats at the bottom like Linear's. Positioned against the visual viewport, so it rides just
+ * Floats at the bottom. Positioned against the visual viewport, so it rides just
  * above the on-screen keyboard (iOS leaves `bottom: 0` of the layout viewport behind it).
  */
 function CommentComposer({

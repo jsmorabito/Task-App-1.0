@@ -10,7 +10,7 @@ export function TabBar({
   sidebarCollapsed,
   onExpandSidebar,
 }: {
-  /** Shows a sidebar-expand icon at the left edge, like Linear's — only while collapsed; a pinned
+  /** Shows a sidebar-expand icon at the left edge — only while collapsed; a pinned
    * sidebar has its own way to collapse, inside the sidebar itself. */
   sidebarCollapsed?: boolean;
   onExpandSidebar?: () => void;

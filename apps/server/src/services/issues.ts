@@ -68,7 +68,7 @@ const {
   issueHistory,
 } = schema;
 
-// The assignee's picture is left out: it can be KBs, and every list row would carry a copy.
+// Assignee's picture is left out: it can be KBs, and every list row would carry a copy.
 const assigneeCols = { columns: { image: false } } as const;
 
 const listWith = {
@@ -188,7 +188,7 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 export async function listIssues(filter: ListIssuesInput, who: Viewer) {
   const conditions: (SQL | undefined)[] = [inWorkspace(issues, who), isNull(issues.deletedAt)];
   if (filter.teamId || filter.teamKey) {
-    // Like Linear, a parent team's view includes its sub-teams' issues unless asked not to.
+    // A parent team's view includes its sub-teams' issues unless asked not to.
     const teamIds =
       filter.includeSubTeams === false
         ? (await teamSubtreeIds(db, filter, who)).slice(0, 1)
@@ -655,7 +655,7 @@ export async function updateIssueTx(
 /**
  * The columns a move to `patch`'s team changes, and the status the issue lands in there (same name,
  * else the first of the same type, else the team's default), or null if it's already in that team.
- * Like Linear, the issue takes the team's next number: issue numbers are per team. The cycle is
+ * The issue takes the team's next number: issue numbers are per team. The cycle is
  * dropped (cycles are per team); project, milestone, parent and sub-issues stay.
  */
 async function moveToTeam(

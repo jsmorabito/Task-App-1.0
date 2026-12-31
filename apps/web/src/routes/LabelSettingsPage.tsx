@@ -41,7 +41,7 @@ import { useIsPhone } from '../lib/useViewport';
 
 type Label = RouterOutputs['label']['forTeam'][number];
 
-/** Linear's label colors. A label's color is data, so it is painted with an inline style. */
+/** The label colors. A label's color is data, so it is painted with an inline style. */
 const LABEL_COLORS = [
   '#95a2b3',
   '#5e6ad2',
@@ -76,7 +76,7 @@ const compare: Record<SortKey, (a: Label, b: Label) => number> = {
 const COLUMNS = 'desk:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_4.5rem_7.5rem_5.5rem_3.5rem]';
 
 /**
- * `/settings/labels?team=KEY`, after Linear's "Issue labels" settings page: one team's own labels
+ * `/settings/labels?team=KEY`: one team's own labels
  * as a table (name, description, issues, last applied, created; click a heading to sort), with label
  * groups as folding rows whose labels are indented under them. Names and descriptions edit in
  * place, the dot picks a color, and the "…" menu moves a label in or out of a group or deletes it.
@@ -347,7 +347,7 @@ const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const monthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
 
-/** "20 hours ago", "6 days ago", "4 weeks ago", like Linear's "Last applied". */
+/** "20 hours ago", "6 days ago", "4 weeks ago". */
 function ago(at: Date) {
   const seconds = (Date.now() - at.getTime()) / 1000;
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -362,7 +362,7 @@ function ago(at: Date) {
   return step ? relative.format(-Math.floor(seconds / step[1]), step[0]) : 'just now';
 }
 
-/** "Sep 21" this year, "Aug 2025" before, like Linear's "Created". */
+/** "Sep 21" this year, "Aug 2025" before. */
 function created(at: Date) {
   return at.getFullYear() === new Date().getFullYear() ? monthDay.format(at) : monthYear.format(at);
 }
@@ -559,7 +559,7 @@ const blurOnEnter = (saved: string) => (e: KeyboardEvent<HTMLInputElement>) => {
   }
 };
 
-/** A group's mark: four dots in its color, like Linear's. */
+/** A group's mark: four dots in its color. */
 function GroupDot({ color }: { color: string }) {
   return (
     <span aria-hidden className="grid size-2.5 shrink-0 grid-cols-2 gap-px">
@@ -570,7 +570,7 @@ function GroupDot({ color }: { color: string }) {
   );
 }
 
-/** The dot as a button that opens a palette of Linear's label colors. */
+/** The dot as a button that opens a palette of the label colors. */
 function ColorPicker({
   value,
   name,

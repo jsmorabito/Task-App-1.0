@@ -64,5 +64,5 @@ export function PixelSprite({
   );
 }
 
-/** True while the Humongous theme is on: components swap their icons for pixel art. */
-export const usePixelArt = () => useThemeName() === 'humongous';
+/** True while the Cartoon theme is on: components swap their icons for pixel art. */
+export const usePixelArt = () => useThemeName() === 'cartoon';

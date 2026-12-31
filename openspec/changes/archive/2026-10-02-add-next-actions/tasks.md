@@ -26,7 +26,7 @@
 - [x] 4.5 Wire `useListNavigation` (`j`/`k`, Enter opens the next action or the project, `s`/`p` pickers), key the page by `location.key`; verify the keys work and that typing in the goal field doesn't move the selection
 - [x] 4.6 Phone layout: done and "+" always visible, ≥16px inputs, rows usable without hover; verify at the mobile preset
 - [x] 4.7 Show and edit the goal on the project page (desktop and phone branches of `ProjectDetailPage`); verify an edit there shows up in the Next actions view
-- [x] 4.8 Check the view in the Console (monochrome) and Humongous themes: the empty badge and done button stay legible and the done button shows the glove cursor
+- [x] 4.8 Check the view in the Console (monochrome) and Cartoon themes: the empty badge and done button stay legible and the done button shows the glove cursor
 
 ## 5. Wrap-up
 

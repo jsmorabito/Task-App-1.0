@@ -361,7 +361,7 @@ export const TOOLS: ToolDef[] = [
     name: 'add_link',
     write: true,
     description:
-      'Attach a URL to an issue (its Resources, like Linear\'s "Add link"). The title defaults to the page\'s own. Adding a URL the issue already has returns that link. get_issue lists them as `resources`.',
+      "Attach a URL to an issue (its Resources). The title defaults to the page's own. Adding a URL the issue already has returns that link. get_issue lists them as `resources`.",
     input: addIssueResourceInput.shape,
     run: async (input, ctx) => await addIssueResource(input, ctx),
   }),
@@ -382,7 +382,7 @@ export const TOOLS: ToolDef[] = [
     name: 'add_relation',
     write: true,
     description:
-      "Relate two issues, like Linear's \"Mark as\". `kind` reads from `ref`'s side: blockedBy = `ref` can't proceed until `otherRef` is done; blocking = `ref` holds up `otherRef`; related; duplicateOf = `ref` duplicates `otherRef` (an open `ref` is then canceled). Two issues have at most one relation: a new kind replaces the old. Returns `ref`'s relations (also in get_issue as `relations`).",
+      "Relate two issues. `kind` reads from `ref`'s side: blockedBy = `ref` can't proceed until `otherRef` is done; blocking = `ref` holds up `otherRef`; related; duplicateOf = `ref` duplicates `otherRef` (an open `ref` is then canceled). Two issues have at most one relation: a new kind replaces the old. Returns `ref`'s relations (also in get_issue as `relations`).",
     input: addRelationInput.shape,
     run: async (input, ctx) => await listRelations(db, await addRelation(input, ctx)),
   }),

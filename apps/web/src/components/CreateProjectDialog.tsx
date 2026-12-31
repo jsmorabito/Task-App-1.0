@@ -28,7 +28,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
       onSuccess: async (project) => {
         await queryClient.invalidateQueries(trpc.project.pathFilter());
         onClose();
-        // Like Linear: stay where you were, with a way there.
+        // Stay where you were, with a way there.
         toast.success('Project created', {
           description: project.name,
           action: { label: 'View project', onClick: () => navigate(`/project/${project.id}`) },

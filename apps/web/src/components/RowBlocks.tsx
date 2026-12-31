@@ -11,7 +11,7 @@ type Blocking = IssueListItem['blockedBy'][number];
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
- * Linear's blocked / blocking chips on a list row: an icon and a count, and on hover a card listing
+ * Blocked / blocking chips on a list row: an icon and a count, and on hover a card listing
  * those issues (each opens it). Only open relations reach the row (`openBlocks` on the server). The
  * two differ by shape, not only color, so they still read in the Console theme. Desktop only: a
  * hover card can't open on touch.

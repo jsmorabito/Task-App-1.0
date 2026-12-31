@@ -37,7 +37,7 @@ import { ShortcutKeys } from './ShortcutKeys';
 import { TeamIcon } from './TeamIcon';
 
 /*
- * Triage actions (Linear's): Accept (1), Decline (2), Mark as duplicate (3), Snooze (H), and ours,
+ * Triage actions: Accept (1), Decline (2), Mark as duplicate (3), Snooze (H), and ours,
  * Route to team (R). One app-wide dialog (`TriageDialogHost`, mounted by `Layout`) so the issue
  * page's banner and the Triage pages' rows share it. Duplicate is the relation dialog.
  * Server: services/triage.ts.

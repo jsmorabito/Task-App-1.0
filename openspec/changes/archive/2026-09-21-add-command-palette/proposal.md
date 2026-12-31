@@ -4,7 +4,7 @@
 
 Getting around the app today means reaching for the mouse: the sidebar for teams and Settings, the header
 toggle for List/Week, and scrolling the list to find an issue. The only keyboard shortcut is `C` (create).
-A command palette (Cmd/Ctrl+K) is the Linear-style fast path: jump to any issue by identifier or title,
+A command palette (Cmd/Ctrl+K) is the fast path: jump to any issue by identifier or title,
 switch views, and run common actions without leaving the keyboard. It is also already on the "planned" list.
 
 ## What Changes

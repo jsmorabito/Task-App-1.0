@@ -30,8 +30,8 @@
 
 ## 5. Web
 
-- [x] 5.1 Triage status icon in `Icons.tsx` (circle + two-way arrows), plus `pixelArt.ts` sprites for the status, the team nav icon (`ArrowRightLeft`) and the workspace nav icon (`Split`). Verify in the browser in Default, Console (shape alone tells it apart) and Humongous.
-- [x] 5.2 `SHORTCUTS` entries (`1`, `2`, `3`, `h`, `r`, `g t`) in `SHORTCUT_GROUPS`, and update `docs/linear-shortcuts.md` to Bound. Verify that the `?` sheet lists them.
+- [x] 5.1 Triage status icon in `Icons.tsx` (circle + two-way arrows), plus `pixelArt.ts` sprites for the status, the team nav icon (`ArrowRightLeft`) and the workspace nav icon (`Split`). Verify in the browser in Default, Console (shape alone tells it apart) and Cartoon.
+- [x] 5.2 `SHORTCUTS` entries (`1`, `2`, `3`, `h`, `r`, `g t`) in `SHORTCUT_GROUPS`, and update `docs/shortcuts.md` to Bound. Verify that the `?` sheet lists them.
 - [x] 5.3 `TriageBanner` on the issue page (desktop and `IssuePhoneView`), plus the Accept/Decline comment dialog, Snooze popover (reminder presets) and Route dialog (team picker + Triage/Accept). Keys are bound while the issue is in triage. Verify in the browser that each action moves the issue and the history shows it.
 - [x] 5.4 `routes/TriagePage.tsx` for `/triage` and `/team/:key/triage`: Inbox-style split view, list navigation, section groups for the roll-up, "Show snoozed", empty state, and the selection advancing after an action. Verify in the browser with keyboard-only triage of three issues.
 - [x] 5.5 Sidebar: the workspace "Triage" with a count (polls `triage.counts` every 60s, invalidated by the MutationCache) and a per-team "Triage" row. The phone Menu gets a Triage entry. Palette commands: "Go to triage" and "Team triage". Verify in the browser at desktop and phone widths.

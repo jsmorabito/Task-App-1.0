@@ -74,7 +74,7 @@ const linkCls =
   "relative flex h-11 flex-1 items-center justify-center rounded-full text-muted-foreground outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring data-active:bg-primary/15 data-active:text-primary [&_svg:not([class*='size-'])]:size-[22px]";
 
 /**
- * Phone navigation, after Trainer's: a floating, icon-only pill at the bottom of the screen, in
+ * Phone navigation: a floating, icon-only pill at the bottom of the screen, in
  * place of the sidebar and the browser-style tab strip (both hidden below `md`, see Layout). The
  * tabs are Inbox, All issues (list first; its header switches to the week board), New issue,
  * Upcoming and Projects. The trailing Menu holds what the sidebar has beyond them; while one of its
@@ -101,7 +101,7 @@ export function BottomTabBar({
   );
 
   // The issue page is a pushed screen with its own back button and a floating comment composer
-  // in this spot (`IssuePhoneView`), like Linear's.
+  // in this spot (`IssuePhoneView`).
   if (pathname.startsWith('/issue/')) return null;
 
   // Menu destinations that light the toggle up and lend it their icon.

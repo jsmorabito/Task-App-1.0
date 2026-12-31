@@ -2,16 +2,16 @@
 
 ## Why
 
-Linear's agent (⌘J) lets you ask questions about your work and change it in plain language without leaving the page
+The agent (⌘J) lets you ask questions about your work and change it in plain language without leaving the page
 you're on. Task App can already be driven by Claude through MCP, but only from another app (Claude Code, claude.ai),
 which has no idea what page you are looking at. The pieces for an in-app agent are already here — ~45 MCP tools over
 the service layer, the AI SDK, `source` on every write — so this phase adds the loop and the panel.
 
 ## What Changes
 
-- A bottom **agent bar** (desktop, like Linear's): a tab per open chat — several can be open and working at
+- A bottom **agent bar** (desktop): a tab per open chat — several can be open and working at
   once — plus the Agent button and the history.
-- A floating **agent chat panel**, opened with ⌘J (Linear's key) or a sidebar/palette entry: streaming replies,
+- A floating **agent chat panel**, opened with ⌘J (key) or a sidebar/palette entry: streaming replies,
   minimize / expand / close, a chip naming the current page (issue, project or initiative) whose record is given to
   the model as context, and tool calls shown as compact steps linking to what they changed. On phones it is a
   full-height sheet.
@@ -33,7 +33,7 @@ Front doors affected: **web UI** (new panel), **MCP** (refactor only, no behavio
 ## Non-goals
 
 - Agent runs started by anything other than the chat: `@mentions` in comments, assigning an issue to an agent,
-  scheduled or event-triggered runs (Linear's Loops). Later phases.
+  scheduled or event-triggered runs (Loops). Later phases.
 - Guidance (standing instructions) and skills (saved prompts / slash commands). Later phases.
 - External MCP connectors, web access, code access, coding sessions.
 - Deleting anything through the agent (MCP has no delete tools either).

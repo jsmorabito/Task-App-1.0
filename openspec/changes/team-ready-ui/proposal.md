@@ -6,7 +6,7 @@ with their own work. It should be small and clear at first, with everything else
 
 ## What Changes
 
-- **Customizable sidebar** (Linear's "Customize sidebar"): each page is Always show, Show when badged or Don't show, and can be
+- **Customizable sidebar** ("Customize sidebar"): each page is Always show, Show when badged or Don't show, and can be
   dragged within its group (personal / workspace). Saved per person and workspace, on the server. Hidden pages are under "More".
 - **A short default** for everybody but the server owner in the first workspace, who keeps every page: Checklist, Agent, Next
   actions and Initiatives start hidden, Triage shows only while something waits in it.

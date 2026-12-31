@@ -28,7 +28,7 @@ export type LabelScope = { teamId: string } | 'initiative';
 
 /**
  * A label as the pickers show it. `color` is optional: a name typed but not yet saved has none.
- * Issue labels can be in a group (Linear's): a group is never applied, and its labels are
+ * Issue labels can be in a group: a group is never applied, and its labels are
  * exclusive — picking one takes its siblings off.
  */
 export type LabelLike = {
@@ -79,7 +79,7 @@ function useColored(scope: LabelScope | undefined, labels: LabelLike[]): LabelLi
   return labels.map((l) => describe(known, l));
 }
 
-/** A label's name, after its group's dimmed (`Type › Bug`), like Linear's grouped label pills. */
+/** A label's name, after its group's dimmed (`Type › Bug`). */
 export function LabelName({ label }: { label: LabelLike }) {
   return (
     <span className="min-w-0 flex-1 truncate text-left">
@@ -100,7 +100,7 @@ export function LabelDot({ color, className }: { color?: string; className?: str
   );
 }
 
-/** Up to three overlapping dots, like Linear's collapsed label chip. */
+/** Up to three overlapping dots. */
 function LabelDots({ labels }: { labels: LabelLike[] }) {
   return (
     <span className="flex shrink-0 -space-x-1">
@@ -112,7 +112,7 @@ function LabelDots({ labels }: { labels: LabelLike[] }) {
 }
 
 /**
- * Linear's label picker: a searchable list of the known labels with a check on each applied one.
+ * The label picker: a searchable list of the known labels with a check on each applied one.
  * Picking toggles a label and keeps the list open (labels are a set, not one value); a query that
  * names no label offers to create it. The labels applied when it opened are listed first, and the
  * order holds while it is open, so a row never moves under the pointer. On phones it is a
@@ -374,8 +374,7 @@ export function LabelsChip({
 }
 
 /**
- * Desktop: the labels as pills with their dots, and a button that opens the picker, like Linear's
- * issue sidebar. `variant="field"` is one full-width outlined button instead, for a form's grid.
+ * Desktop: the labels as pills with their dots, and a button that opens the picker. `variant="field"` is one full-width outlined button instead, for a form's grid.
  */
 export function LabelsField({
   scope,

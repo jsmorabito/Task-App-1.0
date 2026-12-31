@@ -31,7 +31,7 @@ import { useIsPhone } from '../lib/useViewport';
 import { IssueDetailPage } from './IssueDetailPage';
 
 /**
- * `/inbox` and `/inbox/:ref`. On desktop it is Linear's split view: the list on the left, the
+ * `/inbox` and `/inbox/:ref`. On desktop it is a split view: the list on the left, the
  * opened issue (`:ref`) on the right. On phones there is no room for both, so a row opens the issue
  * page and a deep link to `/inbox/:ref` goes there too.
  *
@@ -48,7 +48,7 @@ export function InboxPage() {
 }
 
 /**
- * Linear-style inbox, one's own: issues one is subscribed to that a colleague, Claude (MCP) or an
+ * One's own inbox: issues one is subscribed to that a colleague, Claude (MCP) or an
  * integration created, changed or commented on, or whose reminder came due, newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
  * hides it until something new happens to the issue. Server side: `services/inbox.ts`.
  */
@@ -149,7 +149,7 @@ function InboxList({
   }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const archiveItem = (item: InboxItem) => {
-    // Archiving the issue being previewed moves the preview on to its neighbor, like Linear.
+    // Archiving the issue being previewed moves the preview on to its neighbor.
     if (opened?.issue.id === item.issue.id) {
       const at = ids.indexOf(item.issue.id);
       const next = byId(ids[at + 1] ?? null) ?? byId(ids[at - 1] ?? null);
@@ -428,7 +428,7 @@ function RowAction({
 
 const WINDOW = { day: windowScene(false), night: windowScene(true) };
 
-/** The empty inbox's picture: an inbox icon, or under Humongous a window onto the current sky. */
+/** The empty inbox's picture: an inbox icon, or under Cartoon a window onto the current sky. */
 function EmptyArt() {
   const pixel = usePixelArt();
   const time = useSkyTime();

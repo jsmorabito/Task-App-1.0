@@ -142,7 +142,7 @@ export function mentionExtension(
       icons: false,
       defaultKeymap: true,
       closeOnBlur: true,
-      // `.cm-mention-menu` is also styled per theme in index.css (Humongous's ink outline). The
+      // `.cm-mention-menu` is also styled per theme in index.css (Cartoon's ink outline). The
       // tooltip is `position: fixed`, so a scrolling dialog or field doesn't clip it.
       tooltipClass: () => 'cm-mention-menu',
     }),

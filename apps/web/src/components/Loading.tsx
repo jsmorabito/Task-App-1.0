@@ -2,7 +2,7 @@ import { cn } from 'cn';
 import { HOURGLASS } from '../lib/pixelArt';
 import { PixelSprite, usePixelArt } from './PixelSprite';
 
-/** "Loading…" for a page or list; under the Humongous theme, with a flipping pixel hourglass. */
+/** "Loading…" for a page or list; under the Cartoon theme, with a flipping pixel hourglass. */
 export function Loading({ className }: { className?: string }) {
   const pixel = usePixelArt();
   return (

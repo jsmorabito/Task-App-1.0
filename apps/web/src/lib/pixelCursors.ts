@@ -1,8 +1,8 @@
 import { CURSORS, type CursorName } from './pixelArt';
 
-// The Humongous theme's pixel cursors, built from the sprites in pixelArt.ts as SVG data URIs
+// The Cartoon theme's pixel cursors, built from the sprites in pixelArt.ts as SVG data URIs
 // (crisp at any display density) and installed as one stylesheet scoped to
-// `:root[data-skin='humongous']`, so the other themes keep the system cursors.
+// `:root[data-skin='cartoon']`, so the other themes keep the system cursors.
 //
 // A cursor can't be read back in CSS, so each keyword is mapped by selector: the element kinds
 // that get a pointer or text cursor, plus Tailwind's `cursor-*` classes. The sheet is not in a
@@ -67,7 +67,7 @@ const NOT_ALLOWED = [':disabled', '[aria-disabled="true"]', '.cursor-not-allowed
 // Selectors cover the element and everything inside it (a button's icon and label, too), since
 // the base rule sets the arrow on every element rather than letting it inherit.
 const scoped = (list: string[]) => {
-  const is = `:root[data-skin='humongous'] :is(${list.join(', ')})`;
+  const is = `:root[data-skin='cartoon'] :is(${list.join(', ')})`;
   return `${is}, ${is} *`;
 };
 
@@ -81,9 +81,9 @@ export function installPixelCursors() {
       })
       .join('\n');
   const css = `
-:root[data-skin='humongous'] { ${vars('light')} }
-:root[data-skin='humongous'][data-theme='dark'] { ${vars('dark')} }
-:root[data-skin='humongous'] * { cursor: var(--cursor-arrow), default; }
+:root[data-skin='cartoon'] { ${vars('light')} }
+:root[data-skin='cartoon'][data-theme='dark'] { ${vars('dark')} }
+:root[data-skin='cartoon'] * { cursor: var(--cursor-arrow), default; }
 ${scoped(HAND)} { cursor: var(--cursor-hand), pointer; }
 ${scoped(TEXT)} { cursor: var(--cursor-text), text; }
 ${scoped(FIST)} { cursor: var(--cursor-fist), grabbing; }

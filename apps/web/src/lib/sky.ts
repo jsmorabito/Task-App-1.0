@@ -1,4 +1,4 @@
-// The Humongous sidebar's backdrop: sky on top, rolling hills and a field at the bottom, drawn on
+// The Cartoon sidebar's backdrop: sky on top, rolling hills and a field at the bottom, drawn on
 // a coarse pixel grid with ink outlines. Four versions: light/dark mode × day/night. Drawing is
 // deterministic (seeded), so a redraw on resize never reshuffles the stars and flowers.
 
@@ -228,7 +228,7 @@ export function drawSky(canvas: HTMLCanvasElement, opts: SkyOptions) {
   ridge(horizon - 3, 2, 6, P.far);
   const near = ridge(horizon + 3, 2, 4.5, P.field, P.field2);
 
-  // A short fence along the near field, like the one in Putt-Putt's countryside.
+  // A short fence along the near field.
   if (!opts.thumb) {
     const fenceEnd = col(0.45);
     for (let fx = colLeft + 2; fx < fenceEnd; fx += 7) {

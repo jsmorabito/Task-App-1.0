@@ -33,7 +33,7 @@ No behavior change; its own commit.
 - [x] 4.1 Serve the app under `/w/<slug>`, redirect old links and `/`, and add the "no access" page. Verify each "Addresses" scenario in the browser, and that `/join` and `/connect` still open.
 - [x] 4.2 Build full links with `appUrl()`, and make the tab strip handle the base path. Verify copy link, open in new tab and tab restore from the issue, project, initiative and sidebar menus, and search for remaining `location.origin` uses.
 - [x] 4.3 Send the workspace on every request, `triage.suggestions` and the agent chat included, and key per-workspace browser storage. Verify the "Two tabs" scenario.
-- [x] 4.4 Add the switcher and the create dialog on desktop and phone, in both appearances and in Console and Humongous. Verify the switch scenario on both layouts.
+- [x] 4.4 Add the switcher and the create dialog on desktop and phone, in both appearances and in Console and Cartoon. Verify the switch scenario on both layouts.
 - [x] 4.5 Add the palette commands. Verify with one workspace and with two.
 - [x] 4.6 Update the join page, People settings and Profile (what belongs to the workspace, what to the account). Verify by joining with and without an account, and signed in as someone else.
 - [x] 4.7 Add Settings → Server for the server owner. Verify it is missing for an owner of another workspace.

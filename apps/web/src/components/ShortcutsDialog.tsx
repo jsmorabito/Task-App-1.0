@@ -19,7 +19,7 @@ function matches(shortcut: Shortcut, group: string, query: string) {
 }
 
 /**
- * Linear's keyboard shortcuts panel (`?` or ⌘/): a sheet down the right edge with a search field,
+ * The keyboard shortcuts panel (`?` or ⌘/): a sheet down the right edge with a search field,
  * listing `SHORTCUT_GROUPS`. Sequences read "G then I"; alternatives are listed side by side.
  */
 export function ShortcutsDialog({

@@ -31,14 +31,14 @@ import { ShortcutKeys } from './ShortcutKeys';
 import { When } from './IssueActivity';
 
 /**
- * Linear's "Add link…": URLs attached to an issue, listed under Resources with the page's icon,
+ * "Add link…": URLs attached to an issue, listed under Resources with the page's icon,
  * title and description (read by the server when the link is added). Server side:
  * `services/issue-resources.ts`.
  */
 
 type Resource = IssueDetail['resources'][number];
 
-/** Ctrl+L, like Linear (on every platform: ⌘L is the browser's address bar on a Mac). */
+/** Ctrl+L (on every platform: ⌘L is the browser's address bar on a Mac). */
 export function useAddLinkHotkey(onOpen: () => void, enabled = true) {
   useShortcut(SHORTCUTS.addLink, onOpen, { enabled });
 }

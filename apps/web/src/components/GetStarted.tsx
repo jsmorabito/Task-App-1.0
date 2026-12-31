@@ -10,7 +10,7 @@ import { useTRPC } from '../lib/trpc';
 import { workspaceSlug } from '../lib/workspace';
 import { CreateProjectDialog } from './CreateProjectDialog';
 
-/** A workspace with nothing in it yet, after Linear's: type the first issue, or pick a first step. */
+/** A workspace with nothing in it yet: type the first issue, or pick a first step. */
 export function Welcome() {
   const name = useSession()?.workspaces.find((w) => w.slug === workspaceSlug)?.name;
   return (

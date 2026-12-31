@@ -18,7 +18,7 @@ import { useTRPC } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
 
 /**
- * `/team/:teamKey/settings`, after Linear's team settings: a card of the team's name and icon,
+ * `/team/:teamKey/settings`: a card of the team's name and icon,
  * its identifier and its parent team. Each field saves on its own — the name on blur or Enter, the
  * pickers on pick, the identifier after a confirmation (it renames every issue in the team).
  */

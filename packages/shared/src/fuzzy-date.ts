@@ -1,4 +1,4 @@
-// Fuzzy dates (Linear's start/target dates): a calendar period at one of five resolutions, written as
+// Fuzzy dates (start/target dates): a calendar period at one of five resolutions, written as
 // one token — `2026-10-15`, `2026-11`, `2026-Q4`, `2026-H2`, `2026`. Pure, no clock of its own: callers
 // pass `today` as a local-calendar `YYYY-MM-DD`. The database stores an anchor date plus the
 // resolution (a start on its period's first day, a target on its last), so SQL can sort and compare
@@ -92,7 +92,7 @@ export const monthName = (month: number) => MONTHS[month - 1]!;
 
 /**
  * The short label: `Oct 15`, `Nov`, `Q4 2026`, `H2 2026`, `2026`. A day or a month adds its year when
- * it isn't the current one; quarters and halves always carry it, like Linear's.
+ * it isn't the current one; quarters and halves always carry it.
  */
 export function formatFuzzy(token: string, today: string): string {
   const p = must(token);

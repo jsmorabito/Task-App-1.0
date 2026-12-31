@@ -8,7 +8,7 @@ const local = (y: number, mo: number, d: number, h = 9, mi = 0) => new Date(y, m
 const parse = (text: string) => parseReminder(text, now)?.getTime();
 
 describe('reminderPresets', () => {
-  it("matches Linear's menu", () => {
+  it("offers the menu's choices", () => {
     const [hour, tomorrow, nextWeek, month] = reminderPresets(now).map((p) => p.at.getTime());
     assert.equal(hour, local(2026, 9, 30, 14, 14).getTime());
     assert.equal(tomorrow, local(2026, 10, 1).getTime());

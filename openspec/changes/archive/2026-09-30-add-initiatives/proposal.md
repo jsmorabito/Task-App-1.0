@@ -3,10 +3,8 @@
 ## Why
 
 Projects are the highest level of planning Task App has, so there is no way to group several projects under
-one larger goal (e.g. "Get fit for the marathon" spanning a Trainer project and a gear project) and see how
-the goal is going as a whole. Linear solves this with initiatives, and its July 2026 changelog made them
-more useful with Proposed and Canceled statuses, priority and labels, and in August with team-led
-initiatives. This change adds the same layer above projects.
+one larger goal (e.g. "Get fit for the marathon" spanning a training project and a gear project) and see how
+the goal is going as a whole. Initiatives add that layer above projects: a goal with a status (including Proposed and Canceled), a priority and labels, which a team can own.
 
 ## What Changes
 
@@ -14,10 +12,10 @@ initiatives. This change adds the same layer above projects.
   `canceled`; default `planned`), priority (0–4 like issues), target date, an optional owning team, and
   labels.
 - An initiative contains any number of projects, and a project can belong to any number of initiatives
-  (Linear's model). Adding or removing a project never changes the project itself.
+  (model). Adding or removing a project never changes the project itself.
 - **Progress** rolls up from the initiative's projects: the share of their non-canceled, non-trashed issues
   that are completed (the same definition projects and milestones already use), counting each issue once.
-- **Initiative labels** are their own small, app-wide set (like Linear's), assigned by name and created on
+- **Initiative labels** are their own small, app-wide set , assigned by name and created on
   first use; they are separate from team-scoped issue labels.
 - Deleting an initiative leaves its projects alone; deleting a project removes it from its initiatives.
 - **Web UI:**
@@ -35,7 +33,7 @@ initiatives. This change adds the same layer above projects.
 
 ## Non-goals
 
-- Sub-initiatives (Linear's nesting). An initiative contains projects, not other initiatives.
+- Sub-initiatives (nesting). An initiative contains projects, not other initiatives.
 - Initiative updates or health, and an initiative activity feed. Project updates already cover progress
   reporting; this can come later.
 - Private-team visibility. There is only one user, so the owning team is informational and a list filter.

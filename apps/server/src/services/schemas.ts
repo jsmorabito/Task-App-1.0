@@ -8,7 +8,7 @@ const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD'
 // 24-hour local wall-clock time, no timezone — only meaningful alongside a dueDate.
 const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm');
 /**
- * A fuzzy date (Linear's start/target dates): `2026-10-15`, `2026-11`, `2026-Q4`, `2026-H2` or `2026`.
+ * A fuzzy date (start/target dates): `2026-10-15`, `2026-11`, `2026-Q4`, `2026-H2` or `2026`.
  * A plain `YYYY-MM-DD` is day resolution, so exact dates keep working.
  */
 export const fuzzyToken = z
@@ -103,11 +103,11 @@ export type PlaceIssuesInput = z.infer<typeof placeIssuesInput>;
 export const listIssuesInput = z.object({
   teamId: z.uuid().optional(),
   teamKey: z.string().optional(),
-  // With a team: also its sub-teams' issues, at any depth (default true, as in Linear).
+  // With a team: also its sub-teams' issues, at any depth (default true).
   includeSubTeams: z.boolean().optional(),
   // State name, case-insensitive.
   status: z.string().optional(),
-  // Issues in triage are left out unless this is 'triage' or `includeTriage` is set (like Linear).
+  // Issues in triage are left out unless this is 'triage' or `includeTriage` is set.
   stateType: z
     .enum(['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled'])
     .optional(),
@@ -304,7 +304,7 @@ export const setReminderInput = z.object({
   remindAt: z.iso.datetime({ offset: true }),
 });
 
-/** Linear's "Add link…". `url` may omit the scheme ("example.com" → https://example.com). */
+/** "Add link…". `url` may omit the scheme ("example.com" → https://example.com). */
 export const addIssueResourceInput = z.object({
   ref: issueRef,
   url: z.string().trim().min(1).max(2048),
@@ -331,7 +331,7 @@ export const updateIssueResourceInput = z.object({
 });
 export type UpdateIssueResourceInput = z.infer<typeof updateIssueResourceInput>;
 
-/** Linear's "Mark as": `kind` reads from `ref`'s side ("`ref` is blocked by `otherRef`"). */
+/** "Mark as": `kind` reads from `ref`'s side ("`ref` is blocked by `otherRef`"). */
 export const relationKind = z.enum(['blockedBy', 'blocking', 'related', 'duplicateOf']);
 export const addRelationInput = z.object({
   ref: issueRef,

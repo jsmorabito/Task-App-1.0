@@ -53,7 +53,7 @@ type Rule = RouterOutputs['triageRule']['list']['rules'][number];
 type ActionInput = RouterInputs['triageRule']['create']['actions'][number];
 
 /**
- * A triage queue's rules (Linear's triage rules): run top to bottom when an issue enters this
+ * A triage queue's rules: run top to bottom when an issue enters this
  * queue. Team settings show the team's; Settings shows the workspace triage's (the intake team).
  * Drag to reorder, switch to turn one off, click to edit.
  */

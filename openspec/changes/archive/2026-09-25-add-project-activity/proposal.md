@@ -3,7 +3,7 @@
 ## Why
 
 A project today is a static card: name, description, status, target date, milestones, issues. There is no
-place to say how it is going. Linear solves this with a per-project Activity feed where the owner (or
+place to say how it is going. What is missing is a per-project Activity feed where the owner (or
 Claude over MCP) posts comments and periodic **project updates** — a health call ("On track") plus a note and
 a progress delta — so the history of the project reads as a log. This is the piece that makes a project
 page useful over weeks, and it gives Claude somewhere to write a status summary.

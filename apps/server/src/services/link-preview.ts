@@ -1,5 +1,5 @@
 /**
- * What an issue's resource row shows for a URL, read from the page itself like Linear does: its
+ * What an issue's resource row shows for a URL, read from the page itself: its
  * title, its description and its icon. Best effort — a page that is slow, private or not HTML just
  * gets no preview, and the row falls back to the URL. `parsePreview` is pure (tested).
  */

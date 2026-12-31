@@ -1,7 +1,6 @@
-# Linear's keyboard shortcuts — reference
+# Keyboard shortcuts
 
-Linear's full shortcut sheet (captured 2026-10-04), for binding new features to the same keys as they
-land. **Bound** = live in the app (`apps/web/src/lib/shortcuts.ts` is the source of truth for those).
+Every shortcut the app has or plans, so that a new feature gets the key set aside for it. **Bound** = live in the app (`apps/web/src/lib/shortcuts.ts` is the source of truth for those).
 **Later** = no feature yet; use this key when it's built. **Skip** = doesn't apply (multi-user,
 or the browser owns the key).
 
@@ -63,7 +62,7 @@ or the browser owns the key).
 | Dismiss all toasts        | ⌘⌥X      | Bound                                |
 | Show display options      | ⇧V       | Later (list display options)         |
 
-Ours, not Linear's: **G then U** → Upcoming.
+Also: **G then U** → Upcoming.
 
 ## Issues
 
@@ -178,7 +177,7 @@ milestones ⇧+drag milestone · Zoom in/out ⌘+scroll, - / = · Zoom to year Y
 
 Split/unified ⌘B · display options ⇧V · line wrapping W then L · structural highlighting S then H ·
 file filter T · search in files ⌘F · collapse hovered/all files ⌥⇧T · mark reviewed A / ⌥A · full
-window . · reviewers ⇧R · quick approve R then A · submit R then S · approve ⌘Enter · comment ⌘⇧Enter ·
+window. · reviewers ⇧R · quick approve R then A · submit R then S · approve ⌘Enter · comment ⌘⇧Enter ·
 request changes ⌘⌥Enter.
 
 ## Inbox
@@ -197,7 +196,7 @@ Add filter F · Clear all filters ⌥⇧F · Clear last filter ⇧F.
 
 ## Triage (Bound)
 
-Snooze H · Accept 1 · Decline 2 · Mark as duplicate 3. Ours: Route to team R (an unrouted issue).
+Snooze H · Accept 1 · Decline 2 · Mark as duplicate 3. Route to team R (an unrouted issue).
 
 ## Editor
 

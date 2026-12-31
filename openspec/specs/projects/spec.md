@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets the owner group related issues into a Linear-style project — with its own name, description, status
+Lets the owner group related issues into a project — with its own name, description, status
 and target date — and see, create, edit, and delete those projects from the web UI and from MCP clients.
 
 ## Requirements

@@ -3,7 +3,7 @@
 ## Why
 
 Milestones are listed by target date, which is wrong whenever the owner's plan isn't date-driven (undated
-milestones, or phases whose dates overlap). Linear lets you order a project's milestones by hand; so should we.
+milestones, or phases whose dates overlap). A project's milestones should be ordered by hand.
 
 ## What Changes
 

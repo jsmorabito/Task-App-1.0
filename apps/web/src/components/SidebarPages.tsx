@@ -57,7 +57,7 @@ const GROUPS: { id: SidebarGroup; label: string }[] = [
   { id: 'workspace', label: 'Workspace' },
 ];
 
-/** lucide normally, pixel art under the Humongous theme. */
+/** lucide normally, pixel art under the Cartoon theme. */
 function PageIcon({ page: { icon: Icon, pixel } }: { page: SidebarPage }) {
   return usePixelArt() ? <PixelSprite sprite={NAV_SPRITES[pixel]} /> : <Icon size={13} />;
 }
@@ -125,7 +125,7 @@ export function PageMenuItems({ pages }: { pages: SidebarPage[] }) {
   );
 }
 
-/** Linear's "More": what isn't in the sidebar, and the way to change that. */
+/** "More": what isn't in the sidebar, and the way to change that. */
 export function SidebarMore({ onCustomize }: { onCustomize: () => void }) {
   const hidden = useSidebarPages()?.filter((page) => !page.visible) ?? [];
   // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
@@ -160,7 +160,7 @@ export function SidebarMore({ onCustomize }: { onCustomize: () => void }) {
   );
 }
 
-/** Linear's "Customize sidebar": which pages show, and in what order. Every change saves at once. */
+/** "Customize sidebar": which pages show, and in what order. Every change saves at once. */
 export function CustomizeSidebarDialog({ onClose }: { onClose: () => void }) {
   const trpc = useTRPC();
   const pages = useSidebarPages() ?? [];

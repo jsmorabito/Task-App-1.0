@@ -1,4 +1,4 @@
-// The sidebar's pages and how a person arranges them (Linear's "Customize sidebar"). Pure: the server
+// The sidebar's pages and how a person arranges them ("Customize sidebar"). Pure: the server
 // validates against this list, the web draws from it.
 
 export const SIDEBAR_SHOW = ['always', 'badged', 'never'] as const;

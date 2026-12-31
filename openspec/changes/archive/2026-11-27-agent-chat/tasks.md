@@ -30,7 +30,7 @@
 - [x] 5.4 Chat history view in the panel (newest first, open, rename, delete via `ConfirmDialog`); verify reopening a chat restores its steps and a follow-up continues it
 - [x] 5.5 Phone sheet (full height, visual-viewport sized, ≥16px input) and "Agent" in the `BottomTabBar` menu; verify at mobile viewport in the in-app browser
 - [x] 5.6 Bind ⌘J (`SHORTCUTS.agent`, `inFields`, toggles; listed in the shortcuts sheet), add "Ask agent" to the palette and a sidebar entry; Esc closes only from inside the panel; verify ⌘J opens from a focused description editor
-- [x] 5.7 Show `agent-chat` as "Agent" in `Actor` (robot pixel avatar in Humongous); verify on an issue the agent changed, in Default, Humongous and Console themes
+- [x] 5.7 Show `agent-chat` as "Agent" in `Actor` (robot pixel avatar in Cartoon); verify on an issue the agent changed, in Default, Cartoon and Console themes
 
 ## 6. Verification and docs
 
@@ -47,4 +47,4 @@
 ## 8. Bottom bar and chat tabs
 
 - [x] 8.1 Panel store with open chats as tabs, per-chat working/unread status, tabs kept in localStorage; verify `pnpm typecheck`
-- [x] 8.2 `AgentBar` at the bottom of the main panel (tabs, Agent button, history) and the panel above it with Linear's composer; every open chat stays mounted; verify in the browser that a chat keeps working in a background tab, then shows unread, and that tabs survive a reload and close
+- [x] 8.2 `AgentBar` at the bottom of the main panel (tabs, Agent button, history) and the panel above it with the composer; every open chat stays mounted; verify in the browser that a chat keeps working in a background tab, then shows unread, and that tabs survive a reload and close

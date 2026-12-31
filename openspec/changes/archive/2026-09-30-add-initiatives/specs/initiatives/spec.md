@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets the owner group projects under a Linear-style initiative, a larger goal with its own status, priority,
+Lets the owner group projects under an initiative, a larger goal with its own status, priority,
 labels, target date and owning team, and see how the goal is going from the progress of its projects.
 
 ## ADDED Requirements

@@ -30,7 +30,7 @@ const YEARS_PER_PAGE = 12;
 export const ISSUE_TARGET_RESOLUTIONS: Resolution[] = ['month', 'quarter', 'half', 'year'];
 
 /**
- * Linear's fuzzy date picker: a tab per allowed resolution (Day / Month / Quarter / Half-year /
+ * The fuzzy date picker: a tab per allowed resolution (Day / Month / Quarter / Half-year /
  * Year), each a grid of periods with year (or month) navigation, and Clear. `value` and `onChange`
  * speak tokens (`2026-Q4`, see `@task-app/shared/fuzzy-date`). A popover on desktop, a modal card on
  * phones. `children` is the trigger and must forward its props and ref (`Button` does).

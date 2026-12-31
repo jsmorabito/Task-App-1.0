@@ -47,6 +47,6 @@
 
 ## 5. Docs and checks
 
-- [x] 5.1 Update `CLAUDE.md` (a Relations section; remove "relations UI" from Not built yet) and `docs/linear-shortcuts.md` (the four keys become Bound). Verify by reading the diff.
+- [x] 5.1 Update `CLAUDE.md` (a Relations section; remove "relations UI" from Not built yet) and `docs/shortcuts.md` (the four keys become Bound). Verify by reading the diff.
 - [x] 5.2 Run `pnpm typecheck` and `pnpm test`, and verify both pass.
 - [x] 5.3 End to end in the browser: mark DG-5 as blocked by another issue, see both sides and both activities, remove it, then mark a duplicate and see it canceled. Take a screenshot as proof.

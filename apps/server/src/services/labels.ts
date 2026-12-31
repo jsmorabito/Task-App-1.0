@@ -78,7 +78,7 @@ async function ownCopy(ex: Executor, teamId: string, source: Label): Promise<Lab
 }
 
 /**
- * Label ids for `names` on an issue (or recurring template) in `teamId`. Like Linear's sub-teams, a
+ * Label ids for `names` on an issue (or recurring template) in `teamId`. Like the sub-teams, a
  * name already used by the team or one of its ancestors resolves to that label (the nearest team
  * wins); a name another team uses becomes a copy of that label (`ownCopy`); any other name becomes a
  * new label of the team itself. Groups are never applied: a group's name is refused, or with

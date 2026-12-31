@@ -20,7 +20,7 @@ import { ownerUser } from './users';
 
 const { assignees, comments, issueHistory, issues, issueSubscriptions, workflowStates } = schema;
 
-/** The tabs of the My issues page, Linear's. */
+/** The tabs of the My issues page. */
 export const MY_ISSUES_VIEWS = ['assigned', 'created', 'subscribed', 'activity'] as const;
 export type MyIssuesView = (typeof MY_ISSUES_VIEWS)[number];
 

@@ -13,8 +13,12 @@ test('agent tRPC router: only the server owner opens it, not the API token or an
     isServerOwner,
   });
   const as = (...who: Parameters<typeof person>) =>
-    agentRouter.createCaller({ auth: 'session', person: person(...who) });
-  const asToken = agentRouter.createCaller({ auth: 'token', person: person('owner', true) });
+    agentRouter.createCaller({ auth: 'session', account: null, person: person(...who) });
+  const asToken = agentRouter.createCaller({
+    auth: 'token',
+    account: null,
+    person: person('owner', true),
+  });
   await assert.rejects(() => asToken.status(), /Sign in required/);
   await assert.rejects(() => as('member', false).status(), /server owner/);
   await assert.rejects(() => as('owner', false).list(), /server owner/);

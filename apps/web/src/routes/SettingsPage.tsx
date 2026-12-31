@@ -42,7 +42,10 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { AccountSection, PeopleSection } from '../components/PeopleSettings';
 import { WorkspaceTriageSection } from '../components/TriageSettings';
-import { SESSION_KEY, useRole, useSession } from '../lib/auth';
+import { ServerSection } from '../components/ServerSettings';
+import { SESSION_KEY, useRole, useSession, useWorkspaces } from '../lib/auth';
+import { isFirstWorkspace } from '../lib/workspace';
+import { baseOf } from '../lib/workspacePath';
 import { toast } from '../lib/toast';
 import { useTRPC } from '../lib/trpc';
 
@@ -78,25 +81,28 @@ const CRT_ACCENTS = [
 ] as const;
 
 export function SettingsPage() {
-  const { isOwner, isAdmin } = useRole();
+  const { isServerOwner, isAdmin } = useRole();
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
       <h1 className="mb-8 text-xl font-semibold tracking-tight">Settings</h1>
       <AppearanceSection />
       <ThemeSection />
-      <IntegrationsSection />
-      {/* These act for the owner, or show a secret that does. */}
-      {isOwner && <ObsidianPluginSection />}
-      {isOwner && <ClaudeSection />}
+      {/* Connections reach the first workspace only, until they can be pointed at another. */}
+      {isFirstWorkspace && <IntegrationsSection />}
+      {/* These act for the server owner, or show a secret that does. */}
+      {isFirstWorkspace && isServerOwner && <ObsidianPluginSection />}
+      {isFirstWorkspace && isServerOwner && <ClaudeSection />}
       <ProfileSection />
+      {isAdmin && <WorkspaceSection />}
       {isAdmin && <PeopleSection />}
       <AgentsSection />
       <LabelsSection />
       <WorkspaceTriageSection />
       <RecurringSection />
-      {isOwner && <CalendarSection />}
+      {isFirstWorkspace && isServerOwner && <CalendarSection />}
       <TrashSection />
       <AccountSection />
+      {isServerOwner && <ServerSection />}
     </div>
   );
 }
@@ -596,10 +602,63 @@ function RecurringSection() {
   );
 }
 
+/** The workspace's name, for its owner and admins. Its address is fixed: links contain it. */
+function WorkspaceSection() {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const { current } = useWorkspaces();
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? current?.name ?? '';
+  const save = useMutation(
+    trpc.workspace.rename.mutationOptions({
+      meta: { errorToast: "Couldn't rename the workspace" },
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+        await queryClient.invalidateQueries({ queryKey: trpc.server.pathKey() });
+        setDraft(null);
+      },
+    }),
+  );
+  const dirty = !!current && value.trim() !== '' && value.trim() !== current.name;
+  if (!current) return null;
+  return (
+    <section className="mt-10">
+      <h2 className="text-sm font-medium">Workspace</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Its address is{' '}
+        <span className="font-mono text-xs">
+          {window.location.host}
+          {baseOf(current.slug)}
+        </span>
+        , which can't be changed.
+      </p>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (dirty && !save.isPending) save.mutate({ name: value });
+        }}
+      >
+        <Input
+          value={value}
+          onChange={(e) => setDraft(e.target.value)}
+          aria-label="Workspace name"
+          maxLength={60}
+          className="max-w-64"
+        />
+        <Button type="submit" variant="outline" disabled={!dirty || save.isPending}>
+          Save
+        </Button>
+      </form>
+    </section>
+  );
+}
+
 function ProfileSection() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const me = useSession()?.user;
+  const { all, current } = useWorkspaces();
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? me?.name ?? '';
   const mine = useQuery(trpc.assignee.list.queryOptions()).data?.find((a) => a.isMe);
@@ -627,7 +686,8 @@ function ProfileSection() {
     <section className="mt-10">
       <h2 className="text-sm font-medium">Profile</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Your name and picture, as others see them on issues and in the activity.
+        Your name and picture in {current?.name}, as others see them on issues and in the activity.
+        {all.length > 1 && ' Your other workspaces keep their own.'}
       </p>
       <form
         className="flex gap-2"

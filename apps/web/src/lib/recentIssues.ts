@@ -1,5 +1,7 @@
-/** Issues the owner opened, newest first, per browser: the issue search's empty state. */
-const KEY = 'recent-issues';
+import { workspaceKey } from './workspace';
+
+/** Issues opened here, newest first, per browser and workspace: the issue search's empty state. */
+const KEY = workspaceKey('recent-issues');
 const MAX = 12;
 
 export function getRecentIssueIds(): string[] {

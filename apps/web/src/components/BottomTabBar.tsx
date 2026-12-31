@@ -16,6 +16,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
+import { useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,6 +33,7 @@ import { TeamIcon, TeamIndent } from './TeamIcon';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useRole } from '../lib/auth';
+import { WorkspaceMenuItems } from './WorkspaceSwitcher';
 
 type Tab = { to: string; label: string; icon: LucideIcon; match: (pathname: string) => boolean };
 
@@ -77,17 +79,20 @@ const linkCls =
  */
 export function BottomTabBar({
   onCreateIssue,
+  onCreateWorkspace,
   onSearch,
 }: {
   onCreateIssue: () => void;
+  onCreateWorkspace: () => void;
   onSearch: () => void;
 }) {
-  const { isOwner } = useRole();
+  const { isServerOwner } = useRole();
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { pathname } = useLocation();
   const keyboardVisible = useFocusedTextField() !== null;
   const unread = useInboxUnreadCount();
+  const creatingWorkspace = useRef(false);
 
   // The issue page is a pushed screen with its own back button and a floating comment composer
   // in this spot (`IssuePhoneView`), like Linear's.
@@ -142,11 +147,25 @@ export function BottomTabBar({
             )}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="end" sideOffset={10} className="min-w-48">
+        <DropdownMenuContent
+          side="top"
+          align="end"
+          sideOffset={10}
+          className="min-w-48"
+          onCloseAutoFocus={(e) => {
+            // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
+            if (!creatingWorkspace.current) return;
+            e.preventDefault();
+            creatingWorkspace.current = false;
+            onCreateWorkspace();
+          }}
+        >
+          <WorkspaceMenuItems onCreate={() => (creatingWorkspace.current = true)} />
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onSearch}>
             <Search /> Search
           </DropdownMenuItem>
-          {isOwner && (
+          {isServerOwner && (
             <DropdownMenuItem onSelect={agentPanel.open}>
               <Sparkles /> Agent
             </DropdownMenuItem>

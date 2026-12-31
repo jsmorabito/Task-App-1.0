@@ -41,6 +41,7 @@ import { openRelationDialog, RELATION_KINDS, type RelationKind } from './IssueRe
 import { LabelDot } from './Labels';
 import { ShortcutKeys } from './ShortcutKeys';
 import { TeamIcon } from './TeamIcon';
+import { appUrl } from '../lib/workspace';
 
 type Patch = RouterInputs['issue']['update']['patch'];
 
@@ -221,7 +222,7 @@ function IssueMenuItems({
     { label: 'In one week', date: addDays(today, 7) },
   ];
 
-  const url = `${window.location.origin}/issue/${issue.identifier}`;
+  const url = appUrl(`/issue/${issue.identifier}`);
   const copy = (text: string, what: string) =>
     navigator.clipboard.writeText(text).then(
       () => toast(`Copied ${what}`),

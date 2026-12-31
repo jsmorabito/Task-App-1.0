@@ -8,6 +8,7 @@ import type { StateType } from '../lib/meta';
 import { toast } from '../lib/toast';
 import { modKeyLabel } from '../lib/useShortcut';
 import { StatusIcon } from './Icons';
+import { appUrl } from '../lib/workspace';
 
 type CreatedIssue = { identifier: string; title: string; state: { type: StateType } };
 
@@ -92,10 +93,7 @@ function IssueCreatedToast({ toastId, issue }: { toastId: string | number; issue
           View issue
         </Button>
         <div className="ml-auto flex gap-0.5 opacity-0 transition-opacity group-focus-within/toast:opacity-100 group-hover/toast:opacity-100 phone:opacity-100">
-          <ToastAction
-            label="Copy link"
-            onClick={() => copy(new URL(path, window.location.origin).href, 'link')}
-          >
+          <ToastAction label="Copy link" onClick={() => copy(appUrl(path), 'link')}>
             <Link2 />
           </ToastAction>
           <ToastAction label="Copy ID" onClick={() => copy(issue.identifier, 'ID')}>

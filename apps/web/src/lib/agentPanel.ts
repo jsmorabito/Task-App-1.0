@@ -5,6 +5,7 @@
 // panel. Every open chat stays mounted, so a chat keeps working while another is shown, and its tab
 // says so (`busy`) or that it finished unseen (`unread`). Open tabs persist per browser.
 import { useSyncExternalStore } from 'react';
+import { workspaceKey } from './workspace';
 
 export type ChatTabStatus = { busy: boolean; unread: boolean };
 
@@ -23,7 +24,7 @@ export type AgentPanelState = {
   showHistory: boolean;
 };
 
-const TABS_KEY = 'agent-open-chats';
+const TABS_KEY = workspaceKey('agent-open-chats');
 
 function readTabs(): string[] {
   try {

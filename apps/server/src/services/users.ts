@@ -33,7 +33,7 @@ export type SessionUser = Scope & {
   isServerOwner: boolean;
 };
 /** Someone signed in, before knowing which workspace they mean. */
-export type Account = { id: string; isServerOwner: boolean };
+export type Account = { id: string; email: string | null; isServerOwner: boolean };
 
 export const isAdmin = (user: { role: Role }) => user.role !== 'member';
 
@@ -63,7 +63,8 @@ const selectPeople = <T extends Record<string, PgColumn>>(ex: Executor, extra: T
 /** Has access: not removed from the workspace, nor suspended everywhere. */
 const hasAccess = and(isNull(memberships.deactivatedAt), isNull(users.suspendedAt));
 
-const activeMemberships = (ex: Executor, userId: string) =>
+/** How many workspaces someone hasn't been removed from. Says nothing about being suspended. */
+export const activeMemberships = (ex: Executor, userId: string) =>
   ex.$count(memberships, and(eq(memberships.userId, userId), isNull(memberships.deactivatedAt)));
 
 /**
@@ -72,7 +73,7 @@ const activeMemberships = (ex: Executor, userId: string) =>
  */
 export async function findAccount(id: string, version: number): Promise<Account | null> {
   const [row] = await db
-    .select({ id: users.id, isServerOwner: users.isServerOwner })
+    .select({ id: users.id, email: users.email, isServerOwner: users.isServerOwner })
     .from(users)
     .where(and(eq(users.id, id), eq(users.sessionVersion, version), isNull(users.suspendedAt)));
   return row && (await activeMemberships(db, id)) > 0 ? row : null;
@@ -100,7 +101,7 @@ export async function personIn(
 }
 
 /** The account that runs the server: who every request is when sign-in is off, and the API token. */
-export async function serverOwner(): Promise<Account & { email: string | null }> {
+export async function serverOwner(): Promise<Account> {
   const [row] = await db
     .select({ id: users.id, isServerOwner: users.isServerOwner, email: users.email })
     .from(users)
@@ -144,7 +145,8 @@ export async function passwordOnlySignIn() {
 
 // ── signing in ──────────────────────────────────────────────────────────────────
 
-const byEmail = (email: string) => sql`lower(${users.email}) = ${email.trim().toLowerCase()}`;
+export const byEmail = (email: string) =>
+  sql`lower(${users.email}) = ${email.trim().toLowerCase()}`;
 
 let dummy: Promise<string> | undefined;
 /** Checked when there is no such account, so the answer takes as long as a wrong password's. */
@@ -214,14 +216,19 @@ export async function setEmail(id: string, email: string) {
 
 /** The unique index still decides a race; this is for the message. */
 export async function assertEmailFree(ex: Executor, email: string, except?: string) {
-  const [taken] = await ex.select().from(users).where(byEmail(email));
-  if (!taken || taken.id === except) return;
-  const active = !taken.suspendedAt && (await activeMemberships(ex, taken.id)) > 0;
-  throw new BadRequestError(
-    !active
-      ? 'That email belongs to a deactivated account. Reactivate it instead.'
-      : 'That email already has an account',
-  );
+  const [taken] = await ex.select({ id: users.id }).from(users).where(byEmail(email));
+  if (taken && taken.id !== except) throw new BadRequestError('That email already has an account');
+}
+
+/**
+ * Locks an account and returns it. Whatever adds or ends a membership, or depends on the ones someone
+ * has (a reset), takes this before any other lock, so two of them can't each act on what the other is
+ * changing. The error is `manageable`'s: it doesn't say whether the account exists elsewhere.
+ */
+export async function lockAccount(tx: Executor, id: string) {
+  const [account] = await tx.select().from(users).where(eq(users.id, id)).for('update');
+  if (!account) throw new NotFoundError('Person not found');
+  return account;
 }
 
 // ── managing people (admins) ────────────────────────────────────────────────────
@@ -287,11 +294,10 @@ export async function setRole(id: string, role: 'admin' | 'member', scope: Scope
 export async function deactivate(id: string, by: Scope & { id: string }) {
   if (id === by.id) throw new BadRequestError("You can't deactivate yourself");
   await db.transaction(async (tx) => {
+    await lockAccount(tx, id);
     const member = await manageable(tx, id, by);
     if (member.deactivatedAt) return;
     await tx.update(memberships).set({ deactivatedAt: new Date() }).where(membershipOf(id, by));
-    // Locked first, so two workspaces removing someone at once can't each see the other's as left.
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update');
     if ((await activeMemberships(tx, id)) === 0) {
       await tx
         .update(users)
@@ -304,6 +310,7 @@ export async function deactivate(id: string, by: Scope & { id: string }) {
 
 export async function reactivate(id: string, scope: Scope) {
   await db.transaction(async (tx) => {
+    await lockAccount(tx, id);
     await manageable(tx, id, scope);
     await tx.update(memberships).set({ deactivatedAt: null }).where(membershipOf(id, scope));
   });

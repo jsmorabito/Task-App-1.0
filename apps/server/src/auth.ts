@@ -42,13 +42,18 @@ export function requestPerson(c: Context, account: Account): Promise<SessionUser
  * the server owner. `person`: who that is in the workspace the request names, checked every time; null
  * when they have no access to it (or `auth` is null).
  */
-export type RequestAuth = { auth: 'session' | 'token' | null; person: SessionUser | null };
+export type RequestAuth = {
+  auth: 'session' | 'token' | null;
+  /** Whoever is signed in, whichever workspace they mean; null for the API token. */
+  account: Account | null;
+  person: SessionUser | null;
+};
 
 export async function requestAuth(c: Context): Promise<RequestAuth> {
   const account = await sessionAccount(c);
-  if (account) return { auth: 'session', person: await requestPerson(c, account) };
-  if (!hasApiToken(c)) return { auth: null, person: null };
-  return { auth: 'token', person: await requestPerson(c, await serverOwner()) };
+  if (account) return { auth: 'session', account, person: await requestPerson(c, account) };
+  if (!hasApiToken(c)) return { auth: null, account: null, person: null };
+  return { auth: 'token', account: null, person: await requestPerson(c, await serverOwner()) };
 }
 
 export function startSession(c: Context, user: { id: string; sessionVersion: number }) {

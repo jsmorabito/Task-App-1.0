@@ -17,6 +17,7 @@ import { markdownEditorHighlightStyle, markdownEditorTheme } from './theme';
 export function markdownExtensions(mentions?: {
   load: () => Promise<MentionItem[]>;
   navigate: (path: string) => void;
+  openNewTab: (path: string) => void;
   renderChip?: RenderChip;
 }): Extension[] {
   return [
@@ -26,7 +27,9 @@ export function markdownExtensions(mentions?: {
     markdownListKeymap,
     markdownFormatKeymap,
     markdownLiveDecorations,
-    mentions ? mentionExtension(mentions.load, mentions.navigate, mentions.renderChip) : [],
+    mentions
+      ? mentionExtension(mentions.load, mentions.navigate, mentions.openNewTab, mentions.renderChip)
+      : [],
     markdownEditorTheme,
     markdownEditorHighlightStyle,
     EditorView.lineWrapping,

@@ -61,6 +61,11 @@ const authedProcedure = t.procedure.use(requireAuth).use(mapDomainErrors);
 export const procedure = authedProcedure.use(withActor);
 /** Browser session only: the API token (for machines) doesn't open these. */
 export const sessionProcedure = authedProcedure.use(requireSession).use(withActor);
+/** Someone signed in, in no workspace in particular (`ctx.person` may be null): creating one. */
+export const accountProcedure = authedProcedure.use(requireSession).use(({ ctx, next }) => {
+  if (!ctx.account) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
+  return next({ ctx: { account: ctx.account } });
+});
 /** The workspace's owner and admins: managing people, deleting for good. */
 export const adminProcedure = sessionProcedure.use(({ ctx, next }) => {
   if (!isAdmin(ctx.person)) {

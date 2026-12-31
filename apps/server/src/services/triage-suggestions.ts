@@ -8,6 +8,7 @@ import { listLabelsFor } from './labels';
 import type { Scope } from './scope';
 import { inWorkspace } from './scoped';
 import { listTeams } from './teams';
+import { personIn, serverOwner } from './users';
 import {
   buildSuggestionPrompt,
   inputHash,
@@ -44,9 +45,19 @@ export type Suggestions =
     };
 
 /** Tests pass a mock model; otherwise it comes from the agent's settings. */
-type Deps = { model?: LanguageModel };
+type Deps = { model?: LanguageModel; provider?: typeof env.AGENT_PROVIDER };
 
-function modelFor(deps: Deps): { model: LanguageModel; name: string } | { reason: string } {
+async function modelFor(
+  deps: Deps,
+  scope: Scope,
+): Promise<{ model: LanguageModel; name: string } | { reason: string }> {
+  // Claude Code runs on the server owner's personal plan, which isn't for workspaces they aren't in.
+  if (
+    (deps.provider ?? env.AGENT_PROVIDER) === 'claude-code' &&
+    !(await personIn((await serverOwner()).id, scope))
+  ) {
+    return { reason: "Triage suggestions aren't available in this workspace" };
+  }
   if (deps.model) {
     const name = typeof deps.model === 'string' ? deps.model : deps.model.modelId;
     return { model: deps.model, name };
@@ -241,7 +252,7 @@ export async function getSuggestions(
   if (issue.state.type !== 'triage') {
     return { available: false, reason: `${issue.identifier} is not in triage` };
   }
-  const model = modelFor(deps);
+  const model = await modelFor(deps, scope);
   if ('reason' in model) return { available: false, reason: model.reason };
 
   const hash = inputHash({

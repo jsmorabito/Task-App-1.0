@@ -19,26 +19,26 @@ No behavior change; its own commit.
 
 ## 3. PR B: Workspaces on the server
 
-- [ ] 3.0 Remove what migration 0034 kept for the previous version, once PR A has run for a while: the `legacy_*` triggers, functions and index, `users.role`, `users.deactivated_at` and every `workspace_id` default. It must ship before a second workspace can be created. Delete `workspaces-migration.db.test.ts`. Verify that an insert without a workspace fails.
-- [ ] 3.1 Create and rename a workspace, with its first team and the creator's name and picture. Verify with a database test, including a taken address and two simultaneous creates.
-- [ ] 3.2 Return a person's workspaces from the session endpoint. Verify a removed membership is missing from it.
-- [ ] 3.3 Make invites belong to a workspace and let an existing account accept with a session or its password. Verify with tests for every "Invite to a workspace" scenario, and that wrong passwords count towards the limits.
-- [ ] 3.4 Remove and restore per workspace, ending sessions only with the last one. Verify both scenarios with a router test.
-- [ ] 3.5 Restrict reset links as in decision 8, when created and when used. Verify with a test for each scenario.
-- [ ] 3.6 Add the server owner's list, suspend and restore. Verify that others are refused, that the response has no content, and that the server owner can't be suspended.
-- [ ] 3.7 Keep `claude-code` out of workspaces the server owner isn't in. Verify with the mock model that no call is made.
+- [x] 3.0 Remove what migration 0034 kept for the previous version, once PR A has run for a while: the `legacy_*` triggers, functions and index, `users.role`, `users.deactivated_at` and every `workspace_id` default. It must ship before a second workspace can be created. Delete `workspaces-migration.db.test.ts`. Verify that an insert without a workspace fails.
+- [x] 3.1 Create and rename a workspace, with its first team and the creator's name and picture. Verify with a database test, including a taken address and two simultaneous creates.
+- [x] 3.2 Return a person's workspaces from the session endpoint. Verify a removed membership is missing from it.
+- [x] 3.3 Make invites belong to a workspace and let an existing account accept with a session or its password. Verify with tests for every "Invite to a workspace" scenario, and that wrong passwords count towards the limits.
+- [x] 3.4 Remove and restore per workspace, ending sessions only with the last one. Verify both scenarios with a router test.
+- [x] 3.5 Restrict reset links as in decision 8, when created and when used. Verify with a test for each scenario.
+- [x] 3.6 Add the server owner's list, suspend and restore. Verify that others are refused, that the response has no content, and that the server owner can't be suspended.
+- [x] 3.7 Keep `claude-code` out of workspaces the server owner isn't in. Verify with the mock model that no call is made.
 
 ## 4. PR B: Workspaces on the web
 
-- [ ] 4.1 Serve the app under `/w/<slug>`, redirect old links and `/`, and add the "no access" page. Verify each "Addresses" scenario in the browser, and that `/join` and `/connect` still open.
-- [ ] 4.2 Build full links with `appUrl()`, and make the tab strip handle the base path. Verify copy link, open in new tab and tab restore from the issue, project, initiative and sidebar menus, and search for remaining `location.origin` uses.
-- [ ] 4.3 Send the workspace on every request, `triage.suggestions` and the agent chat included, and key per-workspace browser storage. Verify the "Two tabs" scenario.
-- [ ] 4.4 Add the switcher and the create dialog on desktop and phone, in both appearances and in Console and Humongous. Verify the switch scenario on both layouts.
-- [ ] 4.5 Add the palette commands. Verify with one workspace and with two.
-- [ ] 4.6 Update the join page, People settings and Profile (what belongs to the workspace, what to the account). Verify by joining with and without an account, and signed in as someone else.
-- [ ] 4.7 Add Settings → Server for the server owner. Verify it is missing for an owner of another workspace.
-- [ ] 4.8 Update the `accounts` delta in `team-workspaces` to match (sign-in, invites, roles, resets, deactivation), and CLAUDE.md. Verify with `openspec validate --all --strict`.
-- [ ] 4.9 Run `pnpm typecheck`, `pnpm test`, the database tests and the web build. Then check in the browser as two people: create a workspace, invite the other, switch, remove them.
+- [x] 4.1 Serve the app under `/w/<slug>`, redirect old links and `/`, and add the "no access" page. Verify each "Addresses" scenario in the browser, and that `/join` and `/connect` still open.
+- [x] 4.2 Build full links with `appUrl()`, and make the tab strip handle the base path. Verify copy link, open in new tab and tab restore from the issue, project, initiative and sidebar menus, and search for remaining `location.origin` uses.
+- [x] 4.3 Send the workspace on every request, `triage.suggestions` and the agent chat included, and key per-workspace browser storage. Verify the "Two tabs" scenario.
+- [x] 4.4 Add the switcher and the create dialog on desktop and phone, in both appearances and in Console and Humongous. Verify the switch scenario on both layouts.
+- [x] 4.5 Add the palette commands. Verify with one workspace and with two.
+- [x] 4.6 Update the join page, People settings and Profile (what belongs to the workspace, what to the account). Verify by joining with and without an account, and signed in as someone else.
+- [x] 4.7 Add Settings → Server for the server owner. Verify it is missing for an owner of another workspace.
+- [x] 4.8 Update the `accounts` delta in `team-workspaces` to match (sign-in, invites, roles, resets, deactivation), and CLAUDE.md. Verify with `openspec validate --all --strict`.
+- [x] 4.9 Run `pnpm typecheck`, `pnpm test`, the database tests and the web build. Then check in the browser as two people: create a workspace, invite the other, switch, remove them.
 
 ## 5. PR C: Webhooks, Obsidian, calendar
 

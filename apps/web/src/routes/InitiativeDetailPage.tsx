@@ -38,6 +38,7 @@ import { useShortcut } from '../lib/useShortcut';
 import { toast } from '../lib/toast';
 import { useTRPC, type RouterInputs, type RouterOutputs } from '../lib/trpc';
 import { useIsPhone } from '../lib/useViewport';
+import { appUrl } from '../lib/workspace';
 
 type InitiativeDetail = RouterOutputs['initiative']['get'];
 type InitiativePatch = RouterInputs['initiative']['update']['patch'];
@@ -82,7 +83,7 @@ function InitiativeView({ initiative }: { initiative: InitiativeDetail }) {
   });
   const favorite = useFavoriteToggle('initiative', initiative.id);
   const on = { enabled: !phone };
-  const initiativeUrl = `${window.location.origin}/initiative/${initiative.id}`;
+  const initiativeUrl = appUrl(`/initiative/${initiative.id}`);
   useShortcut(SHORTCUTS.initiativeStart, () => setDatePicker('start'), on);
   useShortcut(SHORTCUTS.initiativeTarget, () => setDatePicker('target'), on);
   useShortcut(SHORTCUTS.initiativeFavorite, favorite.toggle, on);

@@ -58,6 +58,7 @@ import { InitiativeStatusIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { SidebarLinkItems } from './SidebarContextMenu';
 import { SidebarSection, sidebarRowCls } from './SidebarSection';
 import { TeamIcon } from './TeamIcon';
+import { workspaceKey } from '../lib/workspace';
 
 type FavoriteFolder = RouterOutputs['favorite']['list']['folders'][number];
 
@@ -90,7 +91,7 @@ export function FavoriteIcon({ favorite: f }: { favorite: FavoriteItem }) {
   }
 }
 
-const COLLAPSED_KEY = 'favorite-folders-collapsed';
+const COLLAPSED_KEY = workspaceKey('favorite-folders-collapsed');
 
 /** The folders folded shut, per browser (like the sidebar sections). */
 function useCollapsedFolders() {

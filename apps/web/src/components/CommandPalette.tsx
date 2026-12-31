@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
   Box,
+  Building2,
   CalendarDays,
   Gamepad2,
   Inbox,
@@ -52,7 +53,8 @@ import { agentPanel } from '../lib/agentPanel';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useFavorites } from '../lib/favorites';
-import { useRole } from '../lib/auth';
+import { useRole, useWorkspaces } from '../lib/auth';
+import { openWorkspace } from '../lib/workspace';
 import { InitiativeStatusIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { FavoriteIcon, favoritePath } from './SidebarFavorites';
 import { needsAllIcons, TeamIcon, teamIconFor, useAllIcons } from './TeamIcon';
@@ -112,6 +114,7 @@ export function CommandPalette({
   onCreateProject,
   onCreateInitiative,
   onCreateTeam,
+  onCreateWorkspace,
   onShowShortcuts,
 }: {
   open: boolean;
@@ -122,9 +125,11 @@ export function CommandPalette({
   onCreateProject: () => void;
   onCreateInitiative: () => void;
   onCreateTeam: () => void;
+  onCreateWorkspace: () => void;
   onShowShortcuts: () => void;
 }) {
-  const { isOwner } = useRole();
+  const { isServerOwner } = useRole();
+  const { all: workspaces, current: currentWorkspace } = useWorkspaces();
   const trpc = useTRPC();
   const navigate = useNavigate();
   const appearance = useAppearance();
@@ -316,7 +321,15 @@ export function CommandPalette({
       opensDialog: true,
       run: onCreateTeam,
     },
-    ...(isOwner
+    {
+      id: 'create-workspace',
+      label: 'New workspace',
+      keywords: ['new', 'add', 'create', 'workspace'],
+      Icon: Building2,
+      opensDialog: true,
+      run: onCreateWorkspace,
+    },
+    ...(isServerOwner
       ? [
           {
             id: 'ask-agent',
@@ -337,6 +350,17 @@ export function CommandPalette({
       run: onShowShortcuts,
     },
   ];
+
+  const switches: Cmd[] = workspaces
+    .filter((w) => w !== currentWorkspace)
+    .map((w) => ({
+      id: `workspace-${w.slug}`,
+      label: `Switch to ${w.name}`,
+      hint: w.slug,
+      keywords: ['workspace', 'change'],
+      Icon: Building2,
+      run: () => openWorkspace(w.slug),
+    }));
 
   const issueCommands: Cmd[] = issue
     ? [
@@ -622,6 +646,9 @@ export function CommandPalette({
                 )}
 
                 <CommandGroup heading="Navigation">{navigation.map(renderCmd)}</CommandGroup>
+                {switches.length > 0 && (
+                  <CommandGroup heading="Workspaces">{switches.map(renderCmd)}</CommandGroup>
+                )}
                 <CommandGroup heading="Actions">{actions.map(renderCmd)}</CommandGroup>
                 <CommandGroup heading="Theme">
                   {[...appearances, ...themes, ...phosphors].map(renderCmd)}

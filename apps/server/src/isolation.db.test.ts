@@ -571,10 +571,17 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'user.invite': [() => ({ email: invitedEmail, role: 'member' })],
   'user.revokeInvite': [(a) => ({ id: a.invite })],
   'user.resetLink': [(a) => ({ id: a.user })],
+  'workspace.create': [() => ({ name: 'C', slug: newSlug, teamKey: 'ISO' })],
+  'workspace.rename': [() => ({ name: 'Renamed' })],
+  'server.overview': { exempt: "the server owner's list of every workspace, without content" },
+  'server.suspend': { exempt: 'the server owner, for any account' },
+  'server.restore': { exempt: 'the server owner, for any account' },
+  'server.resetLink': { exempt: 'the server owner, for any account' },
   'calendar.feed': { exempt: "the server's calendar address; its events are checked below" },
   'ai.parseQuickAdd': { exempt: 'only turns its own text into fields' },
 };
 let invitedEmail = '';
+const newSlug = `new-${crypto.randomUUID()}`;
 
 const TOOL_CASES: Record<string, Case[]> = {
   list_teams: [none],
@@ -847,7 +854,7 @@ test(
       ...(await personIn(beta.owner.id, actorB))!,
       isServerOwner: true,
     };
-    const caller = appRouter.createCaller({ auth: 'session', person: personB });
+    const caller = appRouter.createCaller({ auth: 'session', account: personB, person: personB });
     const procedures = Object.keys(appRouter._def.procedures);
 
     await t.test('every procedure and tool has a case', () => {
@@ -1011,8 +1018,6 @@ test(
     });
 
     await t.test('connectors keep their state and their issues per workspace', async () => {
-      // Kept by migration 0034 for the previous version, until a second workspace can exist.
-      await db.execute(sql`drop index if exists legacy_connector_state_idx`);
       const [inA, inB] = [actorA, actorB].map((s) => createConnectorContext('generic', s));
       await inB!.setState({ cursor: 'b' });
       assert.deepEqual(await rowsOfA(), untouched, 'state written in B');
@@ -1202,11 +1207,12 @@ test(
       // The last one: signed out everywhere.
       const inA = appRouter.createCaller({
         auth: 'session',
+        account: null,
         person: (await personIn(alpha.owner.id, actorA))!,
       });
       await inA.user.deactivate({ id: beta.member.id });
       const who = await (await app.request('/who', { headers: { cookie: member } })).json();
-      assert.deepEqual(who, { auth: null, person: null });
+      assert.deepEqual(who, { auth: null, account: null, person: null });
     });
 
     await t.test('a busy workspace doesn’t push another’s events out of its inbox', async () => {

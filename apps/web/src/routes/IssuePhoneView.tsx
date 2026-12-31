@@ -291,7 +291,7 @@ function IssueMenu({
   onMarkAs?: (kind: RelationKind) => void;
   onDelete?: () => void;
 }) {
-  const { isOwner } = useRole();
+  const { isServerOwner } = useRole();
   const navigate = useNavigate();
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
   const share = () =>
@@ -325,7 +325,7 @@ function IssueMenu({
             <Share /> Share…
           </DropdownMenuItem>
         )}
-        {isOwner && (
+        {isServerOwner && (
           <DropdownMenuItem onSelect={later(agentPanel.open)}>
             <Sparkles /> Ask agent
           </DropdownMenuItem>

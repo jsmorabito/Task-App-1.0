@@ -44,6 +44,18 @@ test(
       .select({ id: schema.users.id })
       .from(schema.users)
       .where(eq(schema.users.isServerOwner, false));
+    // What other tests' people wrote stays, as nobody's.
+    for (const table of [
+      schema.comments,
+      schema.issueHistory,
+      schema.projectComments,
+      schema.projectUpdates,
+    ]) {
+      await db
+        .update(table)
+        .set({ userId: null })
+        .where(sql`${table.userId} in (${old})`);
+    }
     await db.delete(schema.assignees).where(sql`${schema.assignees.userId} in (${old})`);
     await db.delete(schema.users).where(eq(schema.users.isServerOwner, false));
     await db.update(schema.users).set({ email: null, passwordHash: null, seedHash: null });
@@ -141,7 +153,13 @@ test(
       assert.equal((await api.user.invites()).length, 1, 'inviting again replaces the link');
       assert.equal((await sam.post('/auth/link', { token: first.token })).status, 404);
       const link = await sam.post('/auth/link', { token });
-      assert.deepEqual(link.body, { kind: 'invite', email: SAM.email });
+      assert.deepEqual(link.body, {
+        kind: 'invite',
+        email: SAM.email,
+        workspace: 'Tasks',
+        hasAccount: false,
+        signedIn: null,
+      });
 
       const join = (name: string, password = SAM.password) =>
         sam.post('/auth/join', { token, name, password });
@@ -279,7 +297,11 @@ test(
     });
 
     await t.test('the API token opens no people or owner procedures', async () => {
-      const token = appRouter.createCaller({ auth: 'token', person: await users.ownerUser(USER) });
+      const token = appRouter.createCaller({
+        auth: 'token',
+        account: null,
+        person: await users.ownerUser(USER),
+      });
       assert.ok(await token.team.list());
       await assert.rejects(token.user.list(), /Sign in required/);
       await assert.rejects(token.apiAccess.get(), /Sign in required/);

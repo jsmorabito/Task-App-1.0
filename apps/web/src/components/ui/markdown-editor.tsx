@@ -15,6 +15,7 @@ import { markdownExtensions } from '@/lib/markdown/extensions';
 import { taskToggled } from '@/lib/markdown/liveDecorations';
 import type { MentionItem } from '@/lib/markdown/mentions';
 import { useTRPC } from '@/lib/trpc';
+import { appUrl } from '@/lib/workspace';
 
 export type MarkdownEditorHandle = { focus: () => void };
 
@@ -138,6 +139,7 @@ function MarkdownEditor({
         markdownExtensions({
           load: loadMentions.current,
           navigate: (path) => navigateRef.current(path),
+          openNewTab: (path) => window.open(appUrl(path), '_blank'),
           renderChip: (el, kind, ref, label) => {
             const root = createRoot(el);
             const draw = (item?: MentionItem) =>

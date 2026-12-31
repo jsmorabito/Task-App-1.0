@@ -18,6 +18,7 @@ import {
   SESSION_KEY,
   signedOut,
   useSession,
+  useWorkspaces,
 } from '../lib/auth';
 import { formatMonthDay, toISODate } from '../lib/dates';
 import { toast } from '../lib/toast';
@@ -36,6 +37,9 @@ const ROLES: { value: InviteRole; label: string }[] = [
   { value: 'admin', label: 'Admin' },
 ];
 
+/** Where invite and reset links lead: outside any workspace. */
+export const joinUrl = (token: string) => `${window.location.origin}/join#${token}`;
+
 type Person = { id: string; name: string; role: keyof typeof ROLE_LABEL };
 
 /** Settings → People, for the owner and admins: who has access, and links to let others in. */
@@ -43,6 +47,7 @@ export function PeopleSection() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const session = useSession();
+  const { current } = useWorkspaces();
   const { data: people, error } = useQuery(trpc.user.list.queryOptions());
   const { data: invites } = useQuery(trpc.user.invites.queryOptions());
   const refresh = () =>
@@ -56,7 +61,6 @@ export function PeopleSection() {
   const [role, setRole] = useState<InviteRole>('member');
   // Shown once: the server keeps only a hash of it.
   const [link, setLink] = useState<{ url: string; text: string } | null>(null);
-  const urlFor = (token: string) => `${window.location.origin}/join#${token}`;
 
   const invite = useMutation(
     trpc.user.invite.mutationOptions({
@@ -64,7 +68,7 @@ export function PeopleSection() {
       onSuccess: ({ token }, { email: to }) => {
         setEmail('');
         setLink({
-          url: urlFor(token),
+          url: joinUrl(token),
           text: `Send this link to ${to}. It works once, for 7 days.`,
         });
         return refresh();
@@ -93,7 +97,7 @@ export function PeopleSection() {
   );
   const deactivate = useMutation(
     trpc.user.deactivate.mutationOptions({
-      meta: { errorToast: "Couldn't deactivate" },
+      meta: { errorToast: "Couldn't remove them" },
       onSuccess: () => {
         setConfirming(false);
         return refresh();
@@ -102,7 +106,7 @@ export function PeopleSection() {
   );
   const reactivate = useMutation(
     trpc.user.reactivate.mutationOptions({
-      meta: { errorToast: "Couldn't reactivate" },
+      meta: { errorToast: "Couldn't restore them" },
       onSuccess: refresh,
     }),
   );
@@ -119,8 +123,8 @@ export function PeopleSection() {
     <section className="mt-10">
       <h2 className="text-sm font-medium">People</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        Everyone here sees and edits all teams and issues. Admins also manage people and delete
-        things for good.
+        Who is in {current?.name}. Everyone here sees and edits all its teams and issues. Admins
+        also manage people and delete things for good.
       </p>
       {error && <p className="text-sm text-destructive">Couldn't load people: {error.message}</p>}
 
@@ -134,7 +138,7 @@ export function PeopleSection() {
               {p.email && <span className="ml-2 text-xs text-muted-foreground">{p.email}</span>}
             </span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {p.deactivatedAt ? 'Deactivated' : ROLE_LABEL[p.role]}
+              {p.deactivatedAt ? 'Removed' : ROLE_LABEL[p.role]}
             </span>
             {p.role === 'owner' ? (
               <span className="size-6" />
@@ -150,7 +154,7 @@ export function PeopleSection() {
                     {
                       onSuccess: ({ token }) =>
                         setLink({
-                          url: urlFor(token),
+                          url: joinUrl(token),
                           text: `Send this link to ${p.name} to choose a new password. It works once, for 24 hours.`,
                         }),
                     },
@@ -218,9 +222,9 @@ export function PeopleSection() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Deactivate ${target?.name}?`}
-        description="They are signed out everywhere right away. Their issues and comments stay, and you can reactivate them later."
-        confirmLabel="Deactivate"
+        title={`Remove ${target?.name} from ${current?.name}?`}
+        description="They lose access to this workspace right away; others they are in aren't affected. Their issues and comments stay, and you can restore them later."
+        confirmLabel="Remove"
         pending={deactivate.isPending}
         onConfirm={() => target && deactivate.mutate({ id: target.id })}
       />
@@ -278,20 +282,20 @@ function PersonMenu({
                   variant="destructive"
                   onSelect={() => (deactivating.current = true)}
                 >
-                  Deactivate…
+                  Remove from workspace…
                 </DropdownMenuItem>
               </>
             )}
           </>
         ) : (
-          <DropdownMenuItem onSelect={onReactivate}>Reactivate</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onReactivate}>Restore</DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function OneTimeLink({ url, text }: { url: string; text: string }) {
+export function OneTimeLink({ url, text }: { url: string; text: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(url);
@@ -325,14 +329,15 @@ export function AccountSection() {
   const [editing, setEditing] = useState<'email' | 'password' | null>(null);
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => signedOut(queryClient) });
 
-  if (!session?.authEnabled || !session.user) return null;
-  const { email } = session.user;
+  if (!session?.authEnabled) return null;
+  const { email } = session;
 
   return (
     <section className="mt-10">
       <h2 className="text-sm font-medium">Account</h2>
       <p className="mb-3 mt-1 text-sm text-muted-foreground">
-        {email ? `You sign in as ${email}.` : 'Set the email you want to sign in with.'}
+        {email ? `You sign in as ${email}.` : 'Set the email you want to sign in with.'} Your email
+        and password are the same in all your workspaces.
       </p>
       {editing ? (
         <CredentialForm key={editing} what={editing} onDone={() => setEditing(null)} />

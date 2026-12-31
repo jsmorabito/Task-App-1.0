@@ -15,12 +15,13 @@ import { App } from './App';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
-import { showLogin } from './lib/auth';
+import { NO_WORKSPACE, SESSION_KEY, showLogin } from './lib/auth';
 import { installPixelCursors } from './lib/pixelCursors';
 import { installPixelImages } from './lib/pixelImages';
 import { initTheme } from './lib/theme';
 import { toastMutationError } from './lib/toast';
 import { TRPCProvider } from './lib/trpc';
+import { basePath, redirectOldLink, workspaceHeaders } from './lib/workspace';
 
 initTheme();
 installPixelCursors();
@@ -35,6 +36,10 @@ function Root() {
     const onError = (error: unknown) => {
       if (unauthorized(error)) {
         showLogin(client);
+      }
+      // Removed from this workspace while using it: ask again who they are here, and the gate says so.
+      if (error instanceof TRPCClientError && error.message === NO_WORKSPACE) {
+        void client.invalidateQueries({ queryKey: SESSION_KEY });
       }
     };
     const client: QueryClient = new QueryClient({
@@ -84,8 +89,8 @@ function Root() {
         // own, so they never hold up the queries batched with them.
         splitLink({
           condition: (op) => op.path === 'triage.suggestions',
-          true: httpLink({ url: '/trpc', transformer: superjson }),
-          false: httpBatchLink({ url: '/trpc', transformer: superjson }),
+          true: httpLink({ url: '/trpc', transformer: superjson, headers: workspaceHeaders }),
+          false: httpBatchLink({ url: '/trpc', transformer: superjson, headers: workspaceHeaders }),
         }),
       ],
     }),
@@ -94,7 +99,7 @@ function Root() {
   return (
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-        <BrowserRouter>
+        <BrowserRouter basename={basePath}>
           <TooltipProvider>
             <App />
             <Toaster />
@@ -105,8 +110,10 @@ function Root() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Root />
-  </StrictMode>,
-);
+if (!redirectOldLink()) {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <Root />
+    </StrictMode>,
+  );
+}

@@ -94,6 +94,7 @@ export function matchMentions(items: readonly MentionItem[], query: string): Men
 export function mentionExtension(
   load: () => Promise<MentionItem[]>,
   navigate: (path: string) => void,
+  openNewTab: (path: string) => void,
   renderChip?: RenderChip,
 ): Extension {
   async function source(context: CompletionContext): Promise<CompletionResult | null> {
@@ -145,7 +146,7 @@ export function mentionExtension(
         const href = chip?.dataset.href;
         if (!href || event.button !== 0) return false;
         event.preventDefault();
-        if (event.metaKey || event.ctrlKey) window.open(href, '_blank');
+        if (event.metaKey || event.ctrlKey) openNewTab(href);
         else navigate(href);
         return true;
       },

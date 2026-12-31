@@ -55,6 +55,7 @@ import { SidebarFavorites } from '../components/SidebarFavorites';
 import { SidebarSection } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
+import { CreateWorkspaceDialog, WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
 import { useTriageCounts } from '../lib/useTriageCounts';
@@ -70,6 +71,7 @@ import {
   clampSidebarWidth,
   useSidebarWidth,
 } from '../lib/useSidebarWidth';
+import { workspaceKey } from '../lib/workspace';
 
 /** Below this, releasing the resize handle collapses the sidebar instead of snapping it back open. */
 const SIDEBAR_COLLAPSE_AT = 140;
@@ -80,7 +82,7 @@ function NavIcon({ icon: Icon, pixel }: { icon: LucideIcon; pixel: NavIconName }
   return usePixelArt() ? <PixelSprite sprite={NAV_SPRITES[pixel]} /> : <Icon size={13} />;
 }
 
-const FOLDED_TEAMS_KEY = 'sidebar-teams-folded';
+const FOLDED_TEAMS_KEY = workspaceKey('sidebar-teams-folded');
 
 /**
  * Teams whose sub-teams are folded away in the sidebar, per browser (like the sections). Ids of
@@ -140,6 +142,7 @@ export function Layout() {
   const [creatingProject, setCreatingProject] = useState(false);
   const [creatingInitiative, setCreatingInitiative] = useState(false);
   const [creatingTeam, setCreatingTeam] = useState(false);
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // The page the palette opens on: "O then P" opens it listing projects, like Linear.
   const [palettePage, setPalettePage] = useState<PalettePage>(null);
@@ -248,13 +251,18 @@ export function Layout() {
           !(window.getSelection()?.isCollapsed ?? true)
         ),
       enabled:
-        !creating && !creatingProject && !creatingInitiative && !creatingTeam && !shortcutsOpen,
+        !creating &&
+        !creatingProject &&
+        !creatingInitiative &&
+        !creatingTeam &&
+        !creatingWorkspace &&
+        !shortcutsOpen,
     },
   );
   useShortcut(SHORTCUTS.search, () => openPalette());
   // Works from a text field (like Linear's); the panel isn't a dialog, so not over one.
-  const { isOwner } = useRole();
-  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true, enabled: isOwner });
+  const { isServerOwner } = useRole();
+  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true, enabled: isServerOwner });
   useShortcut(SHORTCUTS.openIssue, () => openPalette('open-issue'));
   useShortcut(SHORTCUTS.openFavorite, () => openPalette('open-favorite'));
   useShortcut(SHORTCUTS.openProject, () => openPalette('open-project'));
@@ -301,11 +309,8 @@ export function Layout() {
   const renderSidebarContent = (skyActive: boolean): ReactNode => (
     <>
       {pixel && skyActive && <SidebarSky />}
-      <div className="flex h-7 items-center justify-between px-2">
-        <span className="flex items-center gap-2 font-semibold tracking-tight">
-          <img src="/logo.svg" alt="" className="size-5 rounded-[5px]" />
-          Tasks
-        </span>
+      <div className="flex h-7 items-center justify-between gap-1 px-2">
+        <WorkspaceSwitcher onCreate={() => setCreatingWorkspace(true)} />
         <div className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -355,7 +360,7 @@ export function Layout() {
           <Kbd>K</Kbd>
         </KbdGroup>
       </Button>
-      {isOwner && (
+      {isServerOwner && (
         <Button
           variant="ghost"
           onClick={agentPanel.toggle}
@@ -629,10 +634,14 @@ export function Layout() {
             <Outlet />
           </main>
         </div>
-        {isOwner && <AgentBar />}
+        {isServerOwner && <AgentBar />}
       </div>
 
-      <BottomTabBar onCreateIssue={() => setCreating(true)} onSearch={() => openPalette()} />
+      <BottomTabBar
+        onCreateIssue={() => setCreating(true)}
+        onCreateWorkspace={() => setCreatingWorkspace(true)}
+        onSearch={() => openPalette()}
+      />
       <FloatingMarkdownToolbar />
 
       <CommandPalette
@@ -643,6 +652,7 @@ export function Layout() {
         onCreateProject={() => setCreatingProject(true)}
         onCreateInitiative={() => setCreatingInitiative(true)}
         onCreateTeam={() => setCreatingTeam(true)}
+        onCreateWorkspace={() => setCreatingWorkspace(true)}
         onShowShortcuts={() => setShortcutsOpen(true)}
       />
 
@@ -665,6 +675,7 @@ export function Layout() {
         <CreateInitiativeDialog onClose={() => setCreatingInitiative(false)} />
       )}
       {creatingTeam && <CreateTeamDialog onClose={() => setCreatingTeam(false)} />}
+      {creatingWorkspace && <CreateWorkspaceDialog onClose={() => setCreatingWorkspace(false)} />}
     </div>
   );
 }

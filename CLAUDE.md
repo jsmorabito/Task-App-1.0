@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A personal, local-first, open-source Linear alternative. Its owner can invite people to their workspace. Goals that shape decisions:
+A personal, local-first, open-source Linear alternative. People can be invited to a workspace, and can create their own. Goals that shape decisions:
 Linear-style data model and speed, lots of integrations with the owner's other apps (Mail, Trainer, News),
 local LLMs (Ollama / LM Studio), and Obsidian. The server is meant to run on the owner's Mac (so it can reach
 Ollama and the vault), optionally reached from a phone over Tailscale.
@@ -129,10 +129,10 @@ per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants
 - Unknown properties and YAML comments in a note are preserved (`yaml` Document API).
 - Guarded: refuses a vault path without `.obsidian/`, and a sync folder equal to the vault root.
 
-### Workspaces (`services/scope.ts`, `services/scoped.ts`, `isolation.db.test.ts`)
+### Workspaces (`services/scope.ts`, `scoped.ts`, `workspaces.ts`, `server-admin.ts`, `isolation.db.test.ts`, web `lib/workspace.ts`, `WorkspaceSwitcher`)
 
-Data is separated by workspace on the server; the web has one workspace until PR B of `openspec/changes/multiple-workspaces`.
-Today's data is the **first workspace**, which has a fixed id (`FIRST_WORKSPACE`).
+Each workspace has its own teams, issues and people. The data from before there were several is the **first workspace**, with a
+fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can create one (`createWorkspace`) and owns it.
 
 - **Every service function on workspace data takes a `Scope`** (`{ workspaceId }`; an `Actor` is one), never defaulted. The few
   jobs that cover all workspaces say `…Everywhere` in their name and act on each row in its own.
@@ -143,11 +143,18 @@ Today's data is the **first workspace**, which has a fixed id (`FIRST_WORKSPACE`
 - **`isolation.db.test.ts` calls every tRPC procedure and tool from one workspace with another's ids.** A new procedure or tool
   fails it until it has a case: add one per id its input takes. New tables need `workspace_id` or a parent that has it.
 - **Which workspace** (`auth.ts`, `requestAuth`): the `X-Workspace: <slug>` header, else the first; an unknown one and one you
-  aren't in give the same 404. An OAuth token carries its own. Connectors, webhooks, the calendar, the stdio server and `/mcp`
+  aren't in give the same 404 (and one web page, `NoAccess`). An OAuth token carries its own. Connectors, webhooks, the calendar, the stdio server and `/mcp`
   with `API_TOKEN` use the first until PR C.
-- **Migration 0034 keeps the previous version working for one release** (rolling deploy, rollback): triggers hold `users.role` /
-  `users.deactivated_at` equal to the first workspace's membership, and `workspace_id` has a default. Don't read or rely on either;
-  they go before a second workspace can exist (task 3.0 of that change). They aren't in `schema.ts`, so `pnpm db:push` drops them.
+- **Server owner ≠ workspace owner.** The server owner sees every workspace's name and every account (`server-admin.ts`, Settings →
+  Server) and can suspend accounts, but can't open a workspace they aren't in. `claude-code` (their Claude plan) isn't used for triage
+  suggestions in a workspace they aren't in.
+- **Web:** the workspace is the router's `basename` (`/w/<slug>`), read once at load; switching is a full page load
+  (`openWorkspace`), so no cached data or chat carries over. Routes and `<Link>`s never mention it. **A full link to copy or open
+  elsewhere is `appUrl('/issue/TSK-12')`, never `location.origin + path`**, and any `fetch` to the API sends `workspaceHeaders()`.
+  localStorage that belongs to a workspace (tabs, open chats, recent issues, folded rows) uses `workspaceKey()`; theme and sidebar
+  size are shared. Links without a workspace redirect to `/w/main`; `/` opens the one last used. `/join` and `/connect` stand outside
+  any (no `basename`, no header).
+- Settings that still reach only the first workspace (integrations, Obsidian plugin, Claude, calendar) are hidden in the others.
 - In a test, pick a team with `listTeams(USER)`, not `select().from(teams)`: other tests leave other workspaces behind.
 
 ### Auth and accounts (`apps/server/src/auth.ts`, `auth-core.ts`, `services/users.ts`, `invites.ts`, `routes/auth.ts`, web `AuthGate`, `JoinPage`, `PeopleSettings`)
@@ -162,8 +169,9 @@ their `assignees` row, one per workspace; **never return a `users` row to a clie
 server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `API_TOKEN` (fail closed — see `env.ts`).
 
 - **Pick the procedure by audience** (`trpc/trpc.ts`): `procedure` (session or API token), `sessionProcedure` (a
-  browser session), `adminProcedure` (people, `purge`, initiative delete), `serverOwnerProcedure` (the server owner's areas that
-  aren't per-person yet — agent chats, OAuth approval/connections, the calendar URL — and `apiAccess`). All of them have
+  browser session), `adminProcedure` (people, `purge`, initiative delete, workspace rename), `accountProcedure` (a session, whatever the
+  workspace: creating one; only `ctx.account`), `serverOwnerProcedure` (the server owner's areas that
+  aren't per-person yet — agent chats, OAuth approval/connections, the calendar URL — plus `apiAccess` and `server.*`). All but `accountProcedure` have
   `ctx.person` (in this workspace) and `ctx.actor`. There is no
   unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why. `useRole()`
   (`lib/auth.ts`) hides what the server would refuse; it is never the check.
@@ -177,7 +185,10 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
   the owner (`signInAccount`), and the login page asks for the password alone if there is no other account (`passwordOnly`); inviting requires an email and a name other than "Me".
 - **Invites and resets** (`account_links`): single-use `/join#<token>` links an admin sends themselves (no email service),
   7 days / 24 hours, stored as SHA-256 hashes, consumed by a conditional `UPDATE` inside the join transaction (a taken name
-  rolls back, so the link still works). Unused ones die with their creator's admin role or access.
+  rolls back, so the link still works). Unused ones die with their creator's admin role or access. An invite is for one workspace; an
+  email with an account joins with it (signed in as that person, or its password, which counts towards the limits). An admin may reset
+  only someone whose every active workspace they administer (`mayReset`, checked when the link is made **and** used); else the server owner.
+- **Removing** someone (`deactivate`) ends one membership; their sessions end only with the last. Lock the account first (`lockAccount`).
 - **Who did it** (`services/actor.ts`): every service that writes takes a required `Actor` (`{ workspaceId, source, userId }`), never
   defaulted. Routers pass `ctx.actor` (the API token acts for the owner; `ctx.person` is that person), tools their `ctx`;
   Obsidian, `/mcp` and the stdio server act for the server owner (`ownerActor`), webhooks and automations for nobody (`userId: null`).
@@ -189,7 +200,8 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
   (40, from all addresses). `takeAttempt` counts **before** the slow scrypt check; a success refunds only its own attempt from
   the address, never clears it. An unknown email costs the same scrypt as a wrong password.
 - Changing a password by any route (`setPassword`) cancels that account's unused reset links.
-- Web: `AuthGate` wraps the routes except `/join`; any UNAUTHORIZED response flips it to the login screen (`showLogin`).
+- Web: `useRole()` has `isAdmin` (this workspace) and `isServerOwner` (agent chat, connections, calendar, Server settings).
+  `AuthGate` wraps the routes except `/join`; any UNAUTHORIZED response flips it to the login screen (`showLogin`).
   Signing in drops the previous person's cached data (`signedIn`). 401/403/404/400 are never retried (retrying a 401 delays
   the login screen ~7s).
 

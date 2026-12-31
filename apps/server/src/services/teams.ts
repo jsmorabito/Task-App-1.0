@@ -68,12 +68,13 @@ export async function createTeam(
     parentId?: string | null;
   },
   scope: Scope,
+  ex: Executor = db,
 ) {
   const key = normalizeKey(input.key);
   const name = input.name.trim();
   if (!name) throw new BadRequestError('Team name is required');
   const icon = normalizeIcon(input.icon);
-  return db.transaction(async (tx) => {
+  return ex.transaction(async (tx) => {
     await assertKeyFree(tx, key, scope);
     const parentId = input.parentId ?? null;
     if (parentId) {

@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { routePath, workspaceKey } from './workspace';
 
 export type Tab = { id: string; path: string; title: string; locationKey?: string };
 
 type StoredState = { tabs: Tab[]; activeId: string };
 
-const STORAGE_KEY = 'task-app.tabs';
+const STORAGE_KEY = workspaceKey('task-app.tabs');
 
 /** A malformed percent-encoding (a bad deep link) must not crash the whole app over a tab title. */
 function safeDecodeURIComponent(value: string): string {
@@ -44,7 +45,7 @@ function defaultTitle(path: string): string {
 }
 
 function currentPath() {
-  return window.location.pathname + window.location.search;
+  return (routePath(window.location.pathname) ?? '/') + window.location.search;
 }
 
 function loadStored(): StoredState | null {
@@ -239,7 +240,9 @@ export function TabsProvider({ children }: { children: ReactNode }) {
       if (anchor.hasAttribute('download')) return null;
       const url = new URL(anchor.href, window.location.origin);
       if (url.origin !== window.location.origin) return null;
-      return url.pathname + url.search;
+      // Another workspace, or a page outside any: the browser's own new tab.
+      const path = routePath(url.pathname);
+      return path === null ? null : path + url.search;
     };
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || !(e.metaKey || e.ctrlKey)) return;

@@ -14,7 +14,7 @@ test(
     process.env.DATABASE_URL = url; // read when `db` is first imported, below
     const { runMigrations } = await import('../db/migrate');
     const { db, schema } = await import('../db');
-    const { eq } = await import('drizzle-orm');
+    const { and, eq } = await import('drizzle-orm');
     const { ownerActor } = await import('./actor');
     const { assignableId } = await import('./assignees');
     const { createConnectorContext } = await import('./connector-context');
@@ -58,6 +58,7 @@ test(
     const caller = (user: { id: string; name: string }, role: 'member' | 'admin' = 'member') =>
       appRouter.createCaller({
         auth: 'session',
+        account: null,
         person: { ...FIRST_WORKSPACE, ...user, email: null, role, isServerOwner: false },
       });
 
@@ -151,7 +152,12 @@ test(
         const [ownerRow] = await db
           .select()
           .from(schema.assignees)
-          .where(eq(schema.assignees.userId, owner.userId!));
+          .where(
+            and(
+              eq(schema.assignees.userId, owner.userId!),
+              eq(schema.assignees.workspaceId, USER.workspaceId),
+            ),
+          );
         await db
           .update(schema.assignees)
           .set({ name: 'Me' })

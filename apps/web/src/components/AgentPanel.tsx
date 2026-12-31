@@ -28,6 +28,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -50,6 +51,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Loading } from './Loading';
 import { shortcutText } from './ShortcutKeys';
 import { SHORTCUTS } from '../lib/shortcuts';
+import { isInternalPath } from '../lib/markdown/mentions';
+import { workspaceHeaders } from '../lib/workspace';
 
 type Metadata = { context?: AgentContext; model?: string; stopped?: boolean };
 type AgentMessage = UIMessage<Metadata>;
@@ -61,9 +64,9 @@ export function AgentPanel() {
   // (unmounting useChat would end them).
   const [mounted, setMounted] = useState(false);
   // Chats are the owner's until they belong to a person.
-  const { isOwner } = useRole();
+  const { isServerOwner } = useRole();
   if (panel.open && !mounted) setMounted(true);
-  if (!mounted || !isOwner) return null;
+  if (!mounted || !isServerOwner) return null;
   return phone ? <PhoneSheet /> : <DesktopPanel />;
 }
 
@@ -311,6 +314,7 @@ function Conversation({
       messages: initial,
       transport: new DefaultChatTransport({
         api: '/agent/chat',
+        headers: workspaceHeaders,
         credentials: 'include',
         // The server holds the history: send only the new message (and the page it was sent from).
         prepareSendMessagesRequest: ({ id, messages }) => {
@@ -573,9 +577,16 @@ function MessageView({
 function AgentMarkdown({ text }: { text: string }) {
   return (
     <div className="space-y-2 break-words [&_a]:text-primary [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-xs [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-2 [&_table]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-1.5 [&_th]:border [&_th]:border-border [&_th]:px-1.5 [&_ul]:list-disc [&_ul]:pl-5">
-      <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+      <Markdown remarkPlugins={[remarkGfm]} components={{ a: ReplyLink }}>
+        {text}
+      </Markdown>
     </div>
   );
+}
+
+/** `/issue/TSK-12` in a reply is a page of this workspace. */
+function ReplyLink({ href = '', children }: ComponentProps<'a'>) {
+  return isInternalPath(href) ? <Link to={href}>{children}</Link> : <a href={href}>{children}</a>;
 }
 
 type ToolPart = Extract<AgentMessage['parts'][number], { toolCallId: string }>;

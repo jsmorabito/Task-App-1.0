@@ -1,25 +1,30 @@
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { hashPassword } from '../auth-core';
 import { db, schema, type Executor } from '../db';
-import { cleanPersonName } from './assignees';
 import { BadRequestError, ForbiddenError, NotFoundError } from './errors';
 import { generateToken, hashToken } from './oauth-core';
 import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import {
+  activeMemberships,
   assertEmailFree,
+  byEmail,
   checkNewPassword,
+  lockAccount,
   manageable,
   ownerUser,
   setPassword,
   type SessionUser,
 } from './users';
+import { addMember } from './workspaces';
 
-const { accountLinks, assignees, memberships, users } = schema;
+const { accountLinks, memberships, users, workspaces } = schema;
 
 /**
  * Single-use links an admin copies and sends however they like: to join (`invite`) or to choose a new
  * password (`reset`). There is no email service and no open sign-up; an invite is the only way to get
- * an account. The token is shown once and stored only as a hash.
+ * an account. An invite is to one workspace, and someone who has an account joins with it. The token is
+ * shown once and stored only as a hash.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,7 +47,19 @@ export async function createInvite(
   if (owner.name.toLowerCase() === 'me') {
     throw new BadRequestError('Choose your name first: "Me" would be confusing with two people');
   }
-  await assertEmailFree(db, email);
+  // Only about this workspace: an account elsewhere is none of the inviter's business.
+  const [here] = await db
+    .select({ deactivatedAt: memberships.deactivatedAt })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(byEmail(email), inWorkspace(memberships, by)));
+  if (here) {
+    throw new BadRequestError(
+      here.deactivatedAt
+        ? 'This person was removed from the workspace. Restore them instead.'
+        : 'This person is already in the workspace',
+    );
+  }
   const token = generateToken(32);
   const clean = email.trim().toLowerCase();
   await db.transaction(async (tx) => {
@@ -97,43 +114,114 @@ export async function revokeInvite(id: string, scope: Scope) {
     );
 }
 
-/** A link for someone who lost their password. Nobody can make one for the owner: it'd be a way in. */
-export async function createReset(by: SessionUser, userId: string) {
+/**
+ * Whether `by` may reset someone's password. A reset takes over the account, and with it every
+ * workspace that person is in, so an admin may only where they could manage them in all of those. The
+ * server owner may for anyone but themselves (OWNER_PASSWORD_HASH is their way back in).
+ */
+async function mayReset(ex: Executor, by: string, userId: string) {
+  const rows = await ex
+    .select({ id: users.id, isServerOwner: users.isServerOwner, suspendedAt: users.suspendedAt })
+    .from(users)
+    .where(sql`${users.id} in (${by}, ${userId})`);
+  const [maker, target] = [by, userId].map((id) => rows.find((row) => row.id === id));
+  if (!maker || maker.suspendedAt || !target || target.isServerOwner) return false;
+  if (maker.isServerOwner) return true;
+  const theirs = await ex
+    .select({ workspaceId: memberships.workspaceId, role: memberships.role })
+    .from(memberships)
+    .where(and(eq(memberships.userId, userId), isNull(memberships.deactivatedAt)));
+  const managed = await ex
+    .select({ workspaceId: memberships.workspaceId })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.userId, by),
+        isNull(memberships.deactivatedAt),
+        ne(memberships.role, 'member'),
+      ),
+    );
+  const mine = new Set(managed.map((m) => m.workspaceId));
+  return theirs.every((m) => m.role !== 'owner' && mine.has(m.workspaceId));
+}
+
+/** With the account locked: replaces its unused reset links with a new one. */
+async function makeReset(tx: Executor, by: string, userId: string) {
+  if (!(await mayReset(tx, by, userId))) {
+    throw new ForbiddenError("Only the server owner can reset this person's password");
+  }
   const token = generateToken(32);
-  await db.transaction(async (tx) => {
-    const member = await manageable(tx, userId, by);
-    const [account] = await tx.select().from(users).where(eq(users.id, userId));
-    // Also where they are only a member: a reset opens the whole account.
-    if (account!.isServerOwner) {
-      throw new ForbiddenError("The server owner's password can't be reset here");
-    }
-    if (member.deactivatedAt) throw new BadRequestError('Reactivate this person first');
-    await tx
-      .delete(accountLinks)
-      .where(and(eq(accountLinks.userId, userId), isNull(accountLinks.usedAt)));
-    await tx.insert(accountLinks).values({
-      kind: 'reset',
-      tokenHash: hashToken(token),
-      userId,
-      createdBy: by.id,
-      expiresAt: new Date(Date.now() + RESET_TTL_MS),
-    });
+  await tx
+    .delete(accountLinks)
+    .where(and(eq(accountLinks.userId, userId), isNull(accountLinks.usedAt)));
+  await tx.insert(accountLinks).values({
+    kind: 'reset',
+    tokenHash: hashToken(token),
+    userId,
+    createdBy: by,
+    expiresAt: new Date(Date.now() + RESET_TTL_MS),
   });
   return { token };
 }
 
-/** What the page behind a link shows. Doesn't use it up. */
+/** A link for someone in the workspace who lost their password. */
+export async function createReset(by: SessionUser, userId: string) {
+  return db.transaction(async (tx) => {
+    const account = await lockAccount(tx, userId);
+    const member = await manageable(tx, userId, by);
+    // Also where they are only a member: a reset opens the whole account.
+    if (account.isServerOwner) {
+      throw new ForbiddenError("The server owner's password can't be reset here");
+    }
+    if (member.deactivatedAt) throw new BadRequestError('Restore this person first');
+    return makeReset(tx, by.id, userId);
+  });
+}
+
+/** The server owner's, for any account: a workspace's owner has nobody else to ask. */
+export async function createResetEverywhere(by: { id: string }, userId: string) {
+  return db.transaction(async (tx) => {
+    const account = await lockAccount(tx, userId);
+    if (account.isServerOwner) {
+      throw new ForbiddenError("The server owner's password can't be reset here");
+    }
+    if (account.suspendedAt) throw new BadRequestError('Restore this account first');
+    if ((await activeMemberships(tx, userId)) === 0) {
+      throw new BadRequestError('This account is in no workspace, so it could not sign in');
+    }
+    return makeReset(tx, by.id, userId);
+  });
+}
+
+/**
+ * What the page behind a link shows, without using it up. An invite says whether its email has an
+ * account, since whoever holds the link needs to know what to enter; creating the invite didn't.
+ */
 export async function describeLink(token: string) {
   const [link] = await db
     .select({
       kind: accountLinks.kind,
       email: sql<string>`coalesce(${accountLinks.email}, ${users.email})`,
+      workspace: workspaces.name,
+      slug: workspaces.slug,
+      userId: accountLinks.userId,
+      createdBy: accountLinks.createdBy,
     })
     .from(accountLinks)
     .leftJoin(users, eq(users.id, accountLinks.userId))
+    .leftJoin(workspaces, eq(workspaces.id, accountLinks.workspaceId))
     .where(and(eq(accountLinks.tokenHash, hashToken(token)), usable()));
   if (!link) throw new NotFoundError(GONE);
-  return link;
+  const { kind, email, workspace, slug, userId, createdBy } = link;
+  // They may have joined another workspace since the link was made.
+  if (kind === 'reset' && !(await mayReset(db, createdBy, userId!))) throw new NotFoundError(GONE);
+  const accountId = kind === 'reset' ? userId : ((await accountOf(email))?.id ?? null);
+  return { kind, email, workspace, slug, accountId };
+}
+
+async function accountOf(email: string) {
+  const [account] = await db.select({ id: users.id }).from(users).where(byEmail(email));
+  return account;
 }
 
 /**
@@ -150,35 +238,52 @@ async function consume(tx: Executor, token: string, kind: 'invite' | 'reset') {
   return link;
 }
 
-export async function join(input: { token: string; name: string; password: string }) {
-  const name = cleanPersonName(input.name);
+/** Joining with a new account: the invited email has none. */
+export async function joinWithNewAccount(input: { token: string; name: string; password: string }) {
   checkNewPassword(input.password);
   // Before hashing: scrypt is deliberately slow, and a stranger can call this.
   await describeLink(input.token);
   const passwordHash = await hashPassword(input.password);
   return db.transaction(async (tx) => {
-    const link = await consume(tx, input.token, 'invite');
-    if (!link.email || !link.workspaceId || !link.role || link.role === 'owner')
-      throw new ForbiddenError(GONE);
-    await assertEmailFree(tx, link.email);
-    const [user] = await tx.insert(users).values({ email: link.email, passwordHash }).returning();
-    const { workspaceId, role } = link;
-    await tx.insert(memberships).values({ workspaceId, userId: user!.id, role });
-    const [person] = await tx
-      .insert(assignees)
-      .values({ workspaceId, kind: 'person', name, userId: user!.id })
-      .onConflictDoNothing()
-      .returning({ id: assignees.id });
-    if (!person) throw new BadRequestError(`The name ${name} is taken. Choose another one.`);
+    const { email, workspaceId, role } = await consumeInvite(tx, input.token);
+    await assertEmailFree(tx, email);
+    const [user] = await tx.insert(users).values({ email, passwordHash }).returning();
+    await addMember(tx, { workspaceId }, user!.id, { role, name: input.name });
     return user!;
   });
 }
 
+/**
+ * Joining with the account the invited email has. The caller has proved whose it is, with a session or
+ * the password. Without a name, they keep the one they go by elsewhere.
+ */
+export async function joinWithAccount(input: { token: string; userId: string; name?: string }) {
+  return db.transaction(async (tx) => {
+    // The account first, like everything else that locks both.
+    const account = await lockAccount(tx, input.userId);
+    const { email, workspaceId, role } = await consumeInvite(tx, input.token);
+    if (account.email?.toLowerCase() !== email) throw new ForbiddenError(GONE);
+    if (account.suspendedAt) throw new ForbiddenError('This account is suspended on this server');
+    await addMember(tx, { workspaceId }, account.id, { role, name: input.name });
+    return account;
+  });
+}
+
+async function consumeInvite(tx: Executor, token: string) {
+  const { email, workspaceId, role } = await consume(tx, token, 'invite');
+  if (!email || !workspaceId || !role || role === 'owner') throw new ForbiddenError(GONE);
+  return { email, workspaceId, role };
+}
+
 export async function resetPassword(input: { token: string; password: string }) {
   checkNewPassword(input.password);
-  await describeLink(input.token);
+  const { accountId } = await describeLink(input.token);
+  if (!accountId) throw new NotFoundError(GONE);
   return db.transaction(async (tx) => {
+    await lockAccount(tx, accountId);
     const link = await consume(tx, input.token, 'reset');
+    // Again, now that nobody can add them to a workspace meanwhile.
+    if (!(await mayReset(tx, link.createdBy, link.userId!))) throw new NotFoundError(GONE);
     return setPassword(tx, link.userId!, input.password);
   });
 }

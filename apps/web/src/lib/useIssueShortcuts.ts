@@ -5,6 +5,7 @@ import { SHORTCUTS } from './shortcuts';
 import { toast } from './toast';
 import { useTRPC, useTRPCClient } from './trpc';
 import { useShortcut } from './useShortcut';
+import { appUrl } from './workspace';
 
 type ShortcutIssue = {
   id: string;
@@ -20,8 +21,7 @@ export const copyText = (text: string, what: string) =>
     () => toast.error(`Couldn't copy ${what}`),
   );
 
-export const issueUrl = (identifier: string) =>
-  new URL(`/issue/${identifier}`, window.location.origin).href;
+export const issueUrl = (identifier: string) => appUrl(`/issue/${identifier}`);
 
 /** Linear's branch name, minus the user: `tsk-12-fix-the-login-page`. */
 export function branchName(issue: { identifier: string; title: string }) {

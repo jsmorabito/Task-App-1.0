@@ -1,5 +1,5 @@
 import { Route, Routes, useLocation } from 'react-router';
-import { AuthGate } from './components/AuthGate';
+import { AuthGate, OpenHome } from './components/AuthGate';
 import { ChecklistPage } from './routes/ChecklistPage';
 import { ConnectPage } from './routes/ConnectPage';
 import { InboxPage } from './routes/InboxPage';
@@ -26,16 +26,27 @@ import { UpcomingListPage, UpcomingMonthPage } from './routes/UpcomingPage';
 import { WeekBoardPage } from './routes/WeekBoardPage';
 import { Layout } from './routes/Layout';
 import { TabsProvider } from './lib/tabs';
+import { workspaceSlug } from './lib/workspace';
 
 export function App() {
-  // Outside the gate: someone opening an invite has no account to sign in with.
-  if (useLocation().pathname === '/join') return <JoinPage />;
+  const { pathname } = useLocation();
+  if (workspaceSlug === null) {
+    // Outside the gate: someone opening an invite has no account to sign in with.
+    if (pathname === '/join') return <JoinPage />;
+    return (
+      <AuthGate>
+        <Routes>
+          {/* OAuth consent for MCP connectors (server's /oauth/authorize redirects here). */}
+          <Route path="connect" element={<ConnectPage />} />
+          <Route path="*" element={<OpenHome />} />
+        </Routes>
+      </AuthGate>
+    );
+  }
   return (
     <AuthGate>
       <TabsProvider>
         <Routes>
-          {/* OAuth consent for MCP connectors (server's /oauth/authorize redirects here). */}
-          <Route path="connect" element={<ConnectPage />} />
           <Route element={<Layout />}>
             <Route index element={<IssueListPage />} />
             <Route path="inbox/:ref?" element={<InboxPage />} />

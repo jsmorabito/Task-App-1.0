@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { workspaceHeaders, workspaceSlug } from './workspace';
 
 // Talks to the server's /auth endpoints. The session itself is an HttpOnly cookie the browser
 // manages — JavaScript here never sees a token or the password after sending it.
@@ -8,14 +9,25 @@ export type SessionUser = {
   name: string;
   email: string | null;
   role: 'owner' | 'admin' | 'member';
+  /** Runs the server; not a role in any workspace. */
+  isServerOwner: boolean;
 };
+export type MyWorkspace = { slug: string; name: string; role: SessionUser['role'] };
 export type SessionInfo = {
   authEnabled: boolean;
   authenticated: boolean;
   /** The owner is the only account and has no email yet: ask for the password alone. */
   passwordOnly: boolean;
+  /** The account's email; null when signed out, or for an owner who hasn't set one. */
+  email: string | null;
+  /** Who they are in this tab's workspace; null when they aren't in it. */
   user: SessionUser | null;
+  /** Every workspace they are in, the oldest membership first. */
+  workspaces: MyWorkspace[];
 };
+
+/** The server's answer for a workspace that doesn't exist or that they aren't in (its auth.ts). */
+export const NO_WORKSPACE = 'Workspace not found';
 
 /** React Query key for "who am I". `showLogin()` flips it to the login screen. */
 export const SESSION_KEY = ['auth', 'session'] as const;
@@ -23,7 +35,10 @@ export const SESSION_KEY = ['auth', 'session'] as const;
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
 export async function fetchSession(): Promise<SessionInfo> {
-  const res = await fetch('/auth/session', { credentials: 'same-origin' });
+  const res = await fetch('/auth/session', {
+    credentials: 'same-origin',
+    headers: workspaceHeaders(),
+  });
   const isJson = res.headers.get('content-type')?.includes('application/json');
   if (!res.ok || !isJson) throw new Error(`Couldn't reach the server (HTTP ${res.status}).`);
   return res.json();
@@ -33,6 +48,8 @@ export class LoginError extends Error {
   constructor(
     message: string,
     readonly retryAfterSeconds?: number,
+    /** Joining: the name they'd have there is taken, or they have none yet. */
+    readonly needsName = false,
   ) {
     super(message);
   }
@@ -45,8 +62,14 @@ async function post<T = unknown>(path: string, input: unknown): Promise<T> {
     credentials: 'same-origin',
     body: JSON.stringify(input),
   });
-  const body = (await res.json().catch(() => ({}))) as { error?: string; retryAfter?: number };
-  if (!res.ok) throw new LoginError(body.error ?? 'Something went wrong', body.retryAfter);
+  const body = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    retryAfter?: number;
+    needsName?: boolean;
+  };
+  if (!res.ok) {
+    throw new LoginError(body.error ?? 'Something went wrong', body.retryAfter, body.needsName);
+  }
   return body as T;
 }
 
@@ -59,9 +82,19 @@ export const changeEmail = (input: { current: string; email: string }) =>
 
 /** An invite or reset link (JoinPage). The token only ever travels in a request body. */
 export const describeLink = (token: string) =>
-  post<{ kind: 'invite' | 'reset'; email: string }>('/auth/link', { token });
-export const joinWorkspace = (input: { token: string; name: string; password: string }) =>
-  post('/auth/join', input);
+  post<{
+    kind: 'invite' | 'reset';
+    email: string;
+    /** An invite's workspace, by name. */
+    workspace: string | null;
+    /** The email has an account already, so the invite is accepted with that one. */
+    hasAccount: boolean;
+    /** Whether this browser is signed in as that person, as someone else, or not at all. */
+    signedIn: 'same' | 'other' | null;
+  }>('/auth/link', { token });
+/** With an account: its password unless signed in, and a name only if theirs is taken there. */
+export const joinWorkspace = (input: { token: string; name?: string; password?: string }) =>
+  post<{ workspace: string }>('/auth/join', input);
 export const resetPassword = (input: { token: string; password: string }) =>
   post('/auth/reset', input);
 
@@ -93,8 +126,10 @@ export function showLogin(client: QueryClient) {
     authEnabled: true,
     authenticated: false,
     // The server knows better; it is asked again below.
-    passwordOnly: !!old?.user && old.user.email === null,
+    passwordOnly: !!old?.authenticated && old.email === null,
+    email: null,
     user: null,
+    workspaces: [],
   }));
   void client.invalidateQueries({ queryKey: SESSION_KEY });
 }
@@ -114,8 +149,20 @@ const sessionQuery = { queryKey: SESSION_KEY, queryFn: fetchSession, staleTime: 
 
 export const useSession = () => useQuery(sessionQuery).data;
 
-/** The signed-in person's role; the server enforces it, this only hides what it would refuse. */
+/**
+ * What the signed-in person may do in this workspace; the server enforces it, this only hides what it
+ * would refuse. `isServerOwner`: runs the server, for the areas that aren't per person yet.
+ */
 export function useRole() {
-  const role = useSession()?.user?.role;
-  return { isOwner: role === 'owner', isAdmin: role === 'owner' || role === 'admin' };
+  const user = useSession()?.user;
+  return {
+    isAdmin: user?.role === 'owner' || user?.role === 'admin',
+    isServerOwner: !!user?.isServerOwner,
+  };
+}
+
+/** The workspace this tab shows, and every one the person can switch to. */
+export function useWorkspaces() {
+  const all = useSession()?.workspaces ?? [];
+  return { all, current: all.find((w) => w.slug === workspaceSlug) };
 }

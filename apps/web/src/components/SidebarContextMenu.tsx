@@ -28,10 +28,11 @@ import { useTabs } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { sidebarRowCls } from './SidebarSection';
 import { TeamIcon, TeamIndent } from './TeamIcon';
+import { appUrl } from '../lib/workspace';
 
 /** Copies the page's absolute URL. */
 export function copyLink(path: string) {
-  navigator.clipboard.writeText(new URL(path, window.location.origin).href).then(
+  navigator.clipboard.writeText(appUrl(path)).then(
     () => toast('Copied link'),
     () => toast.error("Couldn't copy link"),
   );

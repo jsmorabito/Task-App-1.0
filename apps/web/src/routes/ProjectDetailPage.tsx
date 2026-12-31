@@ -81,6 +81,7 @@ import {
 import { formatMonthDay } from '../lib/dates';
 import { useIsPhone } from '../lib/useViewport';
 import { useRole } from '../lib/auth';
+import { appUrl } from '../lib/workspace';
 
 /** Where "New issue" was clicked: the page header, or a milestone's group (`''` = no milestone). */
 type Creating = { milestoneId: string } | null;
@@ -204,7 +205,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   });
   const favorite = useFavoriteToggle('project', project.id);
   const on = { enabled: !phone };
-  const projectUrl = `${window.location.origin}/project/${project.id}`;
+  const projectUrl = appUrl(`/project/${project.id}`);
   useShortcut(SHORTCUTS.projectStatus, () => setPicker('status'), on);
   useShortcut(SHORTCUTS.projectInitiatives, () => setPicker('initiatives'), on);
   useShortcut(SHORTCUTS.startDate, () => setPicker('start'), on);
@@ -649,7 +650,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const TRASH_DAYS = 30;
 
 function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: boolean }) {
-  const { isOwner } = useRole();
+  const { isServerOwner } = useRole();
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).catch(() => {});
   // The dialog opens once the menu has closed: its focus return would otherwise dismiss it.
   const deleting = useRef(false);
@@ -676,7 +677,7 @@ function ProjectMenu({ onDelete, compact }: { onDelete: () => void; compact?: bo
           onDelete();
         }}
       >
-        {isOwner && (
+        {isServerOwner && (
           <DropdownMenuItem onSelect={agentPanel.open}>
             <Sparkles /> Ask agent
           </DropdownMenuItem>

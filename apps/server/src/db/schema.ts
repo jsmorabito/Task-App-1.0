@@ -297,8 +297,7 @@ export const users = pgTable(
     // but restarting with the same one doesn't undo a password changed in the app.
     seedHash: text('seed_hash'),
     // Suspended everywhere (one workspace is `memberships.deactivated_at`). Rows are never deleted, so
-    // names on old work keep resolving. The table also has `role` and `deactivated_at` for one release,
-    // for the previous version only (migration 0034).
+    // names on old work keep resolving.
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
     createdAt: createdAt(),
   },

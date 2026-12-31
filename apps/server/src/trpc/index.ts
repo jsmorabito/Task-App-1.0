@@ -19,7 +19,9 @@ import { reminderRouter } from './routers/reminder';
 import { triageRouter } from './routers/triage';
 import { triageRuleRouter } from './routers/triage-rules';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
+import { serverRouter } from './routers/server';
 import { userRouter } from './routers/user';
+import { workspaceRouter } from './routers/workspace';
 import { serverOwnerProcedure, procedure, router } from './trpc';
 
 export const appRouter = router({
@@ -44,6 +46,8 @@ export const appRouter = router({
   apiAccess: apiAccessRouter,
   agent: agentRouter,
   user: userRouter,
+  workspace: workspaceRouter,
+  server: serverRouter,
   /** Settings shows the subscribe URL. It holds a secret with no person attached, so owner only. */
   calendar: router({ feed: serverOwnerProcedure.query(() => calendarFeed()) }),
   ai: router({

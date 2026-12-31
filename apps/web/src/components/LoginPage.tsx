@@ -29,7 +29,7 @@ export function SignedOutForm({
   return (
     <div className="flex h-full items-center justify-center bg-background px-6">
       <form onSubmit={submit} className="w-full max-w-sm">
-        <h1 className="mb-1 text-xl font-semibold tracking-tight">Tasks</h1>
+        <h1 className="mb-1 text-xl font-semibold tracking-tight">Tasker</h1>
         <p className="mb-6 text-sm text-muted-foreground">{hint}</p>
         <div className="flex flex-col gap-4">{children}</div>
         {error && (

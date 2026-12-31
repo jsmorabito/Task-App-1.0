@@ -49,7 +49,7 @@ import { CustomizeSidebarDialog, SidebarMore, SidebarPages } from '../components
 import { SidebarSection } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
 import { TabBar } from '../components/TabBar';
-import { CreateWorkspaceDialog, WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
+import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { NAV_SPRITES, type NavIconName } from '../lib/pixelArt';
 import { useAgentOffered, useSidebarPages } from '../lib/sidebar';
 import { useTriageCounts } from '../lib/useTriageCounts';
@@ -135,7 +135,6 @@ export function Layout() {
   const [creatingProject, setCreatingProject] = useState(false);
   const [creatingInitiative, setCreatingInitiative] = useState(false);
   const [creatingTeam, setCreatingTeam] = useState(false);
-  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const agentOffered = useAgentOffered();
   const agentInSidebar = !!useSidebarPages()?.some((page) => page.id === 'agent' && page.visible);
@@ -251,7 +250,6 @@ export function Layout() {
         !creatingProject &&
         !creatingInitiative &&
         !creatingTeam &&
-        !creatingWorkspace &&
         !customizing &&
         !shortcutsOpen,
     },
@@ -306,7 +304,7 @@ export function Layout() {
     <>
       {pixel && skyActive && <SidebarSky />}
       <div className="flex h-7 items-center justify-between gap-1 px-2">
-        <WorkspaceSwitcher onCreate={() => setCreatingWorkspace(true)} />
+        <WorkspaceSwitcher />
         <div className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -583,7 +581,6 @@ export function Layout() {
 
       <BottomTabBar
         onCreateIssue={() => setCreating(true)}
-        onCreateWorkspace={() => setCreatingWorkspace(true)}
         onCustomize={() => setCustomizing(true)}
         onSearch={() => openPalette()}
       />
@@ -597,7 +594,6 @@ export function Layout() {
         onCreateProject={() => setCreatingProject(true)}
         onCreateInitiative={() => setCreatingInitiative(true)}
         onCreateTeam={() => setCreatingTeam(true)}
-        onCreateWorkspace={() => setCreatingWorkspace(true)}
         onShowShortcuts={() => setShortcutsOpen(true)}
         onCustomizeSidebar={() => setCustomizing(true)}
       />
@@ -623,7 +619,6 @@ export function Layout() {
       )}
       {creatingTeam && <CreateTeamDialog onClose={() => setCreatingTeam(false)} />}
       {customizing && <CustomizeSidebarDialog onClose={() => setCustomizing(false)} />}
-      {creatingWorkspace && <CreateWorkspaceDialog onClose={() => setCreatingWorkspace(false)} />}
     </div>
   );
 }

@@ -18,12 +18,14 @@ export function withoutBase(pathname: string, base: string): string | null {
 
 /**
  * Where an address without a workspace leads: the first one, for links saved before there were several.
- * null for the pages that stand outside any (`/join`, `/connect`) and for the app itself (`/`), which
+ * null for the pages that stand outside any (`/join`, `/connect`, `/new-workspace`) and for the app itself (`/`), which
  * opens the workspace last used.
  */
 export function oldLinkTarget(pathname: string): string | null {
   if (slugIn(pathname) !== null) return null;
-  return /^\/(join|connect|w)?\/?$/.test(pathname) ? null : `${baseOf(FIRST_SLUG)}${pathname}`;
+  return /^\/(join|connect|new-workspace|w)?\/?$/.test(pathname)
+    ? null
+    : `${baseOf(FIRST_SLUG)}${pathname}`;
 }
 
 /** An address suggested from a workspace's name: "Café & Co" → `cafe-co`. */

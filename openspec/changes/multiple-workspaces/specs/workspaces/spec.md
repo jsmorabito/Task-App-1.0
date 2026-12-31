@@ -8,12 +8,12 @@ Lets one server hold several separate workspaces, each with its own people, team
 
 ### Requirement: Create a workspace
 
-Anyone signed in SHALL be able to create a workspace with a name and an address. The creator SHALL become its owner, and SHALL be its only member. It SHALL start with one team, so issues can be created at once. The address SHALL be suggested from the name, contain only lowercase letters, digits and hyphens, be unique on the server, and not change afterwards; the dialog SHALL say so. The owner and admins SHALL be able to rename the workspace.
+Anyone signed in SHALL be able to create a workspace with a name and an address. The creator SHALL become its owner, and SHALL be its only member. It SHALL start with one team, so issues can be created at once. The address SHALL be suggested from the name, contain only lowercase letters, digits and hyphens, be unique on the server, and not change afterwards; the page SHALL say so. After creating, when sign-in is on, the creator SHALL be offered to invite people, which they can skip. The owner and admins SHALL be able to rename the workspace.
 
 #### Scenario: Create
 
 - **WHEN** Sam, a member of "Tasks", creates "Acme" with the address `acme`
-- **THEN** Sam lands in Acme as its owner, it has one team and no issues, and nobody else is in it
+- **THEN** Sam is offered to invite people to Acme, and then lands in it as its owner, it has one team and no issues, and nobody else is in it
 
 #### Scenario: Address taken
 

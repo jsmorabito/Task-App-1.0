@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs Task App on your own server. Guide: docs/self-hosting.md
+# Runs Tasker on your own server. Guide: docs/self-hosting.md
 #
 #   ./taskapp setup             ask for the address and a password, write .env, start
 #   ./taskapp backup            save the database to backups/ (keeps the newest KEEP_BACKUPS, 14)
@@ -100,7 +100,7 @@ restore() {
   compose exec -T db pg_restore -U taskapp -d taskapp_new --no-owner --exit-on-error < "$file" ||
     { sql postgres 'drop database taskapp_new with (force)'; die "That file could not be restored. Nothing was changed."; }
   [ "$(sql taskapp_new "select to_regclass('drizzle.__drizzle_migrations') is not null")" = "t" ] ||
-    { sql postgres 'drop database taskapp_new with (force)'; die "That is not a Task App backup. Nothing was changed."; }
+    { sql postgres 'drop database taskapp_new with (force)'; die "That is not a Tasker backup. Nothing was changed."; }
   compose stop app
   # The replaced data stays as taskapp_before_restore until the next restore.
   sql postgres 'drop database if exists taskapp_before_restore with (force)'

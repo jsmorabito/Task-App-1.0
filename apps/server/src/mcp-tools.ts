@@ -43,7 +43,7 @@ export function createMcpServer(actor: () => Promise<PersonActor>, slug?: string
     env.PUBLIC_BASE_URL && slug
       ? `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/w/${slug}`
       : env.PUBLIC_BASE_URL;
-  const server = new McpServer({ name: 'task-app', version: '0.1.0' });
+  const server = new McpServer({ name: 'task-app', title: 'Tasker', version: '0.1.0' });
   for (const t of TOOLS) {
     const run = async (args: Record<string, unknown>) => {
       const who = await actor();

@@ -126,7 +126,7 @@ export async function renderCalendarFeed(
   const isFirst = workspace.workspaceId === FIRST_WORKSPACE.workspaceId;
   return renderCalendar(await listCalendarEntries(workspace), {
     // Told apart in the calendar app's list; the first keeps the name it was subscribed under.
-    name: isFirst ? 'Task App' : `Task App: ${workspace.name}`,
+    name: isFirst ? 'Tasker' : `Tasker: ${workspace.name}`,
     baseUrl: `${origin}/w/${workspace.slug}`,
     now,
   });

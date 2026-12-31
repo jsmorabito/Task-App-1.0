@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A personal, local-first, open-source Linear alternative. People can be invited to a workspace, and can create their own. Goals that shape decisions:
+**Tasker** (the name on screen; packages, database and repo keep `task-app`): a personal, local-first, open-source Linear alternative. People can be invited to a workspace, and can create their own. Goals that shape decisions:
 Linear-style data model and speed, lots of integrations with the owner's other apps (Mail, Trainer, News),
 local LLMs (Ollama / LM Studio), and Obsidian. The server is meant to run on the owner's Mac (so it can reach
 Ollama and the vault), optionally reached from a phone over Tailscale.
@@ -164,7 +164,7 @@ fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can cr
   elsewhere is `appUrl('/issue/TSK-12')`, never `location.origin + path`**, and any `fetch` to the API sends `workspaceHeaders()`.
   localStorage that belongs to a workspace (tabs, open chats, recent issues, folded rows) uses `workspaceKey()`; theme and sidebar
   size are shared. Links without a workspace redirect to `/w/main`; `/` opens the one last used. `/join` and `/connect` stand outside
-  any (no `basename`, no header).
+  any (no `basename`, no header). `/new-workspace` works in both; it and `/invite` (the step after creating) stand outside the tabs and `Layout`.
 - The Obsidian _plugin_ setting still reaches only the first workspace, so it is hidden in the others.
 - In a test, pick a team with `listTeams(USER)`, not `select().from(teams)`: other tests leave other workspaces behind.
 

@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { fetchSession, logout, SESSION_KEY, signedOut, useSession } from '../lib/auth';
 import { homeWorkspace, openWorkspace, rememberWorkspace, workspaceSlug } from '../lib/workspace';
 import { baseOf } from '../lib/workspacePath';
 import { LoginPage } from './LoginPage';
-import { CreateWorkspaceDialog } from './WorkspaceSwitcher';
 
 /**
  * Shows the app, or the login screen when the server wants a sign-in and there isn't one, or that the
@@ -47,7 +46,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
 function NoAccess() {
   const queryClient = useQueryClient();
   const session = useSession();
-  const [creating, setCreating] = useState(false);
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => signedOut(queryClient) });
   return (
     <div className="flex h-full items-center justify-center bg-background px-6">
@@ -69,7 +67,9 @@ function NoAccess() {
             </Button>
           ))}
           {session?.workspaces.length === 0 && (
-            <Button onClick={() => setCreating(true)}>Create workspace</Button>
+            <Button asChild>
+              <a href="/new-workspace">Create workspace</a>
+            </Button>
           )}
           {session?.authEnabled && (
             <Button variant="ghost" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
@@ -78,7 +78,6 @@ function NoAccess() {
           )}
         </div>
       </div>
-      {creating && <CreateWorkspaceDialog onClose={() => setCreating(false)} />}
     </div>
   );
 }

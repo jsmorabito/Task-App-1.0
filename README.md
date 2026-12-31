@@ -1,4 +1,4 @@
-# Tasks
+# Tasker
 
 A personal, open-source, local-first take on Linear — built to plug into your other apps, local LLMs, and Obsidian.
 
@@ -100,8 +100,8 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
    ```bash
    CLOUD_DATABASE_URL='<the session pooler string>' ./scripts/push-db-to-cloud.sh
    ```
-   then restart the web service. This _replaces_ Task App's tables in that database; it refuses to run against a database
-   that has other tables in it or lacks Task App's migration history.
+   then restart the web service. This _replaces_ Tasker's tables in that database; it refuses to run against a database
+   that has other tables in it or lacks Tasker's migration history.
 7. Open the service's `https://….onrender.com` URL and sign in.
 
 **Supabase details**
@@ -123,7 +123,7 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 - _Webhooks_ (Mail, News, Trainer, scripts): `POST https://<host>/webhooks/generic` with `Authorization: Bearer <API_TOKEN>`.
 - _Claude (web, desktop, phone):_ Claude → Settings → Connectors → **Add custom connector**, URL
   `https://<host>/mcp/<workspace>` (Settings → Claude shows it). Each workspace has its own; at plain `/mcp` you pick one
-  when you approve. Claude sends you to Task App to sign in and **Allow** it (OAuth); Settings → Claude lists
+  when you approve. Claude sends you to Tasker to sign in and **Allow** it (OAuth); Settings → Claude lists
   connected apps and disconnects them. Every Claude app on your account then has the tools.
 - _Claude Code:_ `claude mcp add --transport http task-app https://<host>/mcp --header "Authorization: Bearer <API_TOKEN>"`
   (stateless HTTP; the same tools as the local server). Leave out `--header` to sign in with OAuth instead.

@@ -217,7 +217,7 @@ function get(url: URL, signal: AbortSignal, accept = 'text/html,application/xhtm
         lookup: open ? publicLookup : undefined,
         headers: {
           accept,
-          'user-agent': 'TaskApp link preview',
+          'user-agent': 'Tasker link preview',
         },
       },
       resolve,

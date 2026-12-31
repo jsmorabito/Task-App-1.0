@@ -2,6 +2,7 @@ import { Route, Routes, useLocation } from 'react-router';
 import { AuthGate, OpenHome } from './components/AuthGate';
 import { ChecklistPage } from './routes/ChecklistPage';
 import { ConnectPage } from './routes/ConnectPage';
+import { CreateWorkspacePage } from './routes/CreateWorkspacePage';
 import { InboxPage } from './routes/InboxPage';
 import { TriagePage } from './routes/TriagePage';
 import { InitiativeDetailPage } from './routes/InitiativeDetailPage';
@@ -20,6 +21,7 @@ import { ProjectListPage } from './routes/ProjectListPage';
 import { TeamListPage } from './routes/TeamListPage';
 import { TeamSettingsPage } from './routes/TeamSettingsPage';
 import { TrashPage } from './routes/TrashPage';
+import { InvitePage } from './routes/InvitePage';
 import { JoinPage } from './routes/JoinPage';
 import { LabelSettingsPage } from './routes/LabelSettingsPage';
 import { SettingsPage } from './routes/SettingsPage';
@@ -39,10 +41,16 @@ export function App() {
         <Routes>
           {/* OAuth consent for MCP connectors (server's /oauth/authorize redirects here). */}
           <Route path="connect" element={<ConnectPage />} />
+          {/* For someone who is in no workspace yet. */}
+          <Route path="new-workspace" element={<CreateWorkspacePage />} />
           <Route path="*" element={<OpenHome />} />
         </Routes>
       </AuthGate>
     );
+  }
+  // Outside the tabs: neither is a page to keep open.
+  if (pathname === '/new-workspace' || pathname === '/invite') {
+    return <AuthGate>{pathname === '/invite' ? <InvitePage /> : <CreateWorkspacePage />}</AuthGate>;
   }
   return (
     <AuthGate>

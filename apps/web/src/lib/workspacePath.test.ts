@@ -29,7 +29,7 @@ test('a path loses its workspace, and only its own', () => {
 test('a link without a workspace opens the first one', () => {
   assert.equal(oldLinkTarget('/issue/TSK-12'), '/w/main/issue/TSK-12');
   assert.equal(oldLinkTarget('/week'), '/w/main/week');
-  for (const path of ['/', '/join', '/connect', '/w', '/w/', '/w/acme/week']) {
+  for (const path of ['/', '/join', '/connect', '/new-workspace', '/w', '/w/', '/w/acme/week']) {
     assert.equal(oldLinkTarget(path), null, path);
   }
 });

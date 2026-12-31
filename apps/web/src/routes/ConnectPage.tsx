@@ -89,7 +89,7 @@ export function ConnectPage() {
         ) : (
           <>
             <ShieldCheck className="size-6 text-primary" aria-hidden />
-            <h1 className="mt-3 text-base font-semibold">Connect {name} to Tasks?</h1>
+            <h1 className="mt-3 text-base font-semibold">Connect {name} to Tasker?</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {name} will be able to read and change the tasks of one workspace: list, create and
               update issues, projects and initiatives, comment, and set reminders. Its changes show
@@ -126,7 +126,7 @@ export function ConnectPage() {
             {stranded ? (
               <p role="status" className="mt-3 text-sm">
                 Approved here, but this window didn't go back to {name}. If {name} doesn't show
-                Tasks as connected, start again from {name} and open this page in the browser where
+                Tasker as connected, start again from {name} and open this page in the browser where
                 you're signed in to it.
               </p>
             ) : (
@@ -164,7 +164,7 @@ export function ConnectPage() {
             </div>
             {!busy && (
               <p className="mt-4 text-xs text-muted-foreground phone:hidden">
-                In the installed Tasks app, not your browser?{' '}
+                In the installed Tasker app, not your browser?{' '}
                 <Button
                   variant="link"
                   className="h-auto p-0 text-xs"

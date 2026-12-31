@@ -92,8 +92,8 @@ export async function agentStatus(user: Pick<SessionUser, 'isServerOwner'>) {
         provider: config.provider,
         missing: [],
         hint: login.expiresAt
-          ? 'The Claude sign-in has expired. Run `claude login` on the machine running Task App, then reopen this panel.'
-          : 'Claude Code is not signed in. Run `claude login` on the machine running Task App (or set CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`), then reopen this panel.',
+          ? 'The Claude sign-in has expired. Run `claude login` on the machine running Tasker, then reopen this panel.'
+          : 'Claude Code is not signed in. Run `claude login` on the machine running Tasker (or set CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`), then reopen this panel.',
       };
     }
   }

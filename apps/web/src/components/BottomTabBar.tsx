@@ -82,12 +82,10 @@ const linkCls =
  */
 export function BottomTabBar({
   onCreateIssue,
-  onCreateWorkspace,
   onCustomize,
   onSearch,
 }: {
   onCreateIssue: () => void;
-  onCreateWorkspace: () => void;
   onCustomize: () => void;
   onSearch: () => void;
 }) {
@@ -171,7 +169,7 @@ export function BottomTabBar({
             next();
           }}
         >
-          <WorkspaceMenuItems onCreate={() => (afterClose.current = onCreateWorkspace)} />
+          <WorkspaceMenuItems />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onSearch}>
             <Search /> Search

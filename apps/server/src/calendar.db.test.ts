@@ -63,7 +63,7 @@ test(
       assert.equal(other.status, 200);
       assert.ok(other.text.includes(`Acme due ${stamp}`) && !other.text.includes('Main due'));
       assert.ok(other.text.includes(`https://tasks.example.com/w/${slug}/issue/TSK-`));
-      assert.ok(other.text.includes('X-WR-CALNAME:Task App: Acme'));
+      assert.ok(other.text.includes('X-WR-CALNAME:Tasker: Acme'));
     });
 
     await t.test(

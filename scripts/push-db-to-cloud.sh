@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies your LOCAL database into the HOSTED one, replacing Task App's tables there.
+# Copies your LOCAL database into the HOSTED one, replacing Tasker's tables there.
 # Use it once, right after the first deploy, to bring your existing tasks with you.
 #
 #   CLOUD_DATABASE_URL='postgres://user:pass@host:5432/postgres' ./scripts/push-db-to-cloud.sh
@@ -10,7 +10,7 @@
 # It copies the schema, the data, and Drizzle's migration history together, so the app boots
 # against it without re-running or conflicting with migrations.
 #
-# Safety: it refuses to touch a database that holds tables which are not Task App's. That is the
+# Safety: it refuses to touch a database that holds tables which are not Tasker's. That is the
 # guard against pointing it at another app's database (say, Trainer's) by mistake, where the
 # replace below would drop same-named tables.
 set -euo pipefail
@@ -31,13 +31,13 @@ LIST_TABLES="select tablename from pg_tables where schemaname = 'public' order b
 local_tables="$(docker exec "$LOCAL_CONTAINER" psql -U postgres -d "$LOCAL_DB" -At -c "$LIST_TABLES")"
 cloud_tables="$(docker exec -i "$LOCAL_CONTAINER" psql -v ON_ERROR_STOP=1 -At "$CLOUD_DATABASE_URL" -c "$LIST_TABLES")"
 
-# A database that already has tables must be one Task App created — which always leaves
+# A database that already has tables must be one Tasker created — which always leaves
 # Drizzle's migration history behind. Matching table names alone is not proof (another app can
 # have a "projects" table too).
 has_history="$(docker exec -i "$LOCAL_CONTAINER" psql -v ON_ERROR_STOP=1 -At "$CLOUD_DATABASE_URL" -c "select to_regclass('drizzle.__drizzle_migrations') is not null")"
 if [ -n "$cloud_tables" ] && [ "$has_history" != "t" ]; then
   echo
-  echo "REFUSING: that database already has tables, but none of Task App's migration history:"
+  echo "REFUSING: that database already has tables, but none of Tasker's migration history:"
   echo "  $(echo $cloud_tables)"
   echo "It looks like another app's database. Nothing was changed."
   echo "Use an empty database instead (for Supabase, a new project)."
@@ -54,14 +54,14 @@ for table in $cloud_tables; do
 done
 if [ -n "$foreign" ]; then
   echo
-  echo "REFUSING: that database contains tables that are not part of Task App:"
+  echo "REFUSING: that database contains tables that are not part of Tasker:"
   echo "  $foreign"
   echo "It looks like another app's database. Nothing was changed."
   echo "Use an empty database instead (for Supabase, a new project)."
   exit 1
 fi
 
-echo "This will REPLACE Task App's tables there with a copy of your local $LOCAL_DB database."
+echo "This will REPLACE Tasker's tables there with a copy of your local $LOCAL_DB database."
 if [ "${CONFIRM:-}" != "replace" ]; then
   read -r -p "Type replace to continue: " answer
   [ "$answer" = "replace" ] || { echo "Aborted."; exit 1; }

@@ -1,4 +1,4 @@
-# Task App on your own server: the app, its database and (optionally) HTTPS. `./taskapp setup` writes the
+# Tasker on your own server: the app, its database and (optionally) HTTPS. `./taskapp setup` writes the
 # .env it reads and starts it. Guide: docs/self-hosting.md. (The docker-compose.yaml at the root is for development only.)
 name: taskapp-selfhost
 

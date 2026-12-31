@@ -45,7 +45,7 @@ function defaultTitle(path: string): string {
   const issue = pathname.match(/^\/issue\/([^/]+)$/);
   if (issue) return safeDecodeURIComponent(issue[1]);
   if (pathname.startsWith('/project/')) return 'Project';
-  return 'Tasks';
+  return 'Tasker';
 }
 
 function currentPath() {
@@ -176,9 +176,9 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   // The browser's own tab, history and bookmarks say which page this is.
   const activeTitle = state.tabs.find((t) => t.id === state.activeId)?.title;
   useEffect(() => {
-    document.title = activeTitle ? `${activeTitle} · Tasks` : 'Tasks';
+    document.title = activeTitle ? `${activeTitle} · Tasker` : 'Tasker';
     return () => {
-      document.title = 'Tasks';
+      document.title = 'Tasker';
     };
   }, [activeTitle]);
 

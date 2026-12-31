@@ -77,7 +77,7 @@ export function JoinPage() {
             {authErrorText(link.error)}
           </p>
           <Button variant="outline" asChild>
-            <a href="/">Go to Tasks</a>
+            <a href="/">Go to Tasker</a>
           </Button>
         </div>
       </div>

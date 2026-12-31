@@ -4,7 +4,7 @@ import { baseOf, FIRST_SLUG, oldLinkTarget, slugIn, withoutBase } from './worksp
 // loaded: switching is a full page load, so nothing of the previous one (cached data, a streaming chat,
 // module state) can stay behind.
 
-/** The current workspace's address; null on the pages outside any (`/join`, `/connect`, `/`). */
+/** The current workspace's address; null on the pages outside any (`/join`, `/connect`, `/new-workspace`, `/`). */
 export const workspaceSlug = slugIn(window.location.pathname);
 
 /** The router's `basename`: routes and `<Link>`s don't mention the workspace. */
@@ -29,10 +29,10 @@ export const routePath = (pathname: string) => withoutBase(pathname, basePath);
 export const workspaceKey = (key: string) =>
   workspaceSlug === null || isFirstWorkspace ? key : `${key}:${workspaceSlug}`;
 
-export function openWorkspace(slug: string, { replace = false } = {}) {
-  const url = `${baseOf(slug)}/`;
+export function openWorkspace(slug: string, { replace = false, path = '/' } = {}) {
+  const url = baseOf(slug) + path;
   if (replace) return window.location.replace(url);
-  // Back may bring this page back as it was left: a dialog still "Creating…", an old list of workspaces.
+  // Back may bring this page back as it was left: a form still "Creating…", an old list of workspaces.
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) window.location.reload();
   });

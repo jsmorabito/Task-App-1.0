@@ -118,7 +118,6 @@ export function CommandPalette({
   onCreateProject,
   onCreateInitiative,
   onCreateTeam,
-  onCreateWorkspace,
   onShowShortcuts,
   onCustomizeSidebar,
 }: {
@@ -130,7 +129,6 @@ export function CommandPalette({
   onCreateProject: () => void;
   onCreateInitiative: () => void;
   onCreateTeam: () => void;
-  onCreateWorkspace: () => void;
   onShowShortcuts: () => void;
   onCustomizeSidebar: () => void;
 }) {
@@ -346,8 +344,7 @@ export function CommandPalette({
       label: 'New workspace',
       keywords: ['new', 'add', 'create', 'workspace'],
       Icon: Building2,
-      opensDialog: true,
-      run: onCreateWorkspace,
+      run: () => navigate('/new-workspace'),
     },
     ...(agentOffered
       ? [

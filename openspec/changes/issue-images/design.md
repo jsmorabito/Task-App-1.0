@@ -26,7 +26,7 @@ See proposal.md for motivation and phases.
 
 ### 1. Bytes in Postgres (`bytea`), behind `services/images.ts`
 
-`issue_images(id uuid pk, workspace_id → workspaces, mime text, bytes bytea, source text, user_id → users, created_at)`.
+`issue_images(id uuid pk, workspace_id → workspaces, mime text, bytes bytea, source text, user_id → users, unused_since, created_at)`.
 Only `services/images.ts` touches the table, so another backend replaces that one file.
 
 - _Why:_ it is the only option that works unchanged local-first, hosted (ephemeral disk), self-hosted (its backup is a
@@ -87,10 +87,16 @@ all go through `lib/markdown/imageUpload.ts`.
 
 ### 6. Cleanup: a reference scan in `trash-runtime`
 
-`sweepOrphanImagesEverywhere()` (hourly, with the existing purge): delete images older than 24h whose id appears in none of
-`issues.description`, `comments.body`, `recurring_issues.description` and `issue_history` (whose snapshots keep earlier
-descriptions). Trashed issues still count. A purged issue's images go at the next sweep, unless other text uses them, with no
-bookkeeping in the purge itself.
+`deleteUnusedImagesEverywhere()` (hourly, with the existing purge) looks for ids in every text whose images are shown
+(`IMAGE_TEXTS`: issue, recurring issue, project, milestone and initiative descriptions, issue and project comments, project
+updates), whatever the workspace, trashed ones included. An image found in none gets `unused_since`; one found again loses it;
+one unused for 24 hours is deleted.
+
+- _Why count from when it became unused, not from the upload:_ an old image cut from one issue to be pasted into another is
+  unused for a moment, and a cleanup in between would delete it.
+- History isn't scanned: it says only that a description changed, not what it said.
+- A purged issue's images need no bookkeeping in the purge itself.
+- A unit test fails when a new `description` or `body` column is neither scanned nor named as plain text.
 
 ### 7. Obsidian: attachment files are a derived view
 

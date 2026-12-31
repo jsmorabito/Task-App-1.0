@@ -1,3 +1,4 @@
+import { deleteUnusedImagesEverywhere } from './images';
 import { purgeDeletedIssuesEverywhere, TRASH_RETENTION_DAYS } from './issues';
 import { purgeDeletedProjectsEverywhere } from './projects';
 
@@ -20,6 +21,11 @@ function run() {
         console.log(`Deleted ${n} project(s) in the trash for over ${TRASH_RETENTION_DAYS} days`);
     })
     .catch((err) => console.error('purgeDeletedProjectsEverywhere failed', err));
+  deleteUnusedImagesEverywhere()
+    .then((n) => {
+      if (n) console.log(`Deleted ${n} image(s) no longer used in any text`);
+    })
+    .catch((err) => console.error('deleteUnusedImagesEverywhere failed', err));
 }
 
 export function startTrashRuntime() {

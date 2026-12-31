@@ -569,6 +569,8 @@ export const issueImages = pgTable('issue_images', {
   mime: text('mime').notNull(),
   // Read only to serve the image.
   bytes: bytea('bytes').notNull(),
+  // Since when no text refers to it, as the hourly cleanup found; null while some does.
+  unusedSince: timestamp('unused_since', { withTimezone: true }),
   source: text('source').notNull(),
   userId: uuid('user_id').references(() => users.id),
   createdAt: createdAt(),

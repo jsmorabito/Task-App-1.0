@@ -131,15 +131,21 @@ image no longer exists SHALL show a placeholder with its alt text, not a broken 
 
 ### Requirement: Clean up unused images
 
-The system SHALL delete an image that no issue description or comment refers to, once it is more than 24 hours old (so a
-draft still being written is kept). The images of an issue deleted for good go the same way. Images of
-an issue in the trash SHALL be kept, and come back with a restore. An image that another issue's text still refers
-to SHALL NOT be deleted with the issue that first uploaded it.
+The system SHALL delete an image once no text has referred to it for 24 hours. Every text that shows images counts, in any
+workspace: descriptions of issues, recurring issues, projects, milestones and initiatives, comments and project updates. The time
+SHALL count from when the image was found unused, not from its upload, and start over when a text refers to it again. The images
+of an issue deleted for good go the same way. Images of an issue in the trash SHALL be kept, and come back with a restore. An
+image that another text still refers to SHALL NOT be deleted with the issue that first uploaded it.
 
 #### Scenario: Pasted then removed
 
 - **WHEN** an image was pasted, its reference was then deleted from the text, and a day has passed
 - **THEN** the next cleanup deletes the image
+
+#### Scenario: Moved to another issue
+
+- **WHEN** an old image is cut from one issue, a cleanup runs, and it is then pasted into another within the day
+- **THEN** the image is kept
 
 #### Scenario: Draft in progress
 
@@ -149,7 +155,7 @@ to SHALL NOT be deleted with the issue that first uploaded it.
 #### Scenario: Issue deleted for good
 
 - **WHEN** an issue is permanently deleted (or purged after its time in the trash)
-- **THEN** the next cleanup deletes the images that only it used
+- **THEN** the images that only it used are deleted about a day later
 
 #### Scenario: Issue in the trash
 

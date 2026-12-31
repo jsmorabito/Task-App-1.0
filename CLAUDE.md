@@ -648,7 +648,9 @@ Pasted, dropped or picked images in issue descriptions and comments. The bytes a
   and an insertion without focus saves itself (`imagesAdded`, like `taskToggled`).
 - Uploading is opt-in per editor (`images`); every editor draws references. Text shown outside one goes through `CommentBody` /
   `splitImages`, a one-line preview through `nameImages`.
-- Not built yet: removing unused images, Obsidian (a note shows the bare reference), images over MCP. Plan: the OpenSpec change `issue-images`.
+- **Unused images are deleted** by the hourly trash job (`deleteUnusedImagesEverywhere`) a day after the last text let go of them. It scans
+  `IMAGE_TEXTS`: a new Markdown column must be added there, or its images disappear (`images.test.ts` checks `description` / `body` columns).
+- Not built yet: Obsidian (a note shows the bare reference), images over MCP. Plan: the OpenSpec change `issue-images`.
 
 ### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
 

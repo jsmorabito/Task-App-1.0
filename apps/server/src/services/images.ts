@@ -1,10 +1,30 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { credit, type Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { personIn } from './users';
 
 const { issueImages } = schema;
+
+/**
+ * Every text whose images the web app shows: descriptions, comments and updates, in the trash too. An
+ * image that none of them refers to is deleted, so **a new Markdown column must be added here**
+ * (images.test.ts fails for one that is neither here nor named there as plain text).
+ */
+export const IMAGE_TEXTS = [
+  schema.issues.description,
+  schema.comments.body,
+  schema.recurringIssues.description,
+  schema.projects.description,
+  schema.projectComments.body,
+  schema.projectUpdates.body,
+  schema.projectMilestones.description,
+  schema.initiatives.description,
+];
+
+/** How long an image stays after the last text let go of it: long enough to cut it from one issue and
+ * paste it into another, or to finish a draft. */
+export const UNUSED_IMAGE_MS = 24 * 60 * 60_000;
 
 /** The web shrinks photos before sending them, so this is far above what it uploads. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -51,4 +71,38 @@ export async function openImage(id: string, accountId: string) {
     .where(eq(issueImages.id, id));
   if (!file) throw new NotFoundError('Image not found');
   return file;
+}
+
+/**
+ * Deletes the images of all workspaces that no text has referred to for `UNUSED_IMAGE_MS`. The time
+ * counts from the first cleanup that found one unused, not from its upload: an old image being moved
+ * is unused for a moment too. A use found in any workspace keeps it.
+ */
+export async function deleteUnusedImagesEverywhere(now = new Date()) {
+  const ids = IMAGE_TEXTS.map(
+    (text) => sql`
+      select (regexp_matches(lower(${text}), '/files/([0-9a-f-]{36})', 'g'))[1]
+      from ${text.table} where ${text} ilike '%/files/%'`,
+  );
+  const used = sql`${issueImages.id}::text in (${sql.join(ids, sql` union all `)})`;
+  return db.transaction(async (tx) => {
+    await tx
+      .update(issueImages)
+      .set({ unusedSince: null })
+      .where(and(isNotNull(issueImages.unusedSince), used));
+    const deleted = await tx
+      .delete(issueImages)
+      .where(
+        and(
+          lt(issueImages.unusedSince, new Date(now.getTime() - UNUSED_IMAGE_MS)),
+          sql`not ${used}`,
+        ),
+      )
+      .returning({ id: issueImages.id });
+    await tx
+      .update(issueImages)
+      .set({ unusedSince: now })
+      .where(and(isNull(issueImages.unusedSince), sql`not ${used}`));
+    return deleted.length;
+  });
 }

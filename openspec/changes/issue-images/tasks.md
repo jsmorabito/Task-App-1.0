@@ -18,7 +18,7 @@
 
 ## 3. Phase 2 — Orphan cleanup
 
-- [ ] 3.1 Implement `sweepOrphanImagesEverywhere()` (24h grace; keeps ids found in any issue or recurring description, comment or history row, trashed issues included) and run it from `trash-runtime.ts`; verify with a DB test: unreferenced old image deleted, referenced kept, fresh kept, trashed issue's kept, purged issue's gone
+- [x] 3.1 Implement `deleteUnusedImagesEverywhere()` (24h since found unused; every text in `IMAGE_TEXTS`, trashed ones included) and run it from `trash-runtime.ts`; verify with `images.db.test.ts`: unused deleted after a day, each kind of text keeps its image, a moved one kept, trashed kept, purged gone, shared kept
 
 ## 4. Phase 3 — Obsidian
 

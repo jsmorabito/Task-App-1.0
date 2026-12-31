@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sniffImage } from './images';
+import { getTableColumns, getTableName, is } from 'drizzle-orm';
+import { PgTable } from 'drizzle-orm/pg-core';
+import { schema } from '../db';
+import { IMAGE_TEXTS, sniffImage } from './images';
 
 const file = (...parts: (string | number[])[]) =>
   Buffer.concat(
@@ -29,4 +32,16 @@ test('sniffImage: anything else is refused', () => {
   ]) {
     assert.equal(sniffImage(file(other)), null, JSON.stringify(other));
   }
+});
+
+test('IMAGE_TEXTS: every description and body, or the cleanup would delete images it shows', () => {
+  // Shown as plain text, never through the Markdown editor.
+  const plain = ['labels.description', 'issue_resources.description'];
+  const all = Object.values(schema)
+    .filter((t) => is(t, PgTable))
+    .flatMap((t) => Object.values(getTableColumns(t as PgTable)))
+    .filter((c) => ['description', 'body'].includes(c.name))
+    .map((c) => `${getTableName(c.table)}.${c.name}`);
+  const scanned = IMAGE_TEXTS.map((c) => `${getTableName(c.table)}.${c.name}`);
+  assert.deepEqual([...scanned, ...plain].sort(), all.sort());
 });

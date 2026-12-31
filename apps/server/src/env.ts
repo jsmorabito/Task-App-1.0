@@ -50,6 +50,8 @@ const schema = z.object({
   ANTHROPIC_API_KEY: optional,
   // Triage suggestions (services/triage-suggestions.ts) use the agent's model; `off` disables them.
   TRIAGE_SUGGESTIONS: z.preprocess((v) => v || undefined, z.enum(['on', 'off']).default('on')),
+  // Whether Settings → Server may ask GitHub for new releases (services/updates.ts).
+  UPDATE_CHECK: z.preprocess((v) => v || undefined, z.enum(['on', 'off']).default('on')),
 });
 
 export const env = schema.parse(process.env);

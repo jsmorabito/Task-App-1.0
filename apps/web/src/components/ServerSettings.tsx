@@ -11,12 +11,67 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SETTINGS_TITLE } from '../lib/settingsPages';
 import { useTRPC, type RouterOutputs } from '../lib/trpc';
+import { AgentMarkdown } from './AgentPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { joinUrl, OneTimeLink } from './PeopleSettings';
 
 type Account = RouterOutputs['server']['overview']['accounts'][number];
 
+const STATUS: Record<RouterOutputs['server']['updates']['status'], string> = {
+  off: 'Not checking for updates',
+  failed: "Couldn't check for updates",
+  current: 'Up to date',
+  outdated: 'Update available',
+};
+
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/** Which version this server runs, and what is new in the releases since. */
+function VersionInfo() {
+  const trpc = useTRPC();
+  const { data } = useQuery(trpc.server.updates.queryOptions());
+  if (!data) return null;
+  const newest = data.newer[0];
+  return (
+    <div className="mb-6">
+      <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">Version</h3>
+      <div className="rounded-md border border-border px-3 py-2 text-sm">
+        <p>
+          Tasker {data.current}
+          <span className="ml-2 text-xs text-muted-foreground">{STATUS[data.status]}</span>
+        </p>
+        {newest && (
+          <>
+            <p className="mt-2 font-medium">Tasker {newest.version} is out</p>
+            <p className="text-muted-foreground">
+              To install it, run <code className="text-xs">./taskapp update</code> in the{' '}
+              <code className="text-xs">selfhost</code> folder on the server. It makes a backup
+              first.
+            </p>
+            {data.newer.map((r) => (
+              <details key={r.version} open={r === newest} className="mt-3">
+                <summary className="cursor-pointer text-muted-foreground">
+                  What's new in {r.version}
+                </summary>
+                <div className="mt-2">
+                  <AgentMarkdown text={r.notes} />
+                  <a
+                    href={r.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-block text-primary underline"
+                  >
+                    See it on GitHub
+                  </a>
+                </div>
+              </details>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** Settings → Server, for whoever runs it: every workspace and account, never what is in them. */
 export function ServerSection() {
@@ -61,6 +116,7 @@ export function ServerSection() {
         Only you see this, because you run the server. You can't open a workspace you weren't
         invited to.
       </p>
+      <VersionInfo />
       {error && <p className="text-sm text-destructive">Couldn't load: {error.message}</p>}
 
       <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">Workspaces</h3>

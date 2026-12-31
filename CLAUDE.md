@@ -246,6 +246,10 @@ migration history) to the hosted one.
   one server. `selfhost/taskapp` is the only entry point (setup, backup, restore, update, password; the rest goes to
   Docker Compose). It must run on bash 3.2 and need nothing but Docker, git and openssl. A restore goes into a new database that is then
   renamed, so a bad file changes nothing. Its project and volumes are `taskapp-selfhost`, apart from development's.
+- **Releases**: the root `package.json` version + a `## x.y.z (date)` section in `CHANGELOG.md` (plain language, for the people using it),
+  pushed to `main`, then `scripts/release.sh x.y.z` once the checks pass (it makes the tag and the GitHub release). `taskapp update` installs the
+  newest `vX.Y.Z` tag, only ever forwards. `services/updates.ts` asks GitHub for the releases when Settings → Server is opened (cached a day,
+  `UPDATE_CHECK=off`). Publishing is public and the owner's call: draft the entry, never publish without their yes.
 - **Claude connector (OAuth)** (`services/oauth.ts`, `oauth-core.ts`, `routes/oauth.ts`, web `routes/ConnectPage.tsx`):
   claude.ai custom connectors can't send a fixed header, so `/mcp` also accepts OAuth access tokens. Discovery at
   `/.well-known/oauth-protected-resource[/mcp]` and `/.well-known/oauth-authorization-server` (URLs built from the

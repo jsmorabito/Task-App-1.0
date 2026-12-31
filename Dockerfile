@@ -26,17 +26,18 @@ ENV NODE_ENV=production \
 WORKDIR /app
 RUN corepack enable
 
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY apps/server/package.json apps/server/
-COPY apps/web/package.json apps/web/
-COPY packages/connectors/package.json packages/connectors/
-COPY packages/shared/package.json packages/shared/
+# Owned by the user that runs it: a checkout made with a strict umask has files only their owner can read.
+COPY --chown=node pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY --chown=node apps/server/package.json apps/server/
+COPY --chown=node apps/web/package.json apps/web/
+COPY --chown=node packages/connectors/package.json packages/connectors/
+COPY --chown=node packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile --prod --filter @task-app/server...
 
-COPY apps/server apps/server
-COPY packages/connectors packages/connectors
-COPY packages/shared packages/shared
-COPY --from=build /app/apps/web/dist apps/web/dist
+COPY --chown=node apps/server apps/server
+COPY --chown=node packages/connectors packages/connectors
+COPY --chown=node packages/shared packages/shared
+COPY --chown=node --from=build /app/apps/web/dist apps/web/dist
 
 # Nothing needs root at runtime.
 USER node

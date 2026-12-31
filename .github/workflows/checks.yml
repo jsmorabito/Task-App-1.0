@@ -4,6 +4,7 @@ name: Checks
 
 on:
   push:
+    branches: ['**'] # not a release's tag: its commit has been checked already
   workflow_dispatch:
 
 permissions:

@@ -70,7 +70,8 @@ with invalid frontmatter is never touched.
 ## Self-host for a team
 
 On your own server, with Docker: `cd selfhost && ./taskapp setup` starts the app, its database and HTTPS, and `./taskapp backup`,
-`restore` and `update` look after it. See [docs/self-hosting.md](docs/self-hosting.md).
+`restore` and `update` look after it. See [docs/self-hosting.md](docs/self-hosting.md), and the
+[changelog](CHANGELOG.md) for what each release brings.
 
 ## Deploy (Render + Supabase)
 

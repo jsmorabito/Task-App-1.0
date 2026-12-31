@@ -12,7 +12,9 @@ Runs the app, its database and HTTPS on one Linux server with Docker. No other s
 2. On the server:
    ```bash
    git clone https://github.com/jsmorabito/Task-App-1.0.git task-app
-   cd task-app/selfhost
+   cd task-app
+   git checkout "$(git describe --tags --abbrev=0)"   # the newest release
+   cd selfhost
    ./taskapp setup
    ```
    It asks for the address and a password for you, the owner. It then builds the app, writes the settings to
@@ -54,7 +56,7 @@ They are on the same server, so copy that folder somewhere else too. To go back 
 ```
 
 It checks the file before replacing anything, and keeps what was there in the database `taskapp_before_restore` until the next
-restore. To move to another server: clone the repository there, copy `.env` and a backup into `selfhost/`, run
+restore. To move to another server: clone the repository there and check out the newest release, as above; copy `.env` and a backup into `selfhost/`, run
 `./taskapp up -d --build`, then restore.
 
 ## Update
@@ -63,9 +65,15 @@ restore. To move to another server: clone the repository there, copy `.env` and 
 ./taskapp update
 ```
 
-backs up, fetches the new version, rebuilds and restarts. The app is away for a few seconds. The database is upgraded when it
-starts and can't be downgraded: to return to an older version, check it out, run `./taskapp up -d --build` and restore the backup
-made before the update.
+backs up, fetches the newest [release](https://github.com/jsmorabito/Task-App-1.0/releases), rebuilds and restarts. The app is
+away for a few seconds. Only releases are installed, never work in progress, and nothing updates by itself.
+
+**Knowing when there is one:** Settings → Server shows your version and what is new since. To find out, your server asks
+GitHub for the list of releases when you open that page, about once a day at most; `UPDATE_CHECK=off` in `selfhost/.env` stops that. For an
+email instead, choose **Watch → Custom → Releases** on GitHub. Every release is also in the [changelog](../CHANGELOG.md).
+
+**Going back:** the database is upgraded when the app starts and can't be downgraded. Check the older release out
+(`git checkout v0.2.0`), run `./taskapp up -d --build` and restore the backup made before the update.
 
 ## Everything else
 

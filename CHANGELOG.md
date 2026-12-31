@@ -1,0 +1,32 @@
+# Changelog
+
+What changed in each release, newest first. To get one on your own server: `./taskapp update` in `selfhost/`
+([how](docs/self-hosting.md#update)).
+
+## 0.2.0 (2026-12-31)
+
+The first numbered release, and the first one made for teams.
+
+**New**
+
+- **Accounts.** Invite people with a link. Admins manage who is in; everyone has their own inbox, reminders, favorites and
+  checklist.
+- **Workspaces.** Keep separate groups apart, each with its own teams, issues and people. Anyone with an account can
+  create one, and its owner can delete it.
+- **Issues page.** What is assigned to you, what you created, what you follow and what you did lately.
+- **Your own sidebar.** Choose which pages it shows and in what order. Pages you hide are under More.
+- **Images** in descriptions and comments: paste, drop or pick them.
+- **Mentions.** Type @ in a comment to bring someone in.
+- **Settings** have their own sidebar, with a search.
+- **Self-hosting** on your own server, with HTTPS, backup, restore and update.
+- **Release notices.** Settings → Server tells whoever runs the server when there is a new release, and what is in it.
+
+**Changed**
+
+- The app is now called Tasker.
+- `./taskapp update` installs the newest release, instead of whatever was pushed last.
+
+**Fixed**
+
+- An Obsidian note read while it was being saved could clear its issue's description.
+- Updating a self-hosted server could leave the app unable to start.

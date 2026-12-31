@@ -596,6 +596,7 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'workspace.rename': [() => ({ name: 'Renamed' })],
   'workspace.delete': { exempt: 'takes no id: only the workspace the request is in' },
   'server.overview': { exempt: "the server owner's list of every workspace, without content" },
+  'server.updates': { exempt: 'the version and public release notes' },
   'server.suspend': { exempt: 'the server owner, for any account' },
   'server.restore': { exempt: 'the server owner, for any account' },
   'server.resetLink': { exempt: 'the server owner, for any account' },

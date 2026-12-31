@@ -64,6 +64,8 @@ const IMAGE_FILE = /\.(?:png|jpe?g|webp|gif)$/i;
 /** More than the app takes; not read. */
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
+type NoteVersion = { mtimeMs: number; size: number };
+
 class FileChangedError extends Error {}
 
 const ISSUE_IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
@@ -255,15 +257,23 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
     return chain;
   };
 
+  /** A note and what tells whether it changed since: two writes can carry the same time (Linux). */
   const readNote = async (path: string) => {
-    const { mtimeMs } = await stat(path);
-    return { raw: await readFile(path, 'utf8'), mtimeMs };
+    // An editor empties a note and then writes it: one read in between is neither blank nor new.
+    for (let tries = 0; ; tries++) {
+      const { mtimeMs, size } = await stat(path);
+      const raw = await readFile(path, 'utf8');
+      if (raw || tries === 3) return { raw, version: { mtimeMs, size } };
+      await new Promise((done) => setTimeout(done, 50));
+    }
   };
 
   /** Atomic, and refuses to overwrite a note that changed since we read it (you may be typing in it). */
-  const writeGuarded = async (path: string, content: string, expectedMtimeMs: number) => {
+  const writeGuarded = async (path: string, content: string, read: NoteVersion) => {
     const current = await stat(path).catch(() => null);
-    if (!current || current.mtimeMs !== expectedMtimeMs) throw new FileChangedError(path);
+    if (!current || current.mtimeMs !== read.mtimeMs || current.size !== read.size) {
+      throw new FileChangedError(path);
+    }
     const tmp = join(dirname(path), `.${basename(path)}.sync`);
     await writeFile(tmp, content, 'utf8');
     await rename(tmp, path);
@@ -420,7 +430,7 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
 
   // ── the core: reconcile one issue with one note ─────────────────────────────
   const mergeWithFile = async (issue: ConnectorIssue, path: string) => {
-    const { raw, mtimeMs } = await readNote(path);
+    const { raw, version } = await readNote(path);
     const parsed = parseNote(raw);
     if (!parsed.ok) {
       ctx.log(`Leaving ${rel(path)} alone: ${parsed.error}`);
@@ -436,7 +446,7 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
     });
     const found: ImageFiles = { idOf, fileOf: () => undefined };
     const file = noteFields(parsed, basename(path, '.md'), issue.identifier, db.title, found);
-    const merged = merge3(base, db, file, issue.updatedAt.getTime(), mtimeMs);
+    const merged = merge3(base, db, file, issue.updatedAt.getTime(), version.mtimeMs);
 
     const patch = patchFrom(db, merged);
     if (patch && failed.length > 0) {
@@ -451,7 +461,7 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
       idOf,
       fileOf: await writeImages(canonical.description, issue.identifier),
     });
-    if (next !== raw) await writeGuarded(path, next, mtimeMs);
+    if (next !== raw) await writeGuarded(path, next, version);
 
     let finalPath = path;
     const wanted = join(dirname(path), fileNameFor(issue.identifier, canonical.title));
@@ -518,6 +528,8 @@ async function startObsidian(ctx: ConnectorContext): Promise<Running | null> {
       ctx.log(`Leaving ${rel(path)} alone: ${parsed.error}`);
       return;
     }
+    // Read again since `syncFile`: with an id it isn't new, and its own change event follows.
+    if ('id' in parsed.data) return;
     const typed = noteFields(parsed, basename(path, '.md'), null);
     // Obsidian creates "Untitled.md" the instant you press New note; wait for a real title.
     if (!typed.title || (/^Untitled( \d+)?$/.test(typed.title) && !typed.description)) return;

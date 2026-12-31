@@ -129,6 +129,8 @@ per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants
 - **Merge, don't overwrite.** `base` (last-synced snapshot, persisted in `connector_state`) lets each field be won by
   whichever side changed it; same-field conflicts go to the more recently modified side.
 - Unknown properties and YAML comments in a note are preserved (`yaml` Document API).
+- **A note read as empty may be one being saved** (editors empty the file, then write it): read notes with `readNote`, which looks again,
+  and never take a missing `id` from an earlier read.
 - **One folder, one workspace** (`OBSIDIAN_WORKSPACE`): `.task-app-workspace` in the sync folder holds the workspace's id, and a folder with
   another's notes is refused, because both can have a TSK-12. Subfolders marked for another are skipped (scan and watcher). An unmarked
   folder with issue notes is only the first workspace's, and only if its saved state tracks most of them (`claimFolder`).

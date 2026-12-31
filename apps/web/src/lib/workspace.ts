@@ -31,8 +31,12 @@ export const workspaceKey = (key: string) =>
 
 export function openWorkspace(slug: string, { replace = false } = {}) {
   const url = `${baseOf(slug)}/`;
-  if (replace) window.location.replace(url);
-  else window.location.assign(url);
+  if (replace) return window.location.replace(url);
+  // Back may bring this page back as it was left: a dialog still "Creating…", an old list of workspaces.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) window.location.reload();
+  });
+  window.location.assign(url);
 }
 
 const LAST_KEY = 'last-workspace';

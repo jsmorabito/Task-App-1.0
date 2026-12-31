@@ -13,6 +13,7 @@ import {
   lockAccount,
   manageable,
   ownerUser,
+  serverOwner,
   setPassword,
   type SessionUser,
 } from './users';
@@ -47,6 +48,7 @@ export async function createInvite(
   if (owner.name.toLowerCase() === 'me') {
     throw new BadRequestError('Choose your name first: "Me" would be confusing with two people');
   }
+  await assertServerOwnerHasEmail();
   // Only about this workspace: an account elsewhere is none of the inviter's business.
   const [here] = await db
     .select({ deactivatedAt: memberships.deactivatedAt })
@@ -174,6 +176,11 @@ export async function createReset(by: SessionUser, userId: string) {
       throw new ForbiddenError("The server owner's password can't be reset here");
     }
     if (member.deactivatedAt) throw new BadRequestError('Restore this person first');
+    if (account.suspendedAt) {
+      throw new BadRequestError(
+        'This account is suspended on this server, so it could not sign in',
+      );
+    }
     return makeReset(tx, by.id, userId);
   });
 }
@@ -216,7 +223,20 @@ export async function describeLink(token: string) {
   // They may have joined another workspace since the link was made.
   if (kind === 'reset' && !(await mayReset(db, createdBy, userId!))) throw new NotFoundError(GONE);
   const accountId = kind === 'reset' ? userId : ((await accountOf(email))?.id ?? null);
+  if (!accountId) await assertServerOwnerHasEmail();
   return { kind, email, workspace, slug, accountId };
+}
+
+/**
+ * A new OWNER_PASSWORD_HASH clears the server owner's email. Until they set it again, an address nobody
+ * has may be theirs, and a new account would take it from them for good.
+ */
+async function assertServerOwnerHasEmail() {
+  if ((await serverOwner()).email === null) {
+    throw new BadRequestError(
+      'Whoever runs this server must set their email in Settings → Account before anyone new can join',
+    );
+  }
 }
 
 async function accountOf(email: string) {

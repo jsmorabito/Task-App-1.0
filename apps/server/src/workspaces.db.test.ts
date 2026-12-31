@@ -380,6 +380,15 @@ test(
       const api = await ana.api(acme);
       assert.ok((await api.issue.list({})).length);
       await api.issue.create({ title: 'Without Sam' });
+      // An admin sees it, and can't make a link that would let nobody in.
+      const suspended = (await api.user.list()).find((p) => p.id === sam.id)!;
+      assert.ok(suspended.suspendedAt);
+      const eve = await newcomer('eve');
+      const mainApi = await owner.api();
+      await server.suspend({ id: eve.id });
+      await assert.rejects(mainApi.user.resetLink({ id: eve.id }), /suspended/);
+      await server.restore({ id: eve.id });
+      assert.ok((await mainApi.user.resetLink({ id: eve.id })).token);
       const forSam = await invite('sam', 'member', `race-${stamp}`, ana).catch(() => null);
       if (forSam) {
         const input = { token: forSam, password: `${PASSWORD} 2` };
@@ -389,6 +398,37 @@ test(
       assert.equal((await sam.session()).authenticated, false, 'old sessions stay ended');
       assert.equal((await sam.signIn('sam', `${PASSWORD} 2`)).status, 200);
       assert.equal((await sam.session(acme)).user.role, 'owner');
+    });
+
+    await t.test('nobody new joins while the server owner has no email', async () => {
+      const address = mail('root');
+      const setAddress = (email: string | null) =>
+        db.update(schema.users).set({ email }).where(eq(schema.users.id, root.id));
+      const token = await invite('root');
+      const known = await invite('eve');
+      const accounts = await db.$count(schema.users);
+      await setAddress(null); // what a new OWNER_PASSWORD_HASH does
+      try {
+        const input = { token, name: 'Second', password: PASSWORD };
+        for (const [path, body] of [
+          ['/auth/link', { token }],
+          ['/auth/join', input],
+        ] as const) {
+          const refused = await browser().post(path, body);
+          assert.equal(refused.status, 400);
+          assert.match(refused.body.error, /must set their email/);
+        }
+        await assert.rejects(invite('fay'), /must set their email/);
+        assert.equal(await db.$count(schema.users), accounts);
+        // Someone with an account isn't held up.
+        const eve = await browser().post('/auth/link', { token: known });
+        assert.deepEqual([eve.status, eve.body.hasAccount], [200, true]);
+      } finally {
+        await setAddress(address);
+      }
+      // The link still works, as the account they have.
+      const link = await owner.post('/auth/link', { token });
+      assert.deepEqual([link.status, link.body.signedIn], [200, 'same']);
     });
 
     await t.test("the server owner's Claude plan serves only their workspaces", async () => {

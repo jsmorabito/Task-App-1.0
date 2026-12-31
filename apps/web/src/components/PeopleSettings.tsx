@@ -138,7 +138,7 @@ export function PeopleSection() {
               {p.email && <span className="ml-2 text-xs text-muted-foreground">{p.email}</span>}
             </span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {p.deactivatedAt ? 'Removed' : ROLE_LABEL[p.role]}
+              {p.deactivatedAt ? 'Removed' : p.suspendedAt ? 'Suspended' : ROLE_LABEL[p.role]}
             </span>
             {p.role === 'owner' ? (
               <span className="size-6" />
@@ -146,6 +146,7 @@ export function PeopleSection() {
               <PersonMenu
                 person={p}
                 active={!p.deactivatedAt}
+                suspended={!!p.suspendedAt}
                 self={p.id === session?.user?.id}
                 onRole={(next) => changeRole.mutate({ id: p.id, role: next })}
                 onReset={() =>
@@ -235,6 +236,7 @@ export function PeopleSection() {
 function PersonMenu({
   person,
   active,
+  suspended,
   self,
   onRole,
   onReset,
@@ -243,6 +245,8 @@ function PersonMenu({
 }: {
   person: Person;
   active: boolean;
+  /** By the server owner, everywhere: no password would let them in. */
+  suspended: boolean;
   self: boolean;
   onRole: (role: InviteRole) => void;
   onReset: () => void;
@@ -274,7 +278,9 @@ function PersonMenu({
             <DropdownMenuItem onSelect={() => onRole(other)}>
               Make {other === 'admin' ? 'an admin' : 'a member'}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onReset}>Create password reset link</DropdownMenuItem>
+            {!suspended && (
+              <DropdownMenuItem onSelect={onReset}>Create password reset link</DropdownMenuItem>
+            )}
             {!self && (
               <>
                 <DropdownMenuSeparator />

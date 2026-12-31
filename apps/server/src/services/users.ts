@@ -237,6 +237,7 @@ export async function lockAccount(tx: Executor, id: string) {
 export async function listPeople(scope: Scope) {
   return selectPeople(db, {
     deactivatedAt: memberships.deactivatedAt,
+    suspendedAt: users.suspendedAt,
     createdAt: memberships.createdAt,
   })
     .where(inWorkspace(memberships, scope))

@@ -698,6 +698,11 @@ test(
     const { personIn, serverOwner } = await import('./services/users');
 
     await runMigrations();
+    // Nobody new can be invited while the server owner has no email.
+    await db
+      .update(schema.users)
+      .set({ email: `server-owner-${crypto.randomUUID()}@example.com` })
+      .where(eq(schema.users.isServerOwner, true));
     const stamp = Date.now().toString(36);
     invitedEmail = `invited-${stamp}@example.com`;
 

@@ -3,7 +3,7 @@
 What changed in each release, newest first. To get one on your own server: `./taskapp update` in `selfhost/`
 ([how](docs/self-hosting.md#update)).
 
-## Unreleased
+## 0.3.0 (2026-12-31)
 
 **New**
 

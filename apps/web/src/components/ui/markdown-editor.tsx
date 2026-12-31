@@ -12,12 +12,19 @@ import {
   trackActiveEditor,
 } from '@/lib/markdown/activeEditor';
 import { markdownExtensions } from '@/lib/markdown/extensions';
+import { imagesAdded, imageUploads, pickImages } from '@/lib/markdown/imageUpload';
 import { taskToggled } from '@/lib/markdown/liveDecorations';
 import type { MentionItem } from '@/lib/markdown/mentions';
+import { uploadImage } from '@/lib/imageUpload';
+import { toast } from '@/lib/toast';
 import { useTRPC } from '@/lib/trpc';
 import { appUrl } from '@/lib/workspace';
 
-export type MarkdownEditorHandle = { focus: () => void };
+export type MarkdownEditorHandle = {
+  focus: () => void;
+  /** Asks for image files to add (needs `images`). */
+  pickImages: () => void;
+};
 
 export type MarkdownEditorProps = {
   /** Uncontrolled: set once, on mount, like a `<textarea defaultValue>`. */
@@ -41,6 +48,10 @@ export type MarkdownEditorProps = {
    * Read once, on mount.
    */
   toolbar?: ToolbarPlacement;
+  /** Takes pasted, dropped and picked images. Read once, on mount. Every editor shows them. */
+  images?: boolean;
+  /** Whether images are uploading: don't send the text yet, they aren't in it. */
+  onUploading?: (busy: boolean) => void;
   ref?: React.Ref<MarkdownEditorHandle>;
 };
 
@@ -74,6 +85,8 @@ function MarkdownEditor({
   onKeyDown,
   'aria-label': ariaLabel,
   toolbar,
+  images,
+  onUploading,
   ref,
 }: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -84,6 +97,8 @@ function MarkdownEditor({
   const lastEmitted = useRef(value ?? defaultValue ?? '');
   const onChangeRef = useRef(onChange);
   const onBlurRef = useRef(onBlur);
+  const onUploadingRef = useRef(onUploading);
+  onUploadingRef.current = onUploading;
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -172,6 +187,13 @@ function MarkdownEditor({
           },
         }),
         toolbar ? trackActiveEditor(toolbar) : [],
+        images
+          ? imageUploads({
+              upload: uploadImage,
+              onError: (description) => toast.error("Couldn't add the image", { description }),
+              onUploading: (busy) => onUploadingRef.current?.(busy),
+            })
+          : [],
         // Keep the line being typed clear of the floating toolbar when it scrolls into view.
         toolbar === 'floating' ? EditorView.scrollMargins.of(() => ({ bottom: 72 })) : [],
         disabledCompartment.current.of(EditorView.editable.of(!disabled)),
@@ -184,8 +206,12 @@ function MarkdownEditor({
             const text = u.state.doc.toString();
             lastEmitted.current = text;
             onChangeRef.current?.(text);
-            // A checkbox tap doesn't focus the editor, so no blur will come to save it.
-            if (!u.view.hasFocus && u.transactions.some((t) => t.annotation(taskToggled))) {
+            // A checkbox tap doesn't focus the editor, and an upload may end after it lost focus: no
+            // blur will come to save those.
+            const saves = u.transactions.some(
+              (t) => t.annotation(taskToggled) || t.annotation(imagesAdded),
+            );
+            if (!u.view.hasFocus && saves) {
               onBlurRef.current?.(text);
             }
           }
@@ -204,6 +230,7 @@ function MarkdownEditor({
       // an uncontrolled field's `onBlur`-only save must also be flushed unconditionally here.
       onBlurRef.current?.(view.state.doc.toString());
       forgetEditor(view);
+      onUploadingRef.current?.(false);
       view.destroy();
       viewRef.current = null;
     };
@@ -267,7 +294,14 @@ function MarkdownEditor({
     return () => host.removeEventListener('keydown', handler);
   }, [onKeyDown]);
 
-  useImperativeHandle(ref, () => ({ focus: () => viewRef.current?.focus() }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => viewRef.current?.focus(),
+      pickImages: () => viewRef.current && pickImages(viewRef.current),
+    }),
+    [],
+  );
 
   return (
     <div

@@ -23,7 +23,7 @@ type Field<T> = { value: T; onChange: (value: T) => void };
 
 export type SheetFields = {
   title: Field<string>;
-  description: Field<string>;
+  description: Field<string> & { onUploading: (busy: boolean) => void };
   team: Field<string> & { options: PickerOption<string>[] };
   status: Field<string> & {
     options: (PickerOption<string> & { type: StateType })[];
@@ -166,6 +166,8 @@ export function CreateIssueSheet({
                 onChange={f.description.onChange}
                 placeholder="Description…"
                 toolbar="inline"
+                images
+                onUploading={f.description.onUploading}
                 autoGrow={false}
                 // Fills the sheet, so a tap anywhere below the title lands in it.
                 className="mt-2 min-h-0 flex-1 resize-none text-base desk:text-base"

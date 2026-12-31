@@ -66,6 +66,23 @@ export const markdownEditorTheme = EditorView.theme({
   '.cm-md-bullet': {
     color: 'var(--muted-foreground)',
   },
+  // Not `block`: CodeMirror's cursor helpers beside it would each become an empty line.
+  '.cm-md-image': {
+    display: 'inline-block',
+    maxWidth: '100%',
+    verticalAlign: 'top',
+    padding: '0.25em 0',
+  },
+  // Under its reference while that is being edited.
+  '.cm-md-image-below': { display: 'block' },
+  '.cm-md-image img': {
+    display: 'block',
+    maxWidth: '100%',
+    maxHeight: 'min(24rem, 60vh)',
+    borderRadius: '0.375rem',
+    border: '1px solid var(--border)',
+  },
+  '.cm-md-image-missing, .cm-md-uploading': { color: 'var(--muted-foreground)' },
 });
 
 /** Dims raw markdown punctuation (the `#`/`**`/backtick characters) while it's shown. */

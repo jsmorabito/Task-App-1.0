@@ -631,6 +631,25 @@ http(s), `obsidian:` and `mailto:`, so a stored link is safe in an `href`. Uniqu
 `link` history row (`recordLink`, `{ url, title, iconUrl }` ↔ null); removing one you just added erases it, like a
 restore. Renames aren't recorded. MCP: `add_link` / `remove_link`. Behavior spec: the OpenSpec capability `issue-links`.
 
+### Images (`services/images.ts`, `routes/files.ts`, web `lib/imageUpload.ts`, `lib/markdown/images.ts`, `imageUpload.ts`, `components/IssueImage.tsx`)
+
+Pasted, dropped or picked images in issue descriptions and comments. The bytes are in Postgres (`issue_images`); the text holds
+`![alt](/files/<id>)`, and nothing else records which issue an image is for.
+
+- **An image belongs to a workspace, and only its people open it.** `GET /files/:id` can't use `X-Workspace` (an `<img>` sends no
+  headers), so `openImage` checks the account against the image's own workspace; someone else's is the same 404 as a missing one.
+- **Types come from the bytes** (`sniffImage`: PNG, JPEG, WebP, GIF). Never SVG: it can hold scripts. 10 MB at most; the web shrinks
+  first (`uploadSize`: 2000px, but a long screenshot stays readable), one file at a time (a phone runs out of memory), and always
+  re-encodes JPEGs, which drops where a photo was taken. Animated files go as they are: a canvas keeps one frame.
+- **The text pasted over goes only once the image is in** (`Pending.replaces`). `lib/fileDrops.ts` stops a file dropped beside an editor from
+  opening in place of the app.
+- **Only `/files/<uuid>` is drawn as an image** (`isImagePath`). Any other address stays text, so pasted Markdown can't load remote images.
+- **An upload in progress is a decoration, never text**: text would be saved on blur or sent. Senders wait for it (`onUploading`),
+  and an insertion without focus saves itself (`imagesAdded`, like `taskToggled`).
+- Uploading is opt-in per editor (`images`); every editor draws references. Text shown outside one goes through `CommentBody` /
+  `splitImages`, a one-line preview through `nameImages`.
+- Not built yet: removing unused images, Obsidian (a note shows the bare reference), images over MCP. Plan: the OpenSpec change `issue-images`.
+
 ### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
 
 Linear's "Mark as": blocked by / blocking / related / duplicate of, in `issue_relations`. **One row per relationship,

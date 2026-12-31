@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Box, Repeat, Split, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMatch } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import type { MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { todayISO } from '../lib/dates';
 import { PRIORITIES, RECURRENCE_UNITS, type RecurrenceUnit } from '../lib/meta';
 import { isSubmitChord } from '../lib/shortcuts';
@@ -18,6 +19,7 @@ import { toastIssueCreated } from './IssueCreatedToast';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from './Icons';
 import { InlineMarkdownEditor, InlineTitle } from './InlineField';
 import { LabelsField } from './Labels';
+import { AddImageButton } from './IssueImage';
 import { AssigneePicker, PriorityPicker } from './IssuePickers';
 import { PickerField, type PickerOption } from './Picker';
 import { TeamIcon } from './TeamIcon';
@@ -64,6 +66,8 @@ export function CreateIssueDialog({
   const [stateId, setStateId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const descriptionRef = useRef<MarkdownEditorHandle>(null);
   const [priority, setPriority] = useState(0);
   const [assignee, setAssignee] = useState<{
     id: string;
@@ -146,7 +150,7 @@ export function CreateIssueDialog({
     }),
   );
 
-  const canSubmit = !!title.trim() && (!recurring || !!dueDate);
+  const canSubmit = !uploading && !!title.trim() && (!recurring || !!dueDate);
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -241,7 +245,11 @@ export function CreateIssueDialog({
       <CreateIssueSheet
         fields={{
           title: { value: title, onChange: setTitle },
-          description: { value: description, onChange: setDescription },
+          description: {
+            value: description,
+            onChange: setDescription,
+            onUploading: setUploading,
+          },
           team: {
             value: teamValue,
             options: teamOptions,
@@ -315,6 +323,9 @@ export function CreateIssueDialog({
             className="text-base"
           />
           <InlineMarkdownEditor
+            ref={descriptionRef}
+            images
+            onUploading={setUploading}
             value={description}
             onChange={setDescription}
             placeholder="Description"
@@ -454,7 +465,8 @@ export function CreateIssueDialog({
 
           {error && <p className="mt-3 text-sm text-destructive">{error.message}</p>}
 
-          <div className="mt-4 flex items-center justify-end">
+          <div className="mt-4 flex items-center justify-between">
+            <AddImageButton onClick={() => descriptionRef.current?.pickImages()} />
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel

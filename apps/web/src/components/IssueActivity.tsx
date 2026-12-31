@@ -3,6 +3,7 @@ import { ArrowLeftRight, Copy, Link2, OctagonAlert, OctagonX } from 'lucide-reac
 import type { ReactNode } from 'react';
 import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import { PRIORITIES, STATE_TYPE_ORDER, type StateType } from '../lib/meta';
+import { CommentBody } from './IssueImage';
 import { actorName, type ActorInfo } from '../lib/actor';
 import { useSession } from '../lib/auth';
 import { AVATARS } from '../lib/pixelArt';
@@ -58,9 +59,10 @@ function Event({ item, last }: { item: Item; last: boolean }) {
         {item.kind === 'comment' ? (
           <>
             <Meta actor={item.row} at={item.at} />
-            <p className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 break-words whitespace-pre-wrap desk:rounded-lg desk:px-3 desk:py-2">
-              {item.row.body}
-            </p>
+            <CommentBody
+              body={item.row.body}
+              className="mt-1 rounded-2xl bg-panel px-3.5 py-2.5 break-words whitespace-pre-wrap desk:rounded-lg desk:px-3 desk:py-2"
+            />
           </>
         ) : (
           <p className="text-muted-foreground">

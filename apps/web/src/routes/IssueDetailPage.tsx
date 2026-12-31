@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ExternalLink,
   Flag,
+  ImagePlus,
   Link2,
   MoreHorizontal,
   Trash2,
@@ -39,6 +40,7 @@ import {
 import { FuzzyDateField } from '../components/FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { IssueActivity } from '../components/IssueActivity';
+import { AddImageButton } from '../components/IssueImage';
 import { SubscribeControl } from '../components/SubscribeControl';
 import { SubIssues } from '../components/SubIssues';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
@@ -159,6 +161,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<MarkdownEditorHandle>(null);
   const commentRef = useRef<MarkdownEditorHandle>(null);
+  const [uploading, setUploading] = useState(false);
   const dueRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { restore } = useTrashActions();
@@ -210,7 +213,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
     { enabled: !isPhone && ownPage },
   );
   const sendComment = () => {
-    if (comment.trim() && !addComment.isPending)
+    if (comment.trim() && !addComment.isPending && !uploading)
       addComment.mutate({ ref: issue.id, body: comment });
   };
 
@@ -286,6 +289,9 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                       <Link2 /> Add link…
                       <AddLinkShortcut />
                     </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => descriptionRef.current?.pickImages()}>
+                      <ImagePlus /> Add image…
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => (remindNext.current = true)}>
                       <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
                       <RemindMeShortcut />
@@ -355,6 +361,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
               value !== (issue.description ?? '') && patch({ description: value || null })
             }
             placeholder="Add a description…"
+            images
             rows={10}
             className="mt-3 rounded-md text-sm leading-relaxed focus-within:bg-panel"
           />
@@ -382,15 +389,19 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                     sendComment();
                   }}
                   placeholder="Leave a comment…"
+                  images
+                  onUploading={setUploading}
                   rows={3}
                 />
-                <Button
-                  onClick={sendComment}
-                  disabled={!comment.trim() || addComment.isPending}
-                  className="mt-2"
-                >
-                  Comment
-                </Button>
+                <div className="mt-2 flex items-center gap-1">
+                  <Button
+                    onClick={sendComment}
+                    disabled={!comment.trim() || addComment.isPending || uploading}
+                  >
+                    Comment
+                  </Button>
+                  <AddImageButton onClick={() => commentRef.current?.pickImages()} />
+                </div>
               </>
             )}
           </div>

@@ -16,6 +16,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './index.css';
 import { NO_WORKSPACE, SESSION_KEY, showLogin } from './lib/auth';
+import { installFileDropGuard } from './lib/fileDrops';
 import { installPixelCursors } from './lib/pixelCursors';
 import { installPixelImages } from './lib/pixelImages';
 import { initTheme } from './lib/theme';
@@ -26,6 +27,7 @@ import { basePath, redirectOldLink, workspaceHeaders } from './lib/workspace';
 initTheme();
 installPixelCursors();
 installPixelImages();
+installFileDropGuard();
 
 function Root() {
   const [queryClient] = useState(() => {

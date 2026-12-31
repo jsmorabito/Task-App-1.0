@@ -50,6 +50,7 @@ test(
       schema.issueHistory,
       schema.projectComments,
       schema.projectUpdates,
+      schema.issueImages,
     ]) {
       await db
         .update(table)

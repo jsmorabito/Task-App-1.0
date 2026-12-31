@@ -3,6 +3,7 @@ import {
   Bold,
   Code,
   Heading,
+  ImagePlus,
   IndentDecrease,
   IndentIncrease,
   Italic,
@@ -18,6 +19,7 @@ import { Fragment } from 'react';
 import { Button } from '@/components/ui/button';
 import { type ActiveEditor, useActiveEditor } from '../lib/markdown/activeEditor';
 import { activeFormats, commands, type Format, run } from '../lib/markdown/formatting';
+import { canAddImages, pickImages } from '../lib/markdown/imageUpload';
 import { useVisualViewport } from '../lib/useViewport';
 
 type Action = { command: keyof typeof commands; label: string; icon: LucideIcon };
@@ -65,6 +67,19 @@ export function MarkdownToolbar({
         className,
       )}
     >
+      {canAddImages(view.state) && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Add image"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => pickImages(view)}
+          className="size-10 rounded-full text-muted-foreground [&_svg:not([class*='size-'])]:size-5"
+        >
+          <ImagePlus />
+        </Button>
+      )}
       {GROUPS.map((group, i) => (
         <Fragment key={i}>
           {i > 0 && <div aria-hidden className="mx-1 h-6 w-px shrink-0 bg-border" />}

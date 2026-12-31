@@ -8,6 +8,8 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
+import { openLightbox } from '../lightbox';
+import { isImagePath, unescapeAlt } from './images';
 import { isInternalPath, mentionChipRenderer } from './mentions';
 import { toggleTaskMarker } from './taskToggle';
 
@@ -56,6 +58,40 @@ class MentionWidget extends WidgetType {
   }
   override ignoreEvent() {
     return false;
+  }
+}
+
+/** An uploaded image, drawn where its reference is; a click opens it larger. */
+class ImageWidget extends WidgetType {
+  constructor(
+    private readonly src: string,
+    private readonly alt: string,
+    private readonly below: boolean,
+  ) {
+    super();
+  }
+  override eq(other: ImageWidget) {
+    return other.src === this.src && other.alt === this.alt && other.below === this.below;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement('span');
+    el.className = this.below ? 'cm-md-image cm-md-image-below' : 'cm-md-image';
+    const img = document.createElement('img');
+    img.className = 'cursor-pointer';
+    img.alt = this.alt;
+    // The line grows once the size is known.
+    img.onload = () => view.requestMeasure();
+    img.onerror = () => {
+      el.classList.add('cm-md-image-missing');
+      el.textContent = `Image not available: ${this.alt || 'image'}`;
+      view.requestMeasure();
+    };
+    // Looking at an image is not editing: no focus, so no keyboard on a phone.
+    img.onmousedown = (e) => e.preventDefault();
+    img.onclick = () => openLightbox({ src: this.src, alt: this.alt });
+    img.src = this.src;
+    el.append(img);
+    return el;
   }
 }
 
@@ -168,6 +204,23 @@ function build(view: EditorView): DecorationSet {
             }
           }
           return;
+        }
+
+        if (node.type.name === 'Image') {
+          const url = node.node.getChild('URL');
+          const src = url ? doc.sliceString(url.from, url.to) : '';
+          if (!url || !isImagePath(src)) return;
+          const [open, close] = node.node.getChildren('LinkMark');
+          const alt = open && close ? unescapeAlt(doc.sliceString(open.to, close.from)) : '';
+          const widget = new ImageWidget(src, alt, isActive);
+          // With the cursor on its line the reference shows too, to edit or delete; the image stays,
+          // so the text below doesn't jump.
+          decorations.push(
+            isActive
+              ? Decoration.widget({ widget, side: 1 }).range(node.to)
+              : Decoration.replace({ widget }).range(node.from, node.to),
+          );
+          return false;
         }
 
         if (node.type.name === 'Link') {

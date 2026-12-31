@@ -48,6 +48,7 @@ import { CreateProjectDialog } from '../components/CreateProjectDialog';
 import { CreateTeamDialog } from '../components/CreateTeamDialog';
 import { PixelSprite, usePixelArt } from '../components/PixelSprite';
 import { ShortcutsDialog } from '../components/ShortcutsDialog';
+import { LightboxHost } from '../components/IssueImage';
 import { RelationDialogHost } from '../components/IssueRelations';
 import { TriageDialogHost } from '../components/Triage';
 import { SidebarNavLink, SidebarTeamLink } from '../components/SidebarContextMenu';
@@ -655,6 +656,7 @@ export function Layout() {
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <RelationDialogHost />
+      <LightboxHost />
       <TriageDialogHost />
       <AgentPanel />
 

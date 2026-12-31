@@ -2,6 +2,7 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -554,6 +555,24 @@ export const comments = pgTable(
   },
   (t) => [index('comments_issue_idx').on(t.issueId)],
 );
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * Images in issue descriptions and comments (services/images.ts). The text refers to one as
+ * `![alt](/files/<id>)`; nothing here says which text, so nothing has to be kept in step with it. The
+ * workspace decides who may open it.
+ */
+export const issueImages = pgTable('issue_images', {
+  id: id(),
+  workspaceId: workspaceId(),
+  mime: text('mime').notNull(),
+  // Read only to serve the image.
+  bytes: bytea('bytes').notNull(),
+  source: text('source').notNull(),
+  userId: uuid('user_id').references(() => users.id),
+  createdAt: createdAt(),
+});
 
 // A comment on a project, for its Activity tab. Same `source` convention as `comments`.
 export const projectComments = pgTable(

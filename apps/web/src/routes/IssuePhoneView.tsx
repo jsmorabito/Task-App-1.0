@@ -10,7 +10,7 @@ import {
   Flag,
   Link2,
   MoreHorizontal,
-  Plus,
+  ImagePlus,
   Share,
   Sparkles,
   Trash2,
@@ -30,7 +30,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MarkdownEditor } from '@/components/ui/markdown-editor';
+import { MarkdownEditor, type MarkdownEditorHandle } from '@/components/ui/markdown-editor';
 import { MarkdownToolbar } from '../components/MarkdownToolbar';
 import { DateChip, TimeChip } from '../components/Chip';
 import { FuzzyDateChip } from '../components/FuzzyDateFields';
@@ -206,6 +206,7 @@ export function IssuePhoneView({
             }
             placeholder="Add description…"
             rows={3}
+            images
             toolbar="floating"
             // Grows with its content, like a document, instead of scrolling inside the page.
             autoGrow
@@ -404,6 +405,8 @@ function CommentComposer({
   pending: boolean;
 }) {
   const [body, setBody] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const editorRef = useRef<MarkdownEditorHandle>(null);
   const viewport = useVisualViewport();
   const formRef = useRef<HTMLFormElement>(null);
   // Out of the way while the title, description or a label is being typed: it would float right
@@ -414,7 +417,7 @@ function CommentComposer({
   const formatting = editor && formRef.current?.contains(editor.view.dom) ? editor : null;
   const hidden = document.documentElement.clientHeight - viewport.top - viewport.height;
   const submit = () => {
-    if (!body.trim() || pending) return;
+    if (!body.trim() || pending || uploading) return;
     onSubmit(body).then(
       () => setBody(''),
       () => {},
@@ -443,20 +446,34 @@ function CommentComposer({
       {formatting && (
         <MarkdownToolbar editor={formatting} className="absolute inset-x-0 bottom-full mb-2" />
       )}
-      <Plus aria-hidden className="m-2.5 size-5 shrink-0 text-muted-foreground" />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Add image"
+        // Doesn't take focus from the comment, so the image goes to the cursor.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => editorRef.current?.pickImages()}
+        className="size-10 shrink-0 rounded-full text-muted-foreground [&_svg:not([class*='size-'])]:size-5"
+      >
+        <ImagePlus />
+      </Button>
       <MarkdownEditor
+        ref={editorRef}
+        images
+        onUploading={setUploading}
         value={body}
         onChange={setBody}
         placeholder="Comment"
         aria-label="Comment"
         autoGrow
         toolbar="inline"
-        className="max-h-40 min-h-10 flex-1 overflow-y-auto border-none bg-transparent px-0 py-2 text-base shadow-none focus-within:ring-0 desk:text-base dark:bg-transparent"
+        className="max-h-40 min-h-10 min-w-0 flex-1 overflow-y-auto border-none bg-transparent px-0 py-2 text-base shadow-none focus-within:ring-0 desk:text-base dark:bg-transparent"
       />
       <Button
         type="submit"
         size="icon"
-        disabled={!body.trim() || pending}
+        disabled={!body.trim() || pending || uploading}
         aria-label={pending ? 'Sending…' : 'Send comment'}
         className="size-10 shrink-0 rounded-full [&_svg:not([class*='size-'])]:size-5"
       >

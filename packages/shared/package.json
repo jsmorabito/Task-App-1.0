@@ -6,7 +6,8 @@
   "exports": {
     "./fuzzy-date": "./src/fuzzy-date.ts",
     "./mentions": "./src/mentions.ts",
-    "./sidebar": "./src/sidebar.ts"
+    "./sidebar": "./src/sidebar.ts",
+    "./support": "./src/support.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -21,6 +21,7 @@ import { triageRuleRouter } from './routers/triage-rules';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { serverRouter } from './routers/server';
 import { sidebarRouter } from './routers/sidebar';
+import { supportRouter } from './routers/support';
 import { userRouter } from './routers/user';
 import { workspaceRouter } from './routers/workspace';
 import { procedure, router, sessionProcedure } from './trpc';
@@ -50,6 +51,7 @@ export const appRouter = router({
   user: userRouter,
   workspace: workspaceRouter,
   server: serverRouter,
+  support: supportRouter,
   /** Settings shows the subscribe URL, the person's own. */
   calendar: router({ feed: sessionProcedure.query(({ ctx }) => calendarFeed(ctx.actor)) }),
   ai: router({

@@ -41,3 +41,6 @@ services:
       # Your sign-in. Create it with `pnpm auth:hash` and paste the value when the Blueprint asks.
       - key: OWNER_PASSWORD_HASH
         sync: false
+      # Optional: lets "Contact support" post its GitHub issue itself (see .env.example).
+      - key: GITHUB_SUPPORT_TOKEN
+        sync: false

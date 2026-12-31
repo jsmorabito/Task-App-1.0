@@ -1,3 +1,4 @@
+import { RELEASES_URL } from '@task-app/shared/support';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import {
@@ -9,7 +10,9 @@ import {
   Copy,
   ListChecks,
   Inbox,
+  LifeBuoy,
   Plus,
+  ScrollText,
   Search,
   Settings,
   SlidersHorizontal,
@@ -84,10 +87,12 @@ export function BottomTabBar({
   onCreateIssue,
   onCustomize,
   onSearch,
+  onContactSupport,
 }: {
   onCreateIssue: () => void;
   onCustomize: () => void;
   onSearch: () => void;
+  onContactSupport: () => void;
 }) {
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
@@ -212,6 +217,14 @@ export function BottomTabBar({
             <Link to="/settings">
               <Settings /> Settings
             </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => (afterClose.current = onContactSupport)}>
+            <LifeBuoy /> Contact support…
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+              <ScrollText /> Changelog
+            </a>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

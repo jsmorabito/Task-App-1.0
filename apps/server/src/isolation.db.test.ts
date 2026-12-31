@@ -601,6 +601,8 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'server.suspend': { exempt: 'the server owner, for any account' },
   'server.restore': { exempt: 'the server owner, for any account' },
   'server.resetLink': { exempt: 'the server owner, for any account' },
+  'support.info': { exempt: 'the version, and whether the server can file an issue' },
+  'support.send': { exempt: 'only posts its own text to GitHub' },
   'calendar.feed': [none],
   'ai.parseQuickAdd': { exempt: 'only turns its own text into fields' },
 };

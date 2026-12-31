@@ -8,6 +8,7 @@ import {
   Gamepad2,
   Inbox,
   Keyboard,
+  LifeBuoy,
   ListChecks,
   ListTodo,
   Monitor,
@@ -120,6 +121,7 @@ export function CommandPalette({
   onCreateTeam,
   onShowShortcuts,
   onCustomizeSidebar,
+  onContactSupport,
 }: {
   open: boolean;
   /** The page it opens on (the "O then …" shortcuts); the root list when null. */
@@ -131,6 +133,7 @@ export function CommandPalette({
   onCreateTeam: () => void;
   onShowShortcuts: () => void;
   onCustomizeSidebar: () => void;
+  onContactSupport: () => void;
 }) {
   const { all: workspaces, current: currentWorkspace } = useWorkspaces();
   const agentOffered = useAgentOffered();
@@ -373,6 +376,14 @@ export function CommandPalette({
       Icon: Keyboard,
       opensDialog: true,
       run: onShowShortcuts,
+    },
+    {
+      id: 'contact-support',
+      label: 'Contact support',
+      keywords: ['help', 'feedback', 'bug', 'report', 'problem', 'github'],
+      Icon: LifeBuoy,
+      opensDialog: true,
+      run: onContactSupport,
     },
   ];
 

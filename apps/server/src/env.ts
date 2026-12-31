@@ -52,6 +52,8 @@ const schema = z.object({
   TRIAGE_SUGGESTIONS: z.preprocess((v) => v || undefined, z.enum(['on', 'off']).default('on')),
   // Whether Settings → Server may ask GitHub for new releases (services/updates.ts).
   UPDATE_CHECK: z.preprocess((v) => v || undefined, z.enum(['on', 'off']).default('on')),
+  // Lets the support form file its GitHub issue itself (services/support.ts). Unset: it opens GitHub instead.
+  GITHUB_SUPPORT_TOKEN: optional,
 });
 
 export const env = schema.parse(process.env);

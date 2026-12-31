@@ -1,4 +1,5 @@
-import { Keyboard, LogOut, Settings } from 'lucide-react';
+import { RELEASES_URL } from '@task-app/shared/support';
+import { Keyboard, LifeBuoy, LogOut, ScrollText, Settings } from 'lucide-react';
 import { useRef } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -17,12 +18,14 @@ import { TaskerOutline } from './TaskerOutline';
 /** The app's own menu, at the bottom of the sidebar. `onLogOut` is missing when sign-in is off. */
 export function HelpMenu({
   onShowShortcuts,
+  onContactSupport,
   onLogOut,
 }: {
   onShowShortcuts: () => void;
+  onContactSupport: () => void;
   onLogOut?: () => void;
 }) {
-  const openShortcuts = useRef(false);
+  const afterClose = useRef<(() => void) | null>(null);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -40,14 +43,15 @@ export function HelpMenu({
         align="start"
         className="min-w-56"
         onCloseAutoFocus={(e) => {
-          // The panel opens once the menu has closed: its focus return would otherwise dismiss it.
-          if (!openShortcuts.current) return;
-          openShortcuts.current = false;
+          // What it opens waits until the menu has closed: its focus return would otherwise dismiss it.
+          const next = afterClose.current;
+          afterClose.current = null;
+          if (!next) return;
           e.preventDefault();
-          onShowShortcuts();
+          next();
         }}
       >
-        <DropdownMenuItem onSelect={() => (openShortcuts.current = true)}>
+        <DropdownMenuItem onSelect={() => (afterClose.current = onShowShortcuts)}>
           <Keyboard /> Keyboard shortcuts
           <DropdownMenuShortcut>{shortcutText(SHORTCUTS.shortcuts)}</DropdownMenuShortcut>
         </DropdownMenuItem>
@@ -56,6 +60,14 @@ export function HelpMenu({
             <Settings /> Settings
             <DropdownMenuShortcut>{shortcutText(SHORTCUTS.goSettings)}</DropdownMenuShortcut>
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => (afterClose.current = onContactSupport)}>
+          <LifeBuoy /> Contact support…
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+            <ScrollText /> Changelog
+          </a>
         </DropdownMenuItem>
         {onLogOut && (
           <>

@@ -254,6 +254,8 @@ migration history) to the hosted one.
   newest `vX.Y.Z` tag, only ever forwards. `services/updates.ts` asks GitHub for the releases when Settings → Server is opened (cached a day,
   `UPDATE_CHECK=off`). Publishing is public and the owner's call: draft the entry, never publish without their yes.
   **Every change people can notice goes under `## Unreleased` in `CHANGELOG.md`, in the same commit** (New / Changed / Fixed), small ones too.
+- **Contact support** (`services/support.ts`, `@task-app/shared/support`, web `SupportDialog`): a public GitHub issue, without the sender's name.
+  With `GITHUB_SUPPORT_TOKEN` the server files it (5 per person in 15 minutes); without one, as on others' servers, the web opens GitHub with it filled in.
 - **Claude connector (OAuth)** (`services/oauth.ts`, `oauth-core.ts`, `routes/oauth.ts`, web `routes/ConnectPage.tsx`):
   claude.ai custom connectors can't send a fixed header, so `/mcp` also accepts OAuth access tokens. Discovery at
   `/.well-known/oauth-protected-resource[/mcp]` and `/.well-known/oauth-authorization-server` (URLs built from the

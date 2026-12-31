@@ -50,6 +50,7 @@ import { CustomizeSidebarDialog, SidebarMore, SidebarPages } from '../components
 import { SidebarSection } from '../components/SidebarSection';
 import { SidebarSky } from '../components/SidebarSky';
 import { SettingsSidebar } from '../components/SettingsSidebar';
+import { SupportDialog } from '../components/SupportDialog';
 import { TabBar } from '../components/TabBar';
 import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { useAgentOffered, useSidebarPages } from '../lib/sidebar';
@@ -150,6 +151,7 @@ export function Layout() {
   const [creatingInitiative, setCreatingInitiative] = useState(false);
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [customizing, setCustomizing] = useState(false);
+  const [contacting, setContacting] = useState(false);
   const agentOffered = useAgentOffered();
   const agentInSidebar = !!useSidebarPages()?.some((page) => page.id === 'agent' && page.visible);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -265,6 +267,7 @@ export function Layout() {
         !creatingInitiative &&
         !creatingTeam &&
         !customizing &&
+        !contacting &&
         !shortcutsOpen,
     },
   );
@@ -325,6 +328,7 @@ export function Layout() {
       <div data-sidebar-footer className="mt-auto flex self-start">
         <HelpMenu
           onShowShortcuts={() => setShortcutsOpen(true)}
+          onContactSupport={() => setContacting(true)}
           onLogOut={session?.authEnabled ? () => signOut.mutate() : undefined}
         />
       </div>
@@ -613,6 +617,7 @@ export function Layout() {
         onCreateIssue={() => setCreating(true)}
         onCustomize={() => setCustomizing(true)}
         onSearch={() => openPalette()}
+        onContactSupport={() => setContacting(true)}
       />
       <FloatingMarkdownToolbar />
 
@@ -626,6 +631,7 @@ export function Layout() {
         onCreateTeam={() => setCreatingTeam(true)}
         onShowShortcuts={() => setShortcutsOpen(true)}
         onCustomizeSidebar={() => setCustomizing(true)}
+        onContactSupport={() => setContacting(true)}
       />
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
@@ -648,6 +654,7 @@ export function Layout() {
         <CreateInitiativeDialog onClose={() => setCreatingInitiative(false)} />
       )}
       {creatingTeam && <CreateTeamDialog onClose={() => setCreatingTeam(false)} />}
+      {contacting && <SupportDialog onClose={() => setContacting(false)} />}
       {customizing && <CustomizeSidebarDialog onClose={() => setCustomizing(false)} />}
     </div>
   );

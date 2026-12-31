@@ -11,7 +11,7 @@ import {
 import {
   Box,
   CalendarDays,
-  CircleUser,
+  Focus,
   Copy,
   Inbox,
   ListChecks,
@@ -34,7 +34,7 @@ const PAGES: Record<
   { label: string; icon: LucideIcon; pixel: NavIconName; to: string | null }
 > = {
   inbox: { label: 'Inbox', icon: Inbox, pixel: 'inbox', to: '/inbox' },
-  'my-issues': { label: 'My issues', icon: CircleUser, pixel: 'person', to: '/my-issues' },
+  'my-issues': { label: 'Issues', icon: Focus, pixel: 'focus', to: '/my-issues' },
   checklist: { label: 'Checklist', icon: ListChecks, pixel: 'checklist', to: '/checklist' },
   agent: { label: 'Agent', icon: Sparkles, pixel: 'sparkle', to: null },
   triage: { label: 'Triage', icon: Split, pixel: 'split', to: '/triage' },

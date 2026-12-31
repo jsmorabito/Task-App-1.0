@@ -859,7 +859,7 @@ never) and in what order. Hiding a page deletes and blocks nothing: it moves to 
 
 ### My issues (`services/my-issues.ts`, `routes/MyIssuesPage.tsx`)
 
-`/my-issues/:view?`, `G then M`: Assigned / Created / Subscribed / Activity, always the caller's own (`issue.mine`, a `sessionProcedure`).
+Called "Issues" on screen, like Linear's. `/my-issues/:view?`, `G then M`: Assigned / Created / Subscribed / Activity, always the caller's own (`issue.mine`, a `sessionProcedure`).
 The first three are grouped by status (`components/IssueGroups.tsx`, shared with `IssueListPage`) with finished issues folded away; Activity is flat, latest first.
 Anything that changes who follows an issue must invalidate `issue.mine`. Behavior spec: the OpenSpec capability `my-issues`.
 

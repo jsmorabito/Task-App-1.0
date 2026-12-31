@@ -22,7 +22,7 @@ and order the pages within their group. The arrangement MUST be saved per person
 
 ### Requirement: A short sidebar by default
 
-The system SHALL start people with Inbox, My issues, All issues, Upcoming and Projects, plus Triage when badged. The server owner
+The system SHALL start people with Inbox, Issues (the person's own), All issues, Upcoming and Projects, plus Triage when badged. The server owner
 in the first workspace SHALL start with every page shown.
 
 #### Scenario: A new teammate

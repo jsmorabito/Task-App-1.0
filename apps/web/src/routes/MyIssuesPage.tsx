@@ -101,7 +101,7 @@ function MyIssues({ view, memoryKey }: { view: View; memoryKey: string }) {
   return (
     <div>
       <header className="sticky top-0 z-10 flex h-10 items-center gap-3 overflow-x-auto border-b border-border bg-background/90 px-4 backdrop-blur [scrollbar-width:none]">
-        <h1 className="shrink-0 text-sm font-medium">My issues</h1>
+        <h1 className="shrink-0 text-sm font-medium">Issues</h1>
         <MyIssuesSwitch />
       </header>
 

@@ -4,7 +4,7 @@ import {
   Box,
   CalendarDays,
   ChevronsUpDown,
-  CircleUser,
+  Focus,
   Ellipsis,
   Copy,
   ListChecks,
@@ -111,7 +111,7 @@ export function BottomTabBar({
     '/settings': ['Settings', Settings],
     '/teams': ['Teams', Users],
     '/checklist': ['Checklist', ListChecks],
-    '/my-issues': ['My issues', CircleUser],
+    '/my-issues': ['Issues', Focus],
   } as const;
   const section = `/${pathname.split('/')[1]}`;
   const [menuActive, ToggleIcon] =

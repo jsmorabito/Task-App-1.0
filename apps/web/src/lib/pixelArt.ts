@@ -87,7 +87,8 @@ export const NAV = {
   projects: { rows: ['.OOOOO', 'O.....O', 'OOOOOOO', 'O..O..O', 'O.....O', 'O.....O', 'OOOOOOO'] },
   // A target, like lucide's `Target` used for initiatives elsewhere.
   initiatives: { rows: ['..OOO', '.O...O', 'O..O..O', 'O.OOO.O', 'O..O..O', '.O...O', '..OOO'] },
-  person: { rows: ['..OOO', '..O.O', '..OOO', '', '.OOOOO', 'O.....O', 'OOOOOOO'] },
+  // Corners around a dot, like lucide's `Focus` (Issues).
+  focus: { rows: ['OO...OO', 'O.....O', '..OOO', '..OOO', '..OOO', 'O.....O', 'OO...OO'] },
   sparkle: { rows: ['..O...O', '..O', '.OOO', 'OOOOO', '.OOO', '..O...O', '..O'] },
   // A bar and an arrow, like lucide's `StepForward` (Next actions).
   next: { rows: ['O.O', 'O.OO', 'O.OOO', 'O.OOOO', 'O.OOO', 'O.OO', 'O.O'] },

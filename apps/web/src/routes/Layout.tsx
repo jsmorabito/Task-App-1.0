@@ -41,7 +41,7 @@ import { FloatingMarkdownToolbar } from '../components/MarkdownToolbar';
 import { CommandPalette, type PalettePage } from '../components/CommandPalette';
 import { shortcutText } from '../components/ShortcutKeys';
 import { agentPanel } from '../lib/agentPanel';
-import { logout, signedOut, useRole, useSession } from '../lib/auth';
+import { logout, signedOut, useSession } from '../lib/auth';
 import { CreateInitiativeDialog } from '../components/CreateInitiativeDialog';
 import { CreateIssueDialog } from '../components/CreateIssueDialog';
 import { CreateProjectDialog } from '../components/CreateProjectDialog';
@@ -261,8 +261,7 @@ export function Layout() {
   );
   useShortcut(SHORTCUTS.search, () => openPalette());
   // Works from a text field (like Linear's); the panel isn't a dialog, so not over one.
-  const { isServerOwner } = useRole();
-  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true, enabled: isServerOwner });
+  useShortcut(SHORTCUTS.agent, agentPanel.toggle, { inFields: true });
   useShortcut(SHORTCUTS.openIssue, () => openPalette('open-issue'));
   useShortcut(SHORTCUTS.openFavorite, () => openPalette('open-favorite'));
   useShortcut(SHORTCUTS.openProject, () => openPalette('open-project'));
@@ -360,21 +359,19 @@ export function Layout() {
           <Kbd>K</Kbd>
         </KbdGroup>
       </Button>
-      {isServerOwner && (
-        <Button
-          variant="ghost"
-          onClick={agentPanel.toggle}
-          className="-mt-2 justify-between text-muted-foreground hover:text-foreground"
-        >
-          <span className="flex items-center gap-2">
-            <Sparkles /> Ask agent
-          </span>
-          <KbdGroup>
-            <Kbd>{modKeyLabel()}</Kbd>
-            <Kbd>J</Kbd>
-          </KbdGroup>
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        onClick={agentPanel.toggle}
+        className="-mt-2 justify-between text-muted-foreground hover:text-foreground"
+      >
+        <span className="flex items-center gap-2">
+          <Sparkles /> Ask agent
+        </span>
+        <KbdGroup>
+          <Kbd>{modKeyLabel()}</Kbd>
+          <Kbd>J</Kbd>
+        </KbdGroup>
+      </Button>
 
       <nav className="flex flex-col gap-0.5">
         <SidebarNavLink to="/inbox">
@@ -634,7 +631,7 @@ export function Layout() {
             <Outlet />
           </main>
         </div>
-        {isServerOwner && <AgentBar />}
+        <AgentBar />
       </div>
 
       <BottomTabBar

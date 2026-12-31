@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
 import { NotFoundError } from './errors';
 import { resolveIssueRef } from './issues';
-import type { Scope } from './scope';
-import { inWorkspace } from './scoped';
+import type { PersonScope, Scope } from './scope';
+import { inWorkspace, ofPerson } from './scoped';
 
 const { favorites, favoriteFolders, issues, projects, initiatives, teams, workflowStates } = schema;
 
 /**
- * The sidebar's Favorites (Linear's): issues, projects, initiatives and teams, pinned by the owner.
+ * The sidebar's Favorites (Linear's): issues, projects, initiatives and teams, each person's own.
  * Deleting the thing removes its favorite (FK cascade); a trashed issue's favorite is hidden until
  * it is restored. Favorites can sit in folders (one level deep); top-level folders and top-level
  * favorites share one order.
@@ -73,7 +73,7 @@ export type FavoriteFolder = { id: string; name: string; sortOrder: number };
  * favorite's `folderId` puts it in a folder; the top level interleaves folders and favorites by
  * `sortOrder`.
  */
-export async function listFavorites(scope: Scope): Promise<{
+export async function listFavorites(who: PersonScope): Promise<{
   folders: FavoriteFolder[];
   favorites: Favorite[];
 }> {
@@ -84,7 +84,7 @@ export async function listFavorites(scope: Scope): Promise<{
       sortOrder: favoriteFolders.sortOrder,
     })
     .from(favoriteFolders)
-    .where(inWorkspace(favoriteFolders, scope))
+    .where(ofPerson(favoriteFolders, who))
     .orderBy(asc(favoriteFolders.sortOrder), asc(favoriteFolders.createdAt));
   const rows = await db
     .select({
@@ -116,7 +116,7 @@ export async function listFavorites(scope: Scope): Promise<{
     .leftJoin(projects, eq(projects.id, favorites.projectId))
     .leftJoin(initiatives, eq(initiatives.id, favorites.initiativeId))
     .leftJoin(teams, eq(teams.id, favorites.teamId))
-    .where(inWorkspace(favorites, scope))
+    .where(ofPerson(favorites, who))
     .orderBy(asc(favorites.sortOrder), asc(favorites.createdAt));
 
   const list = rows.flatMap((r): Favorite[] => {
@@ -172,24 +172,25 @@ export async function listFavorites(scope: Scope): Promise<{
 }
 
 /** The next `sort_order` at the top level, where folders and unfiled favorites share one order. */
-const nextTopLevel = (scope: Scope) => sql`(select greatest(
-  (select coalesce(max(${favorites.sortOrder}), 0) from ${favorites} where ${favorites.folderId} is null and ${inWorkspace(favorites, scope)}),
-  (select coalesce(max(${favoriteFolders.sortOrder}), 0) from ${favoriteFolders} where ${inWorkspace(favoriteFolders, scope)})
+const nextTopLevel = (who: PersonScope) => sql`(select greatest(
+  (select coalesce(max(${favorites.sortOrder}), 0) from ${favorites} where ${favorites.folderId} is null and ${ofPerson(favorites, who)}),
+  (select coalesce(max(${favoriteFolders.sortOrder}), 0) from ${favoriteFolders} where ${ofPerson(favoriteFolders, who)})
 ) + 1)`;
 
 const nextInFolder = (folderId: string) =>
   sql`(select coalesce(max(${favorites.sortOrder}), 0) + 1 from ${favorites} where ${favorites.folderId} = ${folderId})`;
 
 /** Favorite it (last in the list). Favoriting it again is a no-op. */
-export async function addFavorite(target: FavoriteTarget, scope: Scope) {
-  const id = await targetId(target, scope);
+export async function addFavorite(target: FavoriteTarget, who: PersonScope) {
+  const id = await targetId(target, who);
   try {
     await db
       .insert(favorites)
       .values({
-        workspaceId: scope.workspaceId,
+        workspaceId: who.workspaceId,
+        userId: who.userId,
         [key[target.kind]]: id,
-        sortOrder: nextTopLevel(scope),
+        sortOrder: nextTopLevel(who),
       })
       .onConflictDoNothing();
   } catch (err) {
@@ -204,65 +205,70 @@ export async function addFavorite(target: FavoriteTarget, scope: Scope) {
   }
 }
 
-export async function removeFavorite(target: FavoriteTarget, scope: Scope) {
-  const id = target.kind === 'issue' ? await resolveIssueRef(target.id, scope) : target.id;
-  await db.delete(favorites).where(and(eq(column[target.kind], id), inWorkspace(favorites, scope)));
+export async function removeFavorite(target: FavoriteTarget, who: PersonScope) {
+  const id = target.kind === 'issue' ? await resolveIssueRef(target.id, who) : target.id;
+  await db.delete(favorites).where(and(eq(column[target.kind], id), ofPerson(favorites, who)));
 }
 
 export const folderName = z.string().trim().min(1).max(100);
 
-async function folderExists(ex: Executor, id: string, scope: Scope) {
+async function folderExists(ex: Executor, id: string, who: PersonScope) {
   const [row] = await ex
     .select({ id: favoriteFolders.id })
     .from(favoriteFolders)
-    .where(and(eq(favoriteFolders.id, id), inWorkspace(favoriteFolders, scope)));
+    .where(and(eq(favoriteFolders.id, id), ofPerson(favoriteFolders, who)));
   if (!row) throw new NotFoundError('No such folder');
 }
 
 /** A new folder, last at the top level. */
-export async function createFolder(name: string, scope: Scope) {
+export async function createFolder(name: string, who: PersonScope) {
   const [row] = await db
     .insert(favoriteFolders)
-    .values({ workspaceId: scope.workspaceId, name, sortOrder: nextTopLevel(scope) })
+    .values({
+      workspaceId: who.workspaceId,
+      userId: who.userId,
+      name,
+      sortOrder: nextTopLevel(who),
+    })
     .returning({ id: favoriteFolders.id, name: favoriteFolders.name });
   return row!;
 }
 
-export async function renameFolder(id: string, name: string, scope: Scope) {
+export async function renameFolder(id: string, name: string, who: PersonScope) {
   const [row] = await db
     .update(favoriteFolders)
     .set({ name })
-    .where(and(eq(favoriteFolders.id, id), inWorkspace(favoriteFolders, scope)))
+    .where(and(eq(favoriteFolders.id, id), ofPerson(favoriteFolders, who)))
     .returning({ id: favoriteFolders.id });
   if (!row) throw new NotFoundError('No such folder');
 }
 
 /** Delete a folder; its favorites stay, moved to the top level where the folder was. */
-export async function deleteFolder(id: string, scope: Scope) {
+export async function deleteFolder(id: string, who: PersonScope) {
   await db.transaction(async (tx) => {
-    await folderExists(tx, id, scope);
+    await folderExists(tx, id, who);
     const children = await tx
       .select({ id: favorites.id })
       .from(favorites)
       .where(eq(favorites.folderId, id))
       .orderBy(asc(favorites.sortOrder), asc(favorites.createdAt));
-    const top = await topLevel(tx, scope);
+    const top = await topLevel(tx, who);
     const at = top.findIndex((e) => e.type === 'folder' && e.id === id);
     top.splice(at, 1, ...children.map((c) => ({ type: 'favorite' as const, id: c.id })));
     await tx.update(favorites).set({ folderId: null }).where(eq(favorites.folderId, id));
     await tx.delete(favoriteFolders).where(eq(favoriteFolders.id, id));
-    await numberTopLevel(tx, top, scope);
+    await numberTopLevel(tx, top, who);
   });
 }
 
 /** Move a favorite into a folder (`null` = the top level), last there. */
-export async function moveFavorite(favoriteId: string, folderId: string | null, scope: Scope) {
+export async function moveFavorite(favoriteId: string, folderId: string | null, who: PersonScope) {
   await db.transaction(async (tx) => {
-    if (folderId) await folderExists(tx, folderId, scope);
+    if (folderId) await folderExists(tx, folderId, who);
     const [row] = await tx
       .update(favorites)
-      .set({ folderId, sortOrder: folderId ? nextInFolder(folderId) : nextTopLevel(scope) })
-      .where(and(eq(favorites.id, favoriteId), inWorkspace(favorites, scope)))
+      .set({ folderId, sortOrder: folderId ? nextInFolder(folderId) : nextTopLevel(who) })
+      .where(and(eq(favorites.id, favoriteId), ofPerson(favorites, who)))
       .returning({ id: favorites.id });
     if (!row) throw new NotFoundError('No such favorite');
   });
@@ -271,7 +277,7 @@ export async function moveFavorite(favoriteId: string, folderId: string | null, 
 type TopEntry = { type: 'folder' | 'favorite'; id: string };
 
 /** The top level in order: folders and unfiled favorites interleaved. */
-async function topLevel(ex: Executor, scope: Scope): Promise<TopEntry[]> {
+async function topLevel(ex: Executor, who: PersonScope): Promise<TopEntry[]> {
   const folders = await ex
     .select({
       id: favoriteFolders.id,
@@ -279,11 +285,11 @@ async function topLevel(ex: Executor, scope: Scope): Promise<TopEntry[]> {
       createdAt: favoriteFolders.createdAt,
     })
     .from(favoriteFolders)
-    .where(inWorkspace(favoriteFolders, scope));
+    .where(ofPerson(favoriteFolders, who));
   const unfiled = await ex
     .select({ id: favorites.id, sortOrder: favorites.sortOrder, createdAt: favorites.createdAt })
     .from(favorites)
-    .where(and(isNull(favorites.folderId), inWorkspace(favorites, scope)));
+    .where(and(isNull(favorites.folderId), ofPerson(favorites, who)));
   return [
     ...folders.map((f) => ({ ...f, type: 'folder' as const })),
     ...unfiled.map((f) => ({ ...f, type: 'favorite' as const })),
@@ -292,18 +298,18 @@ async function topLevel(ex: Executor, scope: Scope): Promise<TopEntry[]> {
     .map(({ type, id }) => ({ type, id }));
 }
 
-async function numberTopLevel(ex: Executor, entries: TopEntry[], scope: Scope) {
+async function numberTopLevel(ex: Executor, entries: TopEntry[], who: PersonScope) {
   for (const [i, e] of entries.entries()) {
     if (e.type === 'folder') {
       await ex
         .update(favoriteFolders)
         .set({ sortOrder: i + 1 })
-        .where(and(eq(favoriteFolders.id, e.id), inWorkspace(favoriteFolders, scope)));
+        .where(and(eq(favoriteFolders.id, e.id), ofPerson(favoriteFolders, who)));
     } else {
       await ex
         .update(favorites)
         .set({ folderId: null, sortOrder: i + 1 })
-        .where(and(eq(favorites.id, e.id), inWorkspace(favorites, scope)));
+        .where(and(eq(favorites.id, e.id), ofPerson(favorites, who)));
     }
   }
 }
@@ -319,9 +325,12 @@ export const favoriteArrangement = z.array(
   ]),
 );
 
-export async function arrangeFavorites(entries: z.infer<typeof favoriteArrangement>, scope: Scope) {
+export async function arrangeFavorites(
+  entries: z.infer<typeof favoriteArrangement>,
+  who: PersonScope,
+) {
   await db.transaction(async (tx) => {
-    await numberTopLevel(tx, entries, scope);
+    await numberTopLevel(tx, entries, who);
     for (const e of entries) {
       if (e.type !== 'folder') continue;
       for (const [i, id] of e.children.entries()) {
@@ -332,8 +341,8 @@ export async function arrangeFavorites(entries: z.infer<typeof favoriteArrangeme
           .where(
             and(
               eq(favorites.id, id),
-              inWorkspace(favorites, scope),
-              sql`exists (select 1 from ${favoriteFolders} where ${favoriteFolders.id} = ${e.id} and ${inWorkspace(favoriteFolders, scope)})`,
+              ofPerson(favorites, who),
+              sql`exists (select 1 from ${favoriteFolders} where ${favoriteFolders.id} = ${e.id} and ${ofPerson(favoriteFolders, who)})`,
             ),
           );
       }

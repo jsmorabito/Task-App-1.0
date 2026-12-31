@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { clearReminder, setReminder } from '../../services/reminders';
 import { issueRef, setReminderInput } from '../../services/schemas';
-import { procedure, router } from '../trpc';
+import { router, sessionProcedure as procedure } from '../trpc';
 
 export const reminderRouter = router({
   set: procedure

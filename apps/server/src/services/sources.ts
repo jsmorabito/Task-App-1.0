@@ -1,17 +1,19 @@
 /**
- * Sources that are the owner acting: the app itself, Obsidian (the owner editing the note, which
- * would otherwise flood the inbox on every autosave), a recurring template (the owner's own
- * scheduled automation), the in-app agent chat (the owner asked for those changes while watching)
- * and triage rules (the owner's own configuration). Everything else — Claude over MCP, webhooks,
- * other connectors — comes from outside: its activity is inbox news, and the issues it creates
- * start in triage (services/triage.ts).
+ * Sources that are a person acting: the app itself, Obsidian (editing the note) and the in-app agent chat
+ * (they asked for the change while watching). No news to that person, so not in their inbox; what they
+ * did is news to colleagues who follow the issue (services/inbox.ts).
+ */
+export const DIRECT_SOURCES: readonly string[] = ['user', 'obsidian', 'agent-chat'];
+
+/**
+ * Those, plus a recurring template and triage rules: the team's own configuration at work, which is news
+ * to nobody. Everything else — Claude over MCP, webhooks, other connectors — comes from outside: its
+ * activity is inbox news, and the issues it creates start in triage (services/triage.ts).
  */
 export const OWN_SOURCES: readonly string[] = [
-  'user',
-  'obsidian',
+  ...DIRECT_SOURCES,
   'recurring',
-  'agent-chat',
-  // The owner's triage rules acting for them (services/triage-rules.ts).
+  // services/triage-rules.ts
   'triage-rule',
 ];
 

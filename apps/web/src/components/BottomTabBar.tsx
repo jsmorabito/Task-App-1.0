@@ -32,7 +32,6 @@ import { useTRPC } from '../lib/trpc';
 import { TeamIcon, TeamIndent } from './TeamIcon';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useInboxUnreadCount } from '../lib/useInboxUnreadCount';
-import { useRole } from '../lib/auth';
 import { WorkspaceMenuItems } from './WorkspaceSwitcher';
 
 type Tab = { to: string; label: string; icon: LucideIcon; match: (pathname: string) => boolean };
@@ -86,7 +85,6 @@ export function BottomTabBar({
   onCreateWorkspace: () => void;
   onSearch: () => void;
 }) {
-  const { isServerOwner } = useRole();
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const { pathname } = useLocation();
@@ -165,11 +163,9 @@ export function BottomTabBar({
           <DropdownMenuItem onSelect={onSearch}>
             <Search /> Search
           </DropdownMenuItem>
-          {isServerOwner && (
-            <DropdownMenuItem onSelect={agentPanel.open}>
-              <Sparkles /> Agent
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem onSelect={agentPanel.open}>
+            <Sparkles /> Agent
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
             <Link to="/checklist">

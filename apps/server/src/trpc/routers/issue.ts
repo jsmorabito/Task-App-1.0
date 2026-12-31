@@ -17,6 +17,7 @@ import {
   updateIssueResource,
 } from '../../services/issue-resources';
 import { addRelation, removeRelation } from '../../services/relations';
+import { setSubscribed } from '../../services/subscriptions';
 import {
   addIssueResourceInput,
   addRelationInput,
@@ -28,7 +29,7 @@ import {
   updateIssueInput,
   updateIssueResourceInput,
 } from '../../services/schemas';
-import { adminProcedure, procedure, router } from '../trpc';
+import { adminProcedure, procedure, router, sessionProcedure } from '../trpc';
 
 export const issueRouter = router({
   list: procedure
@@ -60,6 +61,10 @@ export const issueRouter = router({
   addComment: procedure
     .input(z.object({ ref: issueRef, body: z.string().trim().min(1) }))
     .mutation(({ ctx, input }) => addComment(input.ref, input.body, ctx.actor)),
+  /** For oneself: whether its activity reaches one's inbox. */
+  setSubscribed: sessionProcedure
+    .input(z.object({ ref: issueRef, subscribed: z.boolean() }))
+    .mutation(({ ctx, input }) => setSubscribed(input.ref, input.subscribed, ctx.actor)),
   addLink: procedure
     .input(addIssueResourceInput)
     .mutation(({ ctx, input }) => addIssueResource(input, ctx.actor)),

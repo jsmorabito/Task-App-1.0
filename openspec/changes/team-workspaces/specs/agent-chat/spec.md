@@ -56,7 +56,7 @@ the agent SHALL have only Task App's operations — no shell, file or web tools 
 Code settings. When no agent model is configured, the panel SHALL still open and SHALL say that
 the agent is not configured and what to set, and sending SHALL be disabled. A failure reaching the model SHALL be
 shown in the chat as an error, without losing the person's message; the model's own error text SHALL be shown only to
-the owner and admins.
+the server owner.
 
 #### Scenario: Not signed in
 

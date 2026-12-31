@@ -1,7 +1,7 @@
-import { eq, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { db, schema } from '../db';
-import type { Scope } from './scope';
+import type { PersonScope, Scope } from './scope';
 
 const { projects, teams } = schema;
 
@@ -13,6 +13,12 @@ const { projects, teams } = schema;
 /** For a table with its own `workspace_id`. */
 export const inWorkspace = (table: { workspaceId: PgColumn }, { workspaceId }: Scope): SQL =>
   eq(table.workspaceId, workspaceId);
+
+/** For a table of personal things: this person's rows, in this workspace. */
+export const ofPerson = (
+  table: { workspaceId: PgColumn; userId: PgColumn },
+  { workspaceId, userId }: PersonScope,
+): SQL => and(eq(table.workspaceId, workspaceId), eq(table.userId, userId))!;
 
 /** For rows that belong to a team (statuses, labels, rules, recurring issues): pass their `teamId`. */
 export const ofWorkspaceTeam = (teamId: PgColumn, scope: Scope): SQL =>

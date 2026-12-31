@@ -39,6 +39,7 @@ import {
 import { FuzzyDateField } from '../components/FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { IssueActivity } from '../components/IssueActivity';
+import { SubscribeControl } from '../components/SubscribeControl';
 import { SubIssues } from '../components/SubIssues';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import {
@@ -364,7 +365,10 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           <LinkDialog issue={issue} open={linkOpen} onOpenChange={setLinkOpen} />
 
           <div className="mt-6 border-t border-border pt-3">
-            <h2 className="mb-3 text-xs font-medium text-muted-foreground">Activity</h2>
+            <div className="mb-3 flex h-6 items-center justify-between">
+              <h2 className="text-xs font-medium text-muted-foreground">Activity</h2>
+              {!trashed && <SubscribeControl issue={issue} keys={keys} />}
+            </div>
             <IssueActivity issue={issue} />
             {!trashed && (
               <>

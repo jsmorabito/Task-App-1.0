@@ -267,8 +267,9 @@ test(
           .insert(schema.oauthClients)
           .values({ clientId, clientName: 'Old', redirectUris: ['https://example.com/cb'] });
         await db.insert(schema.oauthTokens).values({
-          // What the migration gave every row there was.
+          // What the migrations gave every row there was.
           workspaceId: FIRST_WORKSPACE.workspaceId,
+          userId: owner.id,
           clientId,
           accessHash: hashToken(token),
           refreshHash: hashToken(generateToken(32)),

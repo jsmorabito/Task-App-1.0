@@ -8,12 +8,17 @@ Gives each person an inbox of activity on the issues they follow, with their own
 
 ### Requirement: Subscriptions
 
-A person SHALL be subscribed to an issue when they create it, are assigned to it or comment on it, including through Claude or the agent chat. An issue created with no person behind it SHALL subscribe the owner. A person SHALL be able to subscribe and unsubscribe on the issue page, and an explicit unsubscribe SHALL hold until they subscribe again. After the upgrade, the owner SHALL be subscribed to every existing issue.
+A person SHALL be subscribed to an issue when they create it, are assigned to it or comment on it, including through Claude or the agent chat. An issue created with no person behind it SHALL subscribe the owner. A person SHALL be able to subscribe and unsubscribe on the issue page, and an explicit unsubscribe SHALL hold until they subscribe again. Being assigned to or commenting on an existing issue SHALL bring only activity from then on. After the upgrade, the owner SHALL be subscribed to every existing issue.
 
 #### Scenario: Assigned
 
 - **WHEN** Ana assigns an issue to Sam
 - **THEN** Sam is subscribed and the assignment is in Sam's inbox
+
+#### Scenario: Assigned an old issue
+
+- **WHEN** Sam is assigned an issue that others have changed before
+- **THEN** the assignment is unread in Sam's inbox and the earlier changes aren't
 
 #### Scenario: Unsubscribed
 

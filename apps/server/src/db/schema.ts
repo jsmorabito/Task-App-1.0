@@ -41,6 +41,15 @@ const workspaceId = () =>
     .notNull()
     .references(() => workspaces.id);
 
+/**
+ * Whose row this is, in a table of personal things (inbox marks, favorites, chats, …): nobody else sees
+ * it, whatever their role. No default, like `workspace_id`.
+ */
+const personId = () =>
+  uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });
+
 // Same category model as Linear: every workflow state belongs to one of these types,
 // so "done"/"active" logic never depends on what a team names its states.
 // `triage` (Linear's) is optional: a team has triage on exactly when it has a status of that type.
@@ -620,24 +629,48 @@ export const issueHistory = pgTable(
 );
 
 /**
- * The owner's read/archive marks for the inbox (`services/inbox.ts`), one row per issue that has
+ * Who follows an issue: its activity reaches their inbox (`services/inbox.ts`). Added when someone
+ * creates it, is assigned to it or comments on it; `subscribed = false` is an explicit unsubscribe, which
+ * none of those undo.
+ */
+export const issueSubscriptions = pgTable(
+  'issue_subscriptions',
+  {
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    userId: personId(),
+    subscribed: boolean('subscribed').notNull().default(true),
+    // Only activity from here on is news to them; null = all of it (they were there from the start).
+    since: timestamp('since', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.issueId, t.userId] })],
+);
+
+/**
+ * A person's read/archive marks for their inbox (`services/inbox.ts`), one row per issue that has
  * had one. The inbox itself is derived from `issue_history` and `comments`; an issue with no row
  * here is unread and not archived.
  */
-export const inboxState = pgTable('inbox_state', {
-  issueId: uuid('issue_id')
-    .primaryKey()
-    .references(() => issues.id, { onDelete: 'cascade' }),
-  // Activity after this is unread.
-  readAt: timestamp('read_at', { withTimezone: true }),
-  // Activity up to this is out of the inbox; new activity brings the issue back.
-  archivedAt: timestamp('archived_at', { withTimezone: true }),
-});
+export const inboxState = pgTable(
+  'inbox_state',
+  {
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    userId: personId(),
+    // Activity after this is unread.
+    readAt: timestamp('read_at', { withTimezone: true }),
+    // Activity up to this is out of the inbox; new activity brings the issue back.
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.issueId, t.userId] })],
+);
 
 /**
- * "Remind me" (`services/reminders.ts`): at `remind_at` the issue shows up in the inbox. An issue
- * has at most one pending reminder (setting another replaces it); rows whose time has passed are
- * kept, because they are the inbox events.
+ * "Remind me" (`services/reminders.ts`): at `remind_at` the issue shows up in the person's inbox. They
+ * have at most one pending reminder per issue (setting another replaces it); rows whose time has passed
+ * are kept, because they are the inbox events.
  */
 export const issueReminders = pgTable(
   'issue_reminders',
@@ -646,8 +679,9 @@ export const issueReminders = pgTable(
     issueId: uuid('issue_id')
       .notNull()
       .references(() => issues.id, { onDelete: 'cascade' }),
+    userId: personId(),
     remindAt: timestamp('remind_at', { withTimezone: true }).notNull(),
-    // Who set it: 'user' or 'mcp'.
+    // Set through: 'user' or 'mcp'.
     source: text('source').notNull().default('user'),
     createdAt: createdAt(),
   },
@@ -756,6 +790,7 @@ export const triageSuggestions = pgTable('triage_suggestions', {
 export const favoriteFolders = pgTable('favorite_folders', {
   id: id(),
   workspaceId: workspaceId(),
+  userId: personId(),
   name: text('name').notNull(),
   sortOrder: real('sort_order').notNull().default(0),
   createdAt: createdAt(),
@@ -770,26 +805,23 @@ export const favorites = pgTable(
   {
     id: id(),
     workspaceId: workspaceId(),
+    userId: personId(),
     // null = top level. `deleteFolder()` moves a folder's favorites out before deleting it; SET NULL
     // is only the backstop.
     folderId: uuid('folder_id').references(() => favoriteFolders.id, { onDelete: 'set null' }),
-    issueId: uuid('issue_id')
-      .unique()
-      .references(() => issues.id, { onDelete: 'cascade' }),
-    projectId: uuid('project_id')
-      .unique()
-      .references(() => projects.id, { onDelete: 'cascade' }),
-    initiativeId: uuid('initiative_id')
-      .unique()
-      .references(() => initiatives.id, { onDelete: 'cascade' }),
-    teamId: uuid('team_id')
-      .unique()
-      .references(() => teams.id, { onDelete: 'cascade' }),
+    issueId: uuid('issue_id').references(() => issues.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'cascade' }),
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'cascade' }),
     // Display order within its folder (or the top level); a new favorite goes last.
     sortOrder: real('sort_order').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
+    unique().on(t.userId, t.issueId),
+    unique().on(t.userId, t.projectId),
+    unique().on(t.userId, t.initiativeId),
+    unique().on(t.userId, t.teamId),
     check(
       'favorites_one_target',
       sql`num_nonnulls(${t.issueId}, ${t.projectId}, ${t.initiativeId}, ${t.teamId}) = 1`,
@@ -849,6 +881,7 @@ export const oauthClients = pgTable('oauth_clients', {
 export const oauthCodes = pgTable('oauth_codes', {
   codeHash: text('code_hash').primaryKey(),
   workspaceId: workspaceId(),
+  userId: personId(),
   clientId: text('client_id')
     .notNull()
     .references(() => oauthClients.clientId, { onDelete: 'cascade' }),
@@ -868,6 +901,7 @@ export const oauthTokens = pgTable(
     id: id(),
     // The one workspace the connection reads and writes.
     workspaceId: workspaceId(),
+    userId: personId(),
     accessHash: text('access_hash').notNull().unique(),
     refreshHash: text('refresh_hash').notNull().unique(),
     clientId: text('client_id')
@@ -891,7 +925,8 @@ export const oauthTokens = pgTable(
 export const agentChats = pgTable('agent_chats', {
   id: id(),
   workspaceId: workspaceId(),
-  // From the first message until the owner renames it (`titleCustom`).
+  userId: personId(),
+  // From the first message until they rename it (`titleCustom`).
   title: text('title').notNull(),
   titleCustom: boolean('title_custom').notNull().default(false),
   createdAt: createdAt(),
@@ -1046,6 +1081,7 @@ export const externalLinksRelations = relations(externalLinks, ({ one }) => ({
 export const checklistItems = pgTable('checklist_items', {
   id: id(),
   workspaceId: workspaceId(),
+  userId: personId(),
   text: text('text').notNull(),
   done: boolean('done').notNull().default(false),
   createdAt: createdAt(),

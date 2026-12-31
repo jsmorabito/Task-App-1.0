@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { nowUsing } from './lastPerson';
 import { workspaceHeaders, workspaceSlug } from './workspace';
 
 // Talks to the server's /auth endpoints. The session itself is an HttpOnly cookie the browser
@@ -41,7 +42,9 @@ export async function fetchSession(): Promise<SessionInfo> {
   });
   const isJson = res.headers.get('content-type')?.includes('application/json');
   if (!res.ok || !isJson) throw new Error(`Couldn't reach the server (HTTP ${res.status}).`);
-  return res.json();
+  const session = (await res.json()) as SessionInfo;
+  if (session.user) nowUsing(session.user);
+  return session;
 }
 
 export class LoginError extends Error {
@@ -151,7 +154,7 @@ export const useSession = () => useQuery(sessionQuery).data;
 
 /**
  * What the signed-in person may do in this workspace; the server enforces it, this only hides what it
- * would refuse. `isServerOwner`: runs the server, for the areas that aren't per person yet.
+ * would refuse. `isServerOwner`: runs the server, for its own settings and the API token.
  */
 export function useRole() {
   const user = useSession()?.user;

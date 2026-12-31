@@ -5,10 +5,10 @@ import { env } from '../env';
 import { suggestionConfig, suggestionModel } from '../lib/agent-model';
 import { getIssue } from './issues';
 import { listLabelsFor } from './labels';
-import type { Scope } from './scope';
+import type { Scope, Viewer } from './scope';
 import { inWorkspace } from './scoped';
 import { listTeams } from './teams';
-import { personIn, serverOwner } from './users';
+import { personIn, type SessionUser } from './users';
 import {
   buildSuggestionPrompt,
   inputHash,
@@ -47,22 +47,23 @@ export type Suggestions =
 /** Tests pass a mock model; otherwise it comes from the agent's settings. */
 type Deps = { model?: LanguageModel; provider?: typeof env.AGENT_PROVIDER };
 
-async function modelFor(
+function modelFor(
   deps: Deps,
-  scope: Scope,
-): Promise<{ model: LanguageModel; name: string } | { reason: string }> {
-  // Claude Code runs on the server owner's personal plan, which isn't for workspaces they aren't in.
-  if (
-    (deps.provider ?? env.AGENT_PROVIDER) === 'claude-code' &&
-    !(await personIn((await serverOwner()).id, scope))
-  ) {
-    return { reason: "Triage suggestions aren't available in this workspace" };
+  viewer: SessionUser | null,
+): { model: LanguageModel; name: string } | { reason: string; cachedOnly?: true } {
+  const config = suggestionConfig(env);
+  if (!deps.model && !config.available) return { reason: config.reason };
+  // Claude Code runs on the server owner's personal plan, so only they set it going.
+  if ((deps.provider ?? env.AGENT_PROVIDER) === 'claude-code' && !viewer?.isServerOwner) {
+    return {
+      reason: "New triage suggestions run on the server owner's own Claude plan",
+      cachedOnly: true,
+    };
   }
   if (deps.model) {
     const name = typeof deps.model === 'string' ? deps.model : deps.model.modelId;
     return { model: deps.model, name };
   }
-  const config = suggestionConfig(env);
   if (!config.available) return { reason: config.reason };
   return { model: suggestionModel(env, config), name: `${config.provider}:${config.model}` };
 }
@@ -239,12 +240,13 @@ const inFlight = new Map<string, Promise<typeof triageSuggestions.$inferSelect |
 
 /**
  * The suggestions for an issue in triage, computed (once per version) if needed. `refresh` retries a
- * failed computation. Filtered at read time: applied labels, a routed issue, closed duplicates and a
- * dismissal no longer show.
+ * failed computation. Someone who may not run the model still sees the ones already computed, and only
+ * the server owner sees the model's own error. Filtered at read time: applied labels, a routed issue,
+ * closed duplicates and a dismissal no longer show.
  */
 export async function getSuggestions(
   ref: string,
-  scope: Scope,
+  scope: Viewer,
   { refresh = false }: { refresh?: boolean } = {},
   deps: Deps = {},
 ): Promise<Suggestions> {
@@ -252,8 +254,8 @@ export async function getSuggestions(
   if (issue.state.type !== 'triage') {
     return { available: false, reason: `${issue.identifier} is not in triage` };
   }
-  const model = await modelFor(deps, scope);
-  if ('reason' in model) return { available: false, reason: model.reason };
+  const viewer = scope.userId ? await personIn(scope.userId, scope) : null;
+  const model = modelFor(deps, viewer);
 
   const hash = inputHash({
     title: issue.title,
@@ -268,7 +270,10 @@ export async function getSuggestions(
     return row?.inputHash === hash ? row : undefined;
   };
   let row = await cached();
-  if (!row || (refresh && row.status === 'failed')) {
+  if ('reason' in model && !(model.cachedOnly && row?.status === 'ready')) {
+    return { available: false, reason: model.reason };
+  }
+  if (!('reason' in model) && (!row || (refresh && row.status === 'failed'))) {
     const key = `${issue.id}:${hash}`;
     let job = inFlight.get(key);
     if (!job) {
@@ -281,7 +286,11 @@ export async function getSuggestions(
   }
   if (!row) return { available: false, reason: `${issue.identifier} was deleted` };
   if (row.status === 'failed') {
-    return { available: true, status: 'failed', error: row.error ?? 'The model failed' };
+    return {
+      available: true,
+      status: 'failed',
+      error: (viewer?.isServerOwner && row.error) || 'The model failed',
+    };
   }
   return present(issue, row, scope);
 }
@@ -340,7 +349,7 @@ async function present(
 }
 
 /** Hides the issue's current suggestions until its title, description or team changes. */
-export async function dismissSuggestions(ref: string, scope: Scope) {
+export async function dismissSuggestions(ref: string, scope: Viewer) {
   const issue = await getIssue(ref, scope);
   await db
     .update(triageSuggestions)

@@ -6,7 +6,7 @@ import {
   removeChecklistItems,
   setChecklistItemDone,
 } from '../../services/checklist';
-import { procedure, router } from '../trpc';
+import { router, sessionProcedure as procedure } from '../trpc';
 
 export const checklistRouter = router({
   list: procedure.query(({ ctx }) => listChecklist(ctx.actor)),

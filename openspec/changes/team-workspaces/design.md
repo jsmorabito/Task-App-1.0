@@ -107,12 +107,14 @@ An unknown name still creates an agent, so a person's name can already be taken 
 
 ### 9. Inbox by subscription
 
-`issue_subscriptions (issue_id, user_id, subscribed)`, with the pair as primary key. Creating, being assigned or commenting inserts a row with `ON CONFLICT DO NOTHING`, so an explicit unsubscribe (`subscribed = false`) is never undone by later activity. An issue created with no person subscribes the owner.
+`issue_subscriptions (issue_id, user_id, subscribed, since)`, with the pair as primary key. Creating, being assigned or commenting inserts a row with `ON CONFLICT DO NOTHING`, so an explicit unsubscribe (`subscribed = false`) is never undone by later activity. An issue created with no person subscribes the owner.
+
+`since` limits what counts to activity from then on, so being assigned to or commenting on an old issue doesn't bring its whole past along as unread. Null means from the start: creators, whoever is assigned at creation, and the owner's backfilled rows. Someone a triage rule assigns also sees the change that brought the issue in, as the rule's own changes are never news. Subscribing again keeps the old `since`.
 
 `inbox_state` gets `user_id` in its key. `listInbox(userId)` keeps deriving events at read time and:
 
 - joins the person's subscriptions;
-- drops their own direct changes (their `user_id` and a source in `OWN_SOURCES`), so Claude's work on their behalf still shows, as today;
+- drops their own direct changes (their `user_id` and a source in `DIRECT_SOURCES`: web, Obsidian, agent chat), so Claude's work on their behalf still shows, as today;
 - drops `triage-rule` and `recurring` events;
 - drops title, description and label edits by other people, which would flood it while someone types;
 - unions in their own due reminders.
@@ -136,7 +138,7 @@ These tables already have a `workspace_id` from `multiple-workspaces`. A person 
 
 ### 11. The owner's Claude plan stays the owner's
 
-`AGENT_PROVIDER=claude-code` runs on one person's Claude login. With that provider, the agent chat and new triage suggestions run only for the server owner; others see that the agent isn't available to them. With `anthropic` or `openai-compatible`, everyone uses the server's model at the host's cost. The host's raw model errors go to admins only, since they can contain endpoint details.
+`AGENT_PROVIDER=claude-code` runs on one person's Claude login. With that provider, the agent chat and new triage suggestions run only for the server owner; others see that the agent isn't available to them. With `anthropic` or `openai-compatible`, everyone uses the server's model at the host's cost. The host's raw model errors go to the server owner only, since they can contain endpoint details, and anyone with an account can be the admin of a workspace they create.
 
 ### 12. Calendar URLs
 

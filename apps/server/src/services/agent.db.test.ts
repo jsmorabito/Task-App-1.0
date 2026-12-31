@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER } from '../test-actors';
+import { owner } from '../test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -23,6 +23,7 @@ test(
     const { ensureDefaultTeam, listTeams } = await import('./teams');
 
     await runMigrations();
+    const USER = await owner();
     await ensureDefaultTeam(USER);
     // A regular team: the intake team (workspace triage) refuses new issues while it is off.
     const [team] = (await listTeams(USER)).filter((x) => x.kind === 'team');
@@ -133,6 +134,7 @@ test(
     const { getChat } = await import('./agent-chats');
     const { ownerUser } = await import('./users');
     await runMigrations();
+    const USER = await owner();
 
     const controller = new AbortController();
     // Streams some text, then hangs until aborted (a slow model the owner stops).

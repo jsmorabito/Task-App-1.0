@@ -237,8 +237,10 @@ async function seed(
     accessToken: tokens.access_token,
     authorize,
     invite: invite!.id,
+    // Filled in below.
     user: '',
     person: '',
+    slug: '',
   };
 }
 type Seeded = Awaited<ReturnType<typeof seed>>;
@@ -424,6 +426,10 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'issue.restore': [(a) => ({ ref: a.trashed })],
   'issue.purge': [(a) => ({ ref: a.trashed })],
   'issue.addComment': [(a) => ({ ref: a.issue, body: 'x' })],
+  'issue.setSubscribed': [
+    (a) => ({ ref: a.issue, subscribed: true }),
+    (a) => ({ ref: a.issue, subscribed: false }),
+  ],
   'issue.addLink': [(a) => ({ ref: a.issue, url: 'http://127.0.0.1:1/y' })],
   'issue.updateLink': [(a) => ({ id: a.link, title: 'Mine' })],
   'issue.removeLink': [(a) => ({ id: a.link })],
@@ -554,7 +560,7 @@ const CASES: Record<string, Case[] | Exempt | Refused> = {
   'connector.sync': { refused: /can't be synced/, input: { id: 'obsidian' } },
   'oauth.request': { exempt: "an app's registration, and the caller's own workspaces" },
   // Approving for another workspace one is in: mcp-workspaces.db.test.ts.
-  'oauth.approve': [(_a, b) => b.authorize],
+  'oauth.approve': [(_a, b) => ({ ...b.authorize, workspace: b.slug })],
   'oauth.connections': [none],
   'oauth.disconnect': [(a) => ({ clientId: a.client })],
   'apiAccess.get': { exempt: "the server's own token" },
@@ -678,7 +684,7 @@ test(
     process.env.OWNER_PASSWORD_HASH = await hashPassword('irrelevant here');
     const { runMigrations } = await import('./db/migrate');
     const { db, pool, schema } = await import('./db');
-    const { eq, inArray, sql } = await import('drizzle-orm');
+    const { and, eq, inArray, sql } = await import('drizzle-orm');
     const { MockLanguageModelV4 } = await import('ai/test');
     const { Hono } = await import('hono');
     const { TOOLS } = await import('./tools');
@@ -696,7 +702,7 @@ test(
     const { ensureDefaultTeam, listTeams } = await import('./services/teams');
     const { getSuggestions } = await import('./services/triage-suggestions');
     const { FIRST_WORKSPACE } = await import('./services/scope');
-    const { personIn, serverOwner } = await import('./services/users');
+    const { personIn } = await import('./services/users');
 
     await runMigrations();
     // Nobody new can be invited while the server owner has no email.
@@ -778,6 +784,7 @@ test(
 
     // Taking the same keys, names, labels and external ids as A: refused if uniqueness were global.
     const b = await seed(actorB, { color: '#0000ff', letter: 'B', stamp });
+    b.slug = beta.ws.slug;
     assert.deepEqual(await rowsOfA(), untouched, 'filling B changed A');
     /** The order of a workspace's favorites and folders outside folders. */
     const topLevelOrder = async (workspaceId: string) => {
@@ -1152,7 +1159,7 @@ test(
       assert.equal((await teams(token)).value!.length, first);
       assert.deepEqual(await teams({ ...token, 'x-workspace': alpha.ws.slug }), theirs);
 
-      // A connection reads the workspace it was approved in, while the server owner is in it.
+      // A connection reads the workspace it was approved in, while whoever approved it is in it.
       const mcp = (accessToken: string) =>
         app.request('/mcp', {
           method: 'POST',
@@ -1168,15 +1175,20 @@ test(
             params: { name: 'list_teams', arguments: {} },
           }),
         });
-      const refused = await (await mcp(b.accessToken)).text();
-      assert.ok(!refused.includes(b.team), 'the server owner is not in B');
-      const owner = await serverOwner();
-      const ids = { workspaceId: beta.ws.id, userId: owner.id };
-      await db.insert(schema.memberships).values({ ...ids, role: 'member' });
-      await db.insert(schema.assignees).values({ ...ids, kind: 'person', name: 'Server owner' });
       const allowed = await (await mcp(b.accessToken)).text();
       assert.ok(allowed.includes(b.team));
       assertNoLeak(allowed, '/mcp');
+      const approver = and(
+        eq(schema.memberships.workspaceId, beta.ws.id),
+        eq(schema.memberships.userId, beta.owner.id),
+      );
+      const access = (deactivatedAt: Date | null) =>
+        db.update(schema.memberships).set({ deactivatedAt }).where(approver);
+      await access(new Date());
+      const refused = await mcp(b.accessToken);
+      assert.equal(refused.status, 403, 'they are still in A, which this is not for');
+      assert.ok(!(await refused.text()).includes(b.team));
+      await access(null);
 
       // Removed from one workspace: refused there from the next request on, and not signed out elsewhere.
       const member = await signIn(beta.member.id);
@@ -1230,6 +1242,11 @@ test(
           select workspace_id, team_id, state_id, 1000 + n, 'Newer news'
             from issues, generate_series(1, 150) n where id = ${a.issue}
           returning id
+        ),
+        -- B's owner follows them, being in A too.
+        followed as (
+          insert into issue_subscriptions (issue_id, user_id)
+          select id, ${beta.owner.id} from made
         )
         insert into issue_history (issue_id, field, source, created_at)
         select id, 'created', 'mcp', now() + interval '1 minute' from made`);

@@ -6,6 +6,7 @@ import { notifyIssue } from './events';
 import { getIssuesByIds, resolveIssueRef, updateIssueTx } from './issues';
 import type { Scope } from './scope';
 import { inWorkspace, ofWorkspaceTeam } from './scoped';
+import { insertComment } from './subscriptions';
 import { activeIntakeTeam, createIntakeTeam, listTeams, resolveState, resolveTeam } from './teams';
 import { createState, deleteStateTx } from './workflow-states';
 
@@ -166,7 +167,7 @@ async function triageIssue(ex: Executor, ref: string, scope: Scope) {
 
 async function comment(ex: Executor, issueId: string, body: string | undefined, actor: Actor) {
   const text = body?.trim();
-  if (text) await ex.insert(comments).values({ issueId, body: text, ...credit(actor) });
+  if (text) await insertComment(ex, { issueId, body: text, ...credit(actor) });
 }
 
 /**

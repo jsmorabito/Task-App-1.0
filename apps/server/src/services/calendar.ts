@@ -2,10 +2,10 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { and, asc, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { env } from '../env';
-import { FIRST_WORKSPACE, type Scope } from './scope';
+import { FIRST_WORKSPACE, type PersonScope, type Scope } from './scope';
 import { inWorkspace } from './scoped';
 import { renderCalendar, type CalendarEntry } from './ical';
-import { serverOwnerWorkspace } from './users';
+import { serverOwner, serverOwnerWorkspace, workspaceFor, type TheirWorkspace } from './users';
 
 const { issues, teams, workflowStates, workspaces } = schema;
 
@@ -20,6 +20,8 @@ export const CALENDAR_PATH = '/calendar.ics';
  *
  * That is the first workspace's token, unchanged since it was the only one. Every other workspace has
  * its own, derived from its id, so no feed's URL opens another's.
+ *
+ * These are the server owner's, unchanged since only they had any. Everyone else's is `personalToken`.
  */
 function calendarToken({ workspaceId }: Scope) {
   const isFirst = workspaceId === FIRST_WORKSPACE.workspaceId;
@@ -33,36 +35,52 @@ function calendarToken({ workspaceId }: Scope) {
   );
 }
 
-const digest = (s: string) => createHash('sha256').update(s).digest();
-
-function checkCalendarToken(given: string | undefined, scope: Scope): boolean {
-  const token = calendarToken(scope);
-  if (!token) return true;
-  // Hash both sides so the comparison is constant-time whatever the lengths.
-  return timingSafeEqual(digest(given ?? ''), digest(token));
+/** Another person's token for a workspace. Their id is in it, to check that they still have access. */
+function personalToken({ workspaceId, userId }: PersonScope) {
+  const secret = env.SESSION_SECRET ?? env.CALENDAR_TOKEN;
+  if (!secret) return undefined;
+  const mac = createHmac('sha256', secret).update(`calendar-feed:${workspaceId}:${userId}`);
+  return `${userId}.${mac.digest('base64url')}`;
 }
+const PERSONAL = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.[\w-]+$/;
+
+const digest = (s: string) => createHash('sha256').update(s).digest();
+/** Constant-time whatever the lengths, since both sides are hashed. */
+const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
 
 /**
- * The workspace whose feed a URL opens, or null when it opens none: an unknown workspace, one the server
- * owner (who the feeds are for) is no longer in, or a token that isn't that workspace's.
+ * The workspace whose feed a URL opens, or null when it opens none: an unknown workspace, one the person
+ * whose URL it is has no access to (any more), or a token that isn't theirs for that workspace.
  */
-export async function openCalendar(slug: string | undefined, token: string | undefined) {
-  const workspace = await serverOwnerWorkspace(slug === undefined ? FIRST_WORKSPACE : { slug });
-  return workspace && checkCalendarToken(token, workspace) ? workspace : null;
+export async function openCalendar(
+  slug: string | undefined,
+  token = '',
+): Promise<TheirWorkspace | null> {
+  const which = slug === undefined ? FIRST_WORKSPACE : { slug };
+  const owners = await serverOwnerWorkspace(which);
+  if (owners) {
+    const expected = calendarToken(owners);
+    if (!expected || same(token, expected)) return owners;
+  }
+  const userId = PERSONAL.exec(token)?.[1];
+  const theirs = userId ? await workspaceFor(userId, which) : null;
+  const expected = theirs && personalToken(theirs);
+  return expected && same(token, expected) ? theirs : null;
 }
 
-/** The feed's path and query, for Settings to turn into a subscribable URL. */
-export async function calendarFeed({ workspaceId }: Scope) {
+/** The path and query of someone's own feed, for Settings to turn into a subscribable URL. */
+export async function calendarFeed(who: PersonScope) {
   const query = new URLSearchParams();
   // The first workspace's address stays the one people subscribed to before there were several.
-  if (workspaceId !== FIRST_WORKSPACE.workspaceId) {
+  if (who.workspaceId !== FIRST_WORKSPACE.workspaceId) {
     const [workspace] = await db
       .select({ slug: workspaces.slug })
       .from(workspaces)
-      .where(eq(workspaces.id, workspaceId));
+      .where(eq(workspaces.id, who.workspaceId));
     query.set('workspace', workspace!.slug);
   }
-  const token = calendarToken({ workspaceId });
+  const isServerOwner = who.userId === (await serverOwner()).id;
+  const token = isServerOwner ? calendarToken(who) : personalToken(who);
   if (token) query.set('token', token);
   return { path: `${CALENDAR_PATH}${query.size ? `?${query}` : ''}` };
 }

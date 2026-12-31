@@ -2,7 +2,7 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { z, ZodError } from 'zod';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../services/errors';
-import type { Actor } from '../services/actor';
+import type { PersonActor } from '../services/actor';
 import { NO_WORKSPACE, type RequestAuth } from '../auth';
 import { isAdmin } from '../services/users';
 
@@ -54,14 +54,17 @@ export const router = t.router;
 const withActor = t.middleware(({ ctx, next }) => {
   const { person } = ctx;
   if (!person) throw new TRPCError({ code: 'NOT_FOUND', message: NO_WORKSPACE });
-  const actor: Actor = { workspaceId: person.workspaceId, source: 'user', userId: person.id };
+  const actor: PersonActor = { workspaceId: person.workspaceId, source: 'user', userId: person.id };
   return next({ ctx: { person, actor } });
 });
 const authedProcedure = t.procedure.use(requireAuth).use(mapDomainErrors);
 export const procedure = authedProcedure.use(withActor);
-/** Browser session only: the API token (for machines) doesn't open these. */
+/**
+ * Browser session only: the API token (for machines) doesn't open these. Everything that is one person's
+ * own (inbox, reminders, favorites, checklist, chats, connected apps, calendar) is one.
+ */
 export const sessionProcedure = authedProcedure.use(requireSession).use(withActor);
-/** Someone signed in, in no workspace in particular (`ctx.person` may be null): creating one. */
+/** Someone signed in, in no workspace in particular (`ctx.person` may be null): creating one, connecting an app. */
 export const accountProcedure = authedProcedure.use(requireSession).use(({ ctx, next }) => {
   if (!ctx.account) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
   return next({ ctx: { account: ctx.account } });
@@ -74,8 +77,8 @@ export const adminProcedure = sessionProcedure.use(({ ctx, next }) => {
   return next();
 });
 /**
- * The person who runs the server, in a workspace they are in: areas that aren't per-person yet (agent
- * chats, connected apps, the calendar URL), and the server's API token, which acts for them.
+ * The person who runs the server, in a workspace they are in: only the server's API token, which acts for
+ * them, and the controls over every account and workspace (`server.*`).
  */
 export const serverOwnerProcedure = sessionProcedure.use(({ ctx, next }) => {
   if (!ctx.person.isServerOwner) {

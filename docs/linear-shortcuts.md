@@ -33,7 +33,7 @@ or the browser owns the key).
 | Go to team                | Ctrl⇧1–9 | Bound                                |
 | Go to inbox               | G then I | Bound                                |
 | Go to Agent               | G then J | Later                                |
-| Go to my issues           | G then M | Bound (= all issues; single user)    |
+| Go to my issues           | G then M | Bound (= all issues for now)         |
 | Go to triage              | G then T | Bound (the workspace Triage page)    |
 | Go to drafts              | G then D | Later (drafts)                       |
 | Go to active issues       | G then A | Later (team views)                   |
@@ -50,7 +50,7 @@ or the browser owns the key).
 | Open a favorite           | O then F | Bound                                |
 | Open a project            | O then P | Bound                                |
 | Open a cycle              | O then C | Later (cycles UI)                    |
-| Open a user               | O then U | Skip (single user)                   |
+| Open a user               | O then U | Later                                |
 | Open a team               | O then T | Bound                                |
 | Open view                 | O then V | Later (saved views)                  |
 | Open a document           | O then D | Later (documents)                    |
@@ -72,8 +72,8 @@ Ours, not Linear's: **G then U** → Upcoming.
 | New issue                     | C        | Bound                               |
 | New issue from template       | ⌥C       | Later (templates)                   |
 | New issue in full screen view | V        | Later                               |
-| Assign issue to user          | A        | Skip (single user)                  |
-| Assign to me                  | I        | Skip (single user)                  |
+| Assign issue to user          | A        | Bound (issue page)                  |
+| Assign to me                  | I        | Later                               |
 | Apply template to issue       | Ctrl⌥⇧T  | Later (templates)                   |
 | Change labels                 | L        | Bound (issue page)                  |
 | Change issue status           | S        | Bound (issue page, lists, boards)   |
@@ -88,7 +88,7 @@ Ours, not Linear's: **G then U** → Upcoming.
 | Move to another team          | ⌘⇧M      | Bound (issue page)                  |
 | Delete issue                  | ⌘⌫       | Bound (issue page, selected row)    |
 | Restore issue                 | #        | Bound (trashed issue page)          |
-| Subscribe to issue            | ⇧S       | Skip (single user)                  |
+| Subscribe to issue            | ⇧S       | Bound (issue page)                  |
 | Manage issue subscribers      | ⌘⇧S      | Skip                                |
 | Mark as blocked               | M then B | Bound (issue page, selected row)    |
 | Mark as blocking              | M then X | Bound (issue page, selected row)    |
@@ -115,8 +115,8 @@ Ours, not Linear's: **G then U** → Upcoming.
 | New project                     | N then P       | Bound                     |
 | Change project status           | P then S       | Bound                     |
 | Change project initiatives      | P then N       | Bound                     |
-| Change project lead             | P then A       | Skip (single user)        |
-| Change project members          | P then M       | Skip (single user)        |
+| Change project lead             | P then A       | Later                     |
+| Change project members          | P then M       | Later                     |
 | Change project teams            | P then T       | Later (project teams)     |
 | Change project labels           | P then L       | Later (project labels)    |
 | Set start date                  | Ctrl⌥S         | Bound                     |
@@ -131,7 +131,7 @@ Ours, not Linear's: **G then U** → Upcoming.
 
 | Action                             | Keys           | Status                      |
 | ---------------------------------- | -------------- | --------------------------- |
-| Change initiative owner            | N then O       | Skip (single user)          |
+| Change initiative owner            | N then O       | Later                       |
 | Set target date                    | Ctrl⌥D         | Bound (start date: Ctrl⌥S)  |
 | Mark as favorite                   | ⌥F             | Bound                       |
 | Remind about initiative            | ⇧H             | Later                       |

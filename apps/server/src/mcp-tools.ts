@@ -4,7 +4,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { env } from './env';
 import { withIssueUrls } from './lib/issue-url';
-import type { Actor } from './services/actor';
+import type { PersonActor } from './services/actor';
 import { TOOLS } from './tools';
 
 const json = (data: unknown) => ({
@@ -15,7 +15,7 @@ const json = (data: unknown) => ({
  * `actor`: who the tools act as, looked up per call so a client can start before the database.
  * `slug`: their workspace's address, so issue links open there; without it they open the first one.
  */
-export function createMcpServer(actor: () => Promise<Actor>, slug?: string) {
+export function createMcpServer(actor: () => Promise<PersonActor>, slug?: string) {
   const webBase = () =>
     env.PUBLIC_BASE_URL && slug
       ? `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/w/${slug}`

@@ -88,10 +88,10 @@ export function SettingsPage() {
       <AppearanceSection />
       <ThemeSection />
       <IntegrationsSection />
-      {/* These act for the server owner, or show a secret that does. The plugin's own requests name no
+      {/* Shows the API token, which acts for the server owner. The plugin's own requests name no
           workspace, so it reaches the first one only. */}
       {isFirstWorkspace && isServerOwner && <ObsidianPluginSection />}
-      {isServerOwner && <ClaudeSection />}
+      <ClaudeSection />
       <ProfileSection />
       {isAdmin && <WorkspaceSection />}
       {isAdmin && <PeopleSection />}
@@ -99,7 +99,7 @@ export function SettingsPage() {
       <LabelsSection />
       <WorkspaceTriageSection />
       <RecurringSection />
-      {isServerOwner && <CalendarSection />}
+      <CalendarSection />
       <TrashSection />
       <AccountSection />
       {isServerOwner && <ServerSection />}
@@ -403,8 +403,8 @@ function ClaudeSection() {
         <>
           <p className="mb-3 mt-1 text-sm text-muted-foreground">
             In Claude, go to Settings → Connectors → Add custom connector and paste this URL. You'll
-            be sent here to approve it. Then Claude can read and change the tasks of {name} in the
-            web, desktop and mobile apps. Each workspace has its own URL.
+            be sent here to approve it. Then Claude can read and change the tasks of {name} for you,
+            in the web, desktop and mobile apps. Each workspace has its own URL.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
@@ -930,6 +930,7 @@ function TrashSection() {
 }
 
 function CalendarSection() {
+  const { isServerOwner } = useRole();
   const trpc = useTRPC();
   const { data, error } = useQuery(trpc.calendar.feed.queryOptions());
   const [copied, setCopied] = useState(false);
@@ -981,10 +982,14 @@ function CalendarSection() {
           <p className="mt-2 text-xs text-muted-foreground">
             {local
               ? 'This is a localhost address, which only this computer can reach. Open Settings from the address your phone uses (e.g. your Tailscale name) to get a URL it can subscribe to.'
-              : 'The URL contains a secret: anyone with it can read your due tasks. To revoke it, ' +
-                (isFirstWorkspace
-                  ? 'set CALENDAR_TOKEN to a new value.'
-                  : 'change SESSION_SECRET, which also signs everyone out.')}
+              : 'The URL is yours alone and contains a secret: anyone with it can read the due tasks. It stops working if you leave the workspace.' +
+                (isServerOwner
+                  ? ` To revoke it, ${
+                      isFirstWorkspace
+                        ? 'set CALENDAR_TOKEN to a new value.'
+                        : 'change SESSION_SECRET, which also signs everyone out.'
+                    }`
+                  : '')}
           </p>
         </>
       )}

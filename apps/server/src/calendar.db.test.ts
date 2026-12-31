@@ -32,6 +32,7 @@ test(
     const slug = `cal-${stamp}`;
     await createWorkspace(owner.id, { name: 'Acme', slug, teamKey: 'TSK' });
     const acme = (await serverOwnerWorkspace({ slug }))!;
+    const main = (await serverOwnerWorkspace(FIRST_WORKSPACE))!;
     for (const [title, scope] of [
       [`Main due ${stamp}`, FIRST_WORKSPACE],
       [`Acme due ${stamp}`, acme],
@@ -47,7 +48,7 @@ test(
     };
     const tokenIn = (path: string) => new URLSearchParams(path.split('?')[1]).get('token')!;
     const [mainPath, acmePath] = await Promise.all(
-      [FIRST_WORKSPACE, acme].map(async (scope) => (await calendarFeed(scope)).path),
+      [main, acme].map(async (who) => (await calendarFeed(who)).path),
     );
 
     await t.test('a feed has its own workspace’s issues, linking there', async () => {
@@ -95,10 +96,7 @@ test(
     await t.test('CALENDAR_TOKEN is the first workspace’s only', async () => {
       env.CALENDAR_TOKEN = 'chosen-by-hand';
       try {
-        assert.equal(
-          (await calendarFeed(FIRST_WORKSPACE)).path,
-          '/calendar.ics?token=chosen-by-hand',
-        );
+        assert.equal((await calendarFeed(main)).path, '/calendar.ics?token=chosen-by-hand');
         assert.equal((await get('/calendar.ics?token=chosen-by-hand')).status, 200);
         assert.equal((await get(mainPath!)).status, 404, 'replaced, which is how it is revoked');
         const crossed = `/calendar.ics?workspace=${slug}&token=chosen-by-hand`;

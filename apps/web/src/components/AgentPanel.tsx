@@ -41,7 +41,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { showLogin, useRole } from '../lib/auth';
+import { showLogin } from '../lib/auth';
 import { agentPanel, useAgentPanel } from '../lib/agentPanel';
 import { describeStep } from '../lib/agentSteps';
 import { useAgentContext, type AgentContext } from '../lib/useAgentContext';
@@ -63,10 +63,8 @@ export function AgentPanel() {
   // Mounted from the first open on, then only hidden: a hidden panel's chats keep streaming
   // (unmounting useChat would end them).
   const [mounted, setMounted] = useState(false);
-  // Chats are the owner's until they belong to a person.
-  const { isServerOwner } = useRole();
   if (panel.open && !mounted) setMounted(true);
-  if (!mounted || !isServerOwner) return null;
+  if (!mounted) return null;
   return phone ? <PhoneSheet /> : <DesktopPanel />;
 }
 
@@ -237,7 +235,7 @@ function Body() {
     return (
       <div className="m-auto max-w-72 space-y-2 p-4 text-center text-sm text-muted-foreground">
         <AlertCircle className="mx-auto size-5" aria-hidden />
-        <p className="font-medium text-foreground">The agent is not set up</p>
+        <p className="font-medium text-foreground">The agent isn't available</p>
         {'hint' in status.data && status.data.hint ? (
           <p>{status.data.hint}</p>
         ) : (

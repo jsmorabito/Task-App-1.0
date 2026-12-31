@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FIRST_WORKSPACE } from '../../services/scope';
 
-test('agent tRPC router: only the server owner opens it, not the API token or anyone else', async () => {
+test('agent tRPC router: anyone signed in opens it, not the API token', async () => {
   const { agentRouter } = await import('./agent');
   const person = (role: 'owner' | 'member', isServerOwner: boolean) => ({
     ...FIRST_WORKSPACE,
@@ -20,7 +20,6 @@ test('agent tRPC router: only the server owner opens it, not the API token or an
     person: person('owner', true),
   });
   await assert.rejects(() => asToken.status(), /Sign in required/);
-  await assert.rejects(() => as('member', false).status(), /server owner/);
-  await assert.rejects(() => as('owner', false).list(), /server owner/);
+  assert.equal(typeof (await as('member', false).status()).configured, 'boolean');
   assert.equal(typeof (await as('member', true).status()).configured, 'boolean');
 });

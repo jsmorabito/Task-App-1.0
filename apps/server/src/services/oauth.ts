@@ -2,8 +2,8 @@ import { and, desc, eq, gt, inArray, isNull, lt, max, or, sql } from 'drizzle-or
 import { db, schema, type Executor } from '../db';
 import { NO_WORKSPACE } from '../auth';
 import { BadRequestError, NotFoundError } from './errors';
-import type { Scope } from './scope';
-import { inWorkspace } from './scoped';
+import type { PersonScope } from './scope';
+import { ofPerson } from './scoped';
 import { personIn } from './users';
 import { listWorkspacesOf } from './workspaces';
 import {
@@ -23,14 +23,14 @@ const { oauthClients, oauthCodes, oauthTokens, workspaces } = schema;
  *
  * 1. The client finds us through `/.well-known/oauth-protected-resource` and
  *    `/.well-known/oauth-authorization-server` (routes/oauth.ts) and registers itself (RFC 7591).
- * 2. It sends the owner's browser to `/oauth/authorize`, which checks the request and hands it to
- *    the web app's consent page (`/connect`). The owner signs in there if needed and clicks Allow,
+ * 2. It sends the person's browser to `/oauth/authorize`, which checks the request and hands it to
+ *    the web app's consent page (`/connect`). They sign in there if needed and click Allow,
  *    which calls `approve()` over tRPC (session required) and redirects back with a code.
  * 3. The client exchanges the code + PKCE verifier for an access/refresh pair at `/oauth/token`.
  *
  * A connection reads and writes one workspace: the one its address names (`/mcp/<slug>`), else the one
- * picked on the consent page. Only the server owner can approve one, so there is no user id anywhere: a
- * valid token means they said yes. It works only while they are in that workspace (routes/mcp.ts).
+ * picked on the consent page. It acts for whoever approved it, and works only while they have access to
+ * that workspace (here on refresh, routes/mcp.ts on use).
  */
 
 export class OAuthError extends Error {
@@ -131,7 +131,7 @@ export type ConsentChoice = { resource?: string; workspace?: string };
 
 /**
  * The workspaces to offer on the consent page: only the one in the connector's address if it names one,
- * else all of theirs. `connected`: an app of this name already reaches it.
+ * else all of theirs. `connected`: they already connected an app of this name to it.
  */
 export async function consentWorkspaces(userId: string, clientName: string, resource?: string) {
   const named = workspaceOfResource(resource);
@@ -145,6 +145,7 @@ export async function consentWorkspaces(userId: string, clientName: string, reso
     .where(
       and(
         eq(oauthClients.clientName, clientName),
+        eq(oauthTokens.userId, userId),
         inArray(
           workspaces.slug,
           theirs.map((w) => w.slug),
@@ -164,26 +165,26 @@ export async function consentWorkspaces(userId: string, clientName: string, reso
 export async function chosenWorkspace(
   userId: string,
   { resource, workspace }: ConsentChoice,
-  otherwise: Scope,
-): Promise<Scope> {
+): Promise<PersonScope> {
   const named = workspaceOfResource(resource);
   if (named && workspace && named !== workspace) {
     throw new BadRequestError("The connector's address is for another workspace");
   }
   const slug = named ?? workspace;
-  if (slug === undefined) return otherwise;
+  if (slug === undefined) throw new BadRequestError('Choose a workspace to connect');
   const person = await personIn(userId, { slug });
   if (!person) throw new NotFoundError(NO_WORKSPACE);
-  return { workspaceId: person.workspaceId };
+  return { workspaceId: person.workspaceId, userId };
 }
 
-/** The owner clicked Allow (the caller holds a session): mint a single-use code. */
-export async function approve(req: AuthorizeRequest, { workspaceId }: Scope) {
+/** Someone clicked Allow (the caller holds their session): mint a single-use code, for them. */
+export async function approve(req: AuthorizeRequest, { workspaceId, userId }: PersonScope) {
   const { error } = await checkAuthorizeRequest(req);
   if (error) throw new BadRequestError(`Invalid authorization request (${error})`);
   const code = generateToken(32);
   await db.insert(oauthCodes).values({
     workspaceId,
+    userId,
     codeHash: hashToken(code),
     clientId: req.clientId,
     redirectUri: req.redirectUri,
@@ -200,15 +201,17 @@ async function issueTokens(
   ex: Executor,
   {
     workspaceId,
+    userId,
     clientId,
     scope,
-  }: Pick<typeof oauthTokens.$inferSelect, 'workspaceId' | 'clientId' | 'scope'>,
+  }: Pick<typeof oauthTokens.$inferSelect, 'workspaceId' | 'userId' | 'clientId' | 'scope'>,
 ) {
   const accessToken = generateToken(32);
   const refreshToken = generateToken(32);
   const now = Date.now();
   await ex.insert(oauthTokens).values({
     workspaceId,
+    userId,
     accessHash: hashToken(accessToken),
     refreshHash: hashToken(refreshToken),
     clientId,
@@ -249,6 +252,12 @@ const lockClient = (tx: Executor, clientId: string) =>
     .where(eq(oauthClients.clientId, clientId))
     .for('update');
 
+/** Refused without using anything up, so a connection works again if they are let back in. */
+const accessEnded = async (tx: Executor, row: PersonScope) =>
+  (await personIn(row.userId, { workspaceId: row.workspaceId }, tx))
+    ? null
+    : new OAuthError('invalid_grant', 'Whoever approved this connection no longer has access');
+
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** `POST /oauth/token`: the authorization_code and refresh_token grants. */
@@ -267,10 +276,18 @@ async function swap(tx: Executor, body: Record<string, unknown>) {
   if (grantType === 'authorization_code') {
     const code = str(body.code);
     const [found] = await tx
-      .select({ clientId: oauthCodes.clientId })
+      .select({
+        clientId: oauthCodes.clientId,
+        workspaceId: oauthCodes.workspaceId,
+        userId: oauthCodes.userId,
+      })
       .from(oauthCodes)
       .where(eq(oauthCodes.codeHash, hashToken(code)));
-    if (found) await lockClient(tx, found.clientId);
+    if (found) {
+      await lockClient(tx, found.clientId);
+      const ended = await accessEnded(tx, found);
+      if (ended) return ended;
+    }
     // Consuming the code is the first write, conditional on it being unused, so two concurrent
     // exchanges of one code can't both succeed.
     const [row] = await tx
@@ -301,10 +318,18 @@ async function swap(tx: Executor, body: Record<string, unknown>) {
   if (grantType === 'refresh_token') {
     const refreshToken = str(body.refresh_token);
     const [found] = await tx
-      .select({ clientId: oauthTokens.clientId })
+      .select({
+        clientId: oauthTokens.clientId,
+        workspaceId: oauthTokens.workspaceId,
+        userId: oauthTokens.userId,
+      })
       .from(oauthTokens)
       .where(eq(oauthTokens.refreshHash, hashToken(refreshToken)));
-    if (found) await lockClient(tx, found.clientId);
+    if (found) {
+      await lockClient(tx, found.clientId);
+      const ended = await accessEnded(tx, found);
+      if (ended) return ended;
+    }
     // Rotation: the old pair is revoked as the new one is issued.
     const [row] = await tx
       .update(oauthTokens)
@@ -345,12 +370,13 @@ export async function revokeToken(token: unknown) {
     );
 }
 
-/** The workspace a live access token is for, or null. Used by `/mcp`. */
-export async function verifyAccessToken(token: string): Promise<Scope | null> {
+/** Who a live access token acts for, and in which workspace, or null. Used by `/mcp`. */
+export async function verifyAccessToken(token: string): Promise<PersonScope | null> {
   const [row] = await db
     .select({
       id: oauthTokens.id,
       workspaceId: oauthTokens.workspaceId,
+      userId: oauthTokens.userId,
       lastUsedAt: oauthTokens.lastUsedAt,
     })
     .from(oauthTokens)
@@ -369,13 +395,13 @@ export async function verifyAccessToken(token: string): Promise<Scope | null> {
       .set({ lastUsedAt: sql`now()` })
       .where(eq(oauthTokens.id, row.id));
   }
-  return { workspaceId: row.workspaceId };
+  return { workspaceId: row.workspaceId, userId: row.userId };
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────────
 
-/** Apps holding a usable refresh token, for Settings → Connected apps. */
-export async function listConnections(scope: Scope) {
+/** The apps someone connected that hold a usable refresh token, for Settings → Connected apps. */
+export async function listConnections(who: PersonScope) {
   const rows = await db
     .select({
       clientId: oauthClients.clientId,
@@ -386,7 +412,7 @@ export async function listConnections(scope: Scope) {
     })
     .from(oauthClients)
     .innerJoin(oauthTokens, eq(oauthTokens.clientId, oauthClients.clientId))
-    .where(inWorkspace(oauthTokens, scope))
+    .where(ofPerson(oauthTokens, who))
     .groupBy(oauthClients.clientId)
     .having(
       sql`bool_or(${oauthTokens.revokedAt} is null and ${oauthTokens.refreshExpiresAt} > now())`,
@@ -396,19 +422,19 @@ export async function listConnections(scope: Scope) {
 }
 
 /**
- * Disconnect: drops the app's codes and tokens for this workspace, and its registration when no other
- * workspace uses it, so it must ask again.
+ * Disconnect: drops the app's codes and tokens for this person in this workspace, and its registration
+ * when nobody else (and no other workspace of theirs) uses it, so it must ask again.
  */
-export async function disconnect(clientId: string, scope: Scope) {
+export async function disconnect(clientId: string, who: PersonScope) {
   await db.transaction(async (tx) => {
     await lockClient(tx, clientId);
     const dropped = await tx
       .delete(oauthTokens)
-      .where(and(eq(oauthTokens.clientId, clientId), inWorkspace(oauthTokens, scope)))
+      .where(and(eq(oauthTokens.clientId, clientId), ofPerson(oauthTokens, who)))
       .returning({ id: oauthTokens.id });
     await tx
       .delete(oauthCodes)
-      .where(and(eq(oauthCodes.clientId, clientId), inWorkspace(oauthCodes, scope)));
+      .where(and(eq(oauthCodes.clientId, clientId), ofPerson(oauthCodes, who)));
     if (!dropped.length) return;
     await tx
       .delete(oauthClients)

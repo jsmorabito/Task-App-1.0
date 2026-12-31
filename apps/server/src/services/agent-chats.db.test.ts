@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER } from '../test-actors';
+import { owner } from '../test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -17,6 +17,7 @@ test(
     const chats = await import('./agent-chats');
 
     await runMigrations();
+    const USER = await owner();
     const text = (t: string) => [{ type: 'text', text: t }];
 
     const first = await chats.createChat('  Summarize\nthis project please  ', USER);

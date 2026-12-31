@@ -8,7 +8,7 @@ import {
 } from '../auth-core';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, ForbiddenError, NotFoundError } from './errors';
-import type { Scope } from './scope';
+import type { PersonScope, Scope } from './scope';
 import { inWorkspace } from './scoped';
 
 const { accountLinks, assignees, memberships, users, workspaces } = schema;
@@ -83,6 +83,7 @@ export async function findAccount(id: string, version: number): Promise<Account 
 export async function personIn(
   userId: string,
   workspace: Scope | { slug: string },
+  ex: Executor = db,
 ): Promise<SessionUser | null> {
   const which =
     'slug' in workspace
@@ -94,7 +95,7 @@ export async function personIn(
             .where(eq(workspaces.slug, workspace.slug)),
         )
       : inWorkspace(memberships, workspace);
-  const [row] = await selectPeople(db, {}).where(
+  const [row] = await selectPeople(ex, {}).where(
     and(eq(memberships.userId, userId), which, hasAccess),
   );
   return row ?? null;
@@ -110,22 +111,30 @@ export async function serverOwner(): Promise<Account> {
   return row;
 }
 
+/** A workspace, as one person in it. */
+export type TheirWorkspace = PersonScope & { slug: string; name: string };
+
 /**
- * The workspace with this address, for what acts for the server owner from outside the web app: a
- * webhook, the API token, the Obsidian sync, a calendar feed, a Claude connection. Null, with nothing to
- * tell them apart, when there is none and when the server owner isn't in it.
+ * The workspace with this address, for what acts for someone from outside the web app (their Claude
+ * connection, their calendar feed). Null, with nothing to tell them apart, when there is none and when
+ * they have no access to it.
  */
-export async function serverOwnerWorkspace(
+export async function workspaceFor(
+  userId: string,
   workspace: Scope | { slug: string },
-): Promise<(Scope & { slug: string; name: string }) | null> {
-  const person = await personIn((await serverOwner()).id, workspace);
+): Promise<TheirWorkspace | null> {
+  const person = await personIn(userId, workspace);
   if (!person) return null;
   const [row] = await db
     .select({ workspaceId: workspaces.id, slug: workspaces.slug, name: workspaces.name })
     .from(workspaces)
     .where(eq(workspaces.id, person.workspaceId));
-  return row ?? null;
+  return row ? { ...row, userId } : null;
 }
+
+/** That, for what acts for the server owner: a webhook, the API token, the Obsidian sync. */
+export const serverOwnerWorkspace = async (workspace: Scope | { slug: string }) =>
+  workspaceFor((await serverOwner()).id, workspace);
 
 /** The workspace's owner. */
 export async function ownerUser(scope: Scope, ex: Executor = db): Promise<SessionUser> {

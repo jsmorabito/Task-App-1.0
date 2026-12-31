@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER, via } from '../test-actors';
+import { owner, USER, via } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -38,12 +38,13 @@ test(
         USER,
       );
       // Something other than the owner touched it, so it is in the inbox.
-      await issues.addComment(parent.id, 'from Claude', via('mcp'));
+      await issues.addComment(parent.id, 'from Claude', await owner('mcp'));
       const done = await issues.createIssue({ title: 'done', projectId: project.id }, USER);
       await issues.updateIssue(done.id, { state: 'Done' }, USER);
 
       const listed = async () => (await issues.listIssues({ limit: 1000 }, USER)).map((i) => i.id);
-      const inInbox = async () => (await listInbox(USER)).some((r) => r.issue.id === parent.id);
+      const inInbox = async () =>
+        (await listInbox(await owner())).some((r) => r.issue.id === parent.id);
       const inCalendar = async () =>
         (await listCalendarEntries(USER)).some((i) => i.identifier === parent.identifier);
 

@@ -131,8 +131,9 @@ awake with a pinger. For always-on, change `plan: free` to a paid plan in `rende
 
 **Invite people:** in Settings, set your email (Account) and your name (Profile), then create an invite link under
 **People** and send it yourself; the app sends no email. A link works once, for 7 days. Everyone sees and edits every team
-and issue; admins also manage people and delete things for good. For now, changes aren't labeled with who made them, the
-inbox, favorites, reminders and checklist are shared, and the agent chat and Claude connector are the owner's only.
+and issue; admins also manage people and delete things for good. The inbox, reminders, favorites, checklist, agent chats,
+connected Claude apps and calendar URL are each person's own. With `AGENT_PROVIDER=claude-code` the agent chat is the server
+owner's only (it runs on their Claude plan); with the other providers everyone can use it, at the server's cost.
 
 **Lost password:** an admin can create a reset link for anyone but the owner (Settings → People). The owner: run
 `pnpm auth:hash` again, replace `OWNER_PASSWORD_HASH` in the host's settings and restart. That also clears your email, in case it was mistyped: sign in

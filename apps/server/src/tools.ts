@@ -3,7 +3,7 @@
 // (services/agent.ts). Handlers are thin calls into services/; `ctx` is who is acting
 // ('mcp' or 'agent-chat'), recorded in history like any other write.
 import { z } from 'zod';
-import type { Actor } from './services/actor';
+import type { PersonActor } from './services/actor';
 import type { Scope } from './services/scope';
 import { db } from './db';
 import {
@@ -121,7 +121,7 @@ const summarize = (i: Awaited<ReturnType<typeof listIssues>>[number]) => ({
 });
 
 /** Who a tool acts as (services/actor.ts): through what, and for whom ("me"). */
-export type ToolContext = Actor;
+export type ToolContext = PersonActor;
 
 export type ToolDef = {
   name: string;
@@ -387,7 +387,7 @@ export const TOOLS: ToolDef[] = [
     name: 'set_reminder',
     write: true,
     description:
-      'Remind the owner about an issue: at `remindAt` it shows up in their inbox ("You asked to be reminded about this issue"). Replaces the issue\'s pending reminder. `remindAt` is an ISO 8601 date-time with an offset, in the future. get_issue shows the pending one as `reminder`.',
+      'Remind the person you act for about an issue: at `remindAt` it shows up in their inbox ("You asked to be reminded about this issue"). Replaces their pending reminder on it. `remindAt` is an ISO 8601 date-time with an offset, in the future. get_issue shows the pending one as `reminder`.',
     input: setReminderInput.shape,
     run: async ({ ref, remindAt }, ctx) => await setReminder(ref, new Date(remindAt), ctx),
   }),
@@ -395,7 +395,7 @@ export const TOOLS: ToolDef[] = [
   tool({
     name: 'clear_reminder',
     write: true,
-    description: "Cancel an issue's pending reminder.",
+    description: 'Cancel the pending reminder the person you act for has on an issue.',
     input: { ref: issueRef },
     run: async ({ ref }, ctx) => {
       await clearReminder(ref, ctx);

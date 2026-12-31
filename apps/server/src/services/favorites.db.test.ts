@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER } from '../test-actors';
+import { owner } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -19,6 +19,7 @@ test(
     const { ensureDefaultTeam } = await import('./teams');
 
     await runMigrations();
+    const USER = await owner();
     await ensureDefaultTeam(USER);
     // Start from an empty favorites list (it's a scratch database).
     await db.delete(schema.favorites);

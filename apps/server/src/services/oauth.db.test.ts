@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER } from '../test-actors';
+import { owner } from '../test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -16,6 +16,7 @@ test(
     const { eq } = await import('drizzle-orm');
     const oauth = await import('./oauth');
     await runMigrations();
+    const USER = await owner();
 
     const redirectUri = 'https://example.com/cb';
     const exchange = (clientId: string, code: string, verifier: string) =>

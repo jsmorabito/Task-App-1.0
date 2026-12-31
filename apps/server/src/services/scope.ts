@@ -9,6 +9,12 @@ export type Scope = { workspaceId: string };
 export type Viewer = Scope & { userId: string | null };
 
 /**
+ * One person in a workspace: what the personal services (inbox, reminders, favorites, checklist, chats,
+ * connected apps, calendar) take. Everything they read and write is that person's alone.
+ */
+export type PersonScope = Scope & { userId: string };
+
+/**
  * The workspace that existed before there could be several, with a fixed id. What a request, webhook,
  * token or sync that names no workspace means.
  */

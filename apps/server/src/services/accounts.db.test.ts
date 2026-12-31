@@ -280,20 +280,12 @@ test(
 
       // The API token acts for the owner, so handing it to a member would undo every limit here.
       await forbidden(api.apiAccess.get());
-      await forbidden(api.calendar.feed());
-      await forbidden(api.agent.list());
-      await forbidden(api.oauth.connections());
-      await forbidden(
-        api.oauth.approve({
-          clientId: 'c',
-          redirectUri: 'https://example.com',
-          codeChallenge: 'x',
-          codeChallengeMethod: 'S256',
-          responseType: 'code',
-        }),
-      );
-      const chat = await sam.post('/agent/chat', {});
-      assert.equal(chat.status, 403);
+      await forbidden(api.server.overview());
+      // What is one's own needs no role (personal.db.test.ts has what is in it).
+      assert.deepEqual(await api.agent.list(), []);
+      assert.deepEqual((await api.oauth.connections()).connections, []);
+      assert.match((await api.calendar.feed()).path, /token=/);
+      assert.equal((await sam.post('/agent/chat', {})).status, 400, 'let in, but it said nothing');
     });
 
     await t.test('the API token opens no people or owner procedures', async () => {
@@ -305,6 +297,17 @@ test(
       assert.ok(await token.team.list());
       await assert.rejects(token.user.list(), /Sign in required/);
       await assert.rejects(token.apiAccess.get(), /Sign in required/);
+      for (const personal of [
+        token.inbox.list(),
+        token.favorite.list(),
+        token.checklist.list(),
+        token.agent.list(),
+        token.oauth.connections(),
+        token.calendar.feed(),
+        token.reminder.clear({ ref: 'TSK-1' }),
+      ]) {
+        await assert.rejects(personal, /Sign in required/);
+      }
       await assert.rejects(token.issue.purge({ ref: crypto.randomUUID() }), /Sign in required/);
     });
 
@@ -318,7 +321,7 @@ test(
       await forbidden(api.user.deactivate({ id: ownerId }));
       await forbidden(api.user.resetLink({ id: ownerId }));
       await assert.rejects(api.user.deactivate({ id: samId }), /yourself/);
-      await forbidden(api.agent.list());
+      await forbidden(api.apiAccess.get());
 
       // Losing the role takes back the invites that came with it.
       const { token } = await api.user.invite({ email: 'z@example.com', role: 'admin' });

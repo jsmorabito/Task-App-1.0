@@ -53,7 +53,7 @@ import { agentPanel } from '../lib/agentPanel';
 import { useTRPC } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
 import { useFavorites } from '../lib/favorites';
-import { useRole, useWorkspaces } from '../lib/auth';
+import { useWorkspaces } from '../lib/auth';
 import { openWorkspace } from '../lib/workspace';
 import { InitiativeStatusIcon, ProjectStatusIcon, StatusIcon } from './Icons';
 import { FavoriteIcon, favoritePath } from './SidebarFavorites';
@@ -128,7 +128,6 @@ export function CommandPalette({
   onCreateWorkspace: () => void;
   onShowShortcuts: () => void;
 }) {
-  const { isServerOwner } = useRole();
   const { all: workspaces, current: currentWorkspace } = useWorkspaces();
   const trpc = useTRPC();
   const navigate = useNavigate();
@@ -329,18 +328,14 @@ export function CommandPalette({
       opensDialog: true,
       run: onCreateWorkspace,
     },
-    ...(isServerOwner
-      ? [
-          {
-            id: 'ask-agent',
-            label: 'Ask agent',
-            keywords: ['agent', 'ai', 'chat', 'claude', 'assistant', 'ask'],
-            Icon: Sparkles,
-            opensDialog: true,
-            run: agentPanel.open,
-          },
-        ]
-      : []),
+    {
+      id: 'ask-agent',
+      label: 'Ask agent',
+      keywords: ['agent', 'ai', 'chat', 'claude', 'assistant', 'ask'],
+      Icon: Sparkles,
+      opensDialog: true,
+      run: agentPanel.open,
+    },
     {
       id: 'show-shortcuts',
       label: 'Keyboard shortcuts',

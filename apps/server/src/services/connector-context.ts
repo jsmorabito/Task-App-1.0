@@ -110,9 +110,8 @@ export function createConnectorContext(
       },
 
       async get(ref) {
-        await actor();
         try {
-          return toConnectorIssue(await getIssue(ref, scope));
+          return toConnectorIssue(await getIssue(ref, await actor()));
         } catch (err) {
           if (err instanceof NotFoundError) return null;
           throw err;

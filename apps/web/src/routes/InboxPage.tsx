@@ -46,8 +46,8 @@ export function InboxPage() {
 }
 
 /**
- * Linear-style inbox: issues that Claude (MCP) or an integration created, changed or commented on,
- * or whose reminder came due, newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
+ * Linear-style inbox, one's own: issues one is subscribed to that a colleague, Claude (MCP) or an
+ * integration created, changed or commented on, or whose reminder came due, newest first, one row per issue showing its latest event. Opening a row marks it read; archiving
  * hides it until something new happens to the issue. Server side: `services/inbox.ts`.
  */
 function InboxList({
@@ -233,8 +233,8 @@ function InboxList({
           <EmptyArt />
           <p className="text-base font-medium text-foreground desk:text-sm">You're all caught up</p>
           <p className="max-w-72 text-sm">
-            Issues that Claude or an integration creates, changes or comments on show up here, and
-            so do your reminders.
+            What happens to the issues you follow shows up here: the ones you created, were assigned
+            or commented on. So do your reminders.
           </p>
         </div>
       )}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER, via } from './test-actors';
+import { owner } from './test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -15,8 +15,9 @@ test(
     const { TOOLS } = await import('./tools');
     const { addChecklistItem, listChecklist } = await import('./services/checklist');
     await runMigrations();
+    const USER = await owner();
     const run = async (name: string, args: Record<string, unknown> = {}) =>
-      TOOLS.find((t) => t.name === name)!.run(args, via('mcp'));
+      TOOLS.find((t) => t.name === name)!.run(args, await owner('mcp'));
 
     const item = (await run('add_checklist_item', { text: 'Buy milk' })) as { id: string };
     await addChecklistItem({ id: item.id, text: 'Buy milk' }, USER);

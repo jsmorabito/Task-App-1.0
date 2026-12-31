@@ -12,7 +12,7 @@ import {
   removeFavorite,
   renameFolder,
 } from '../../services/favorites';
-import { procedure, router } from '../trpc';
+import { router, sessionProcedure as procedure } from '../trpc';
 
 export const favoriteRouter = router({
   list: procedure.query(({ ctx }) => listFavorites(ctx.actor)),

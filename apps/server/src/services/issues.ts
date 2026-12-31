@@ -38,6 +38,13 @@ import type { Scope, Viewer } from './scope';
 import { inWorkspace, ofWorkspaceProject } from './scoped';
 import { isOwnSource } from './sources';
 import {
+  beforeTheRule,
+  insertComment,
+  isSubscribed,
+  subscribeAssignee,
+  subscribeCreator,
+} from './subscriptions';
+import {
   createIssueInput,
   type CreateIssueInput,
   type ListIssuesInput,
@@ -276,7 +283,8 @@ export const listAllIssues = ({ workspaceId }: Scope, { includeTriage = false } 
   listIssues({ limit: 1_000_000, includeTriage }, { workspaceId, userId: null });
 
 /** `includeDeleted`: also an issue in the trash (the web's issue page shows it with a Restore). */
-export async function getIssue(ref: string, scope: Scope, { includeDeleted = false } = {}) {
+/** The full record. `reminder` and `subscribed` are the viewer's own. */
+export async function getIssue(ref: string, scope: Viewer, { includeDeleted = false } = {}) {
   const id = await resolveIssueId(db, ref, scope, { includeDeleted });
   const row = await db.query.issues.findFirst({ where: eq(issues.id, id), with: detailWith });
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
@@ -296,8 +304,9 @@ export async function getIssue(ref: string, scope: Scope, { includeDeleted = fal
         },
         ...row.history,
       ];
-  const [reminder, relations, changes, comments] = await Promise.all([
-    pendingReminder(db, row.id),
+  const [reminder, subscribed, relations, changes, comments] = await Promise.all([
+    pendingReminder(db, row.id, scope),
+    isSubscribed(db, row.id, scope),
     listRelations(db, row.id),
     withPeople(db, history, scope),
     withPeople(db, row.comments, scope),
@@ -317,6 +326,7 @@ export async function getIssue(ref: string, scope: Scope, { includeDeleted = fal
     resources: row.resources.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     purgeAt: purgeDate(row.deletedAt),
     reminder,
+    subscribed,
     relations,
   };
 }
@@ -447,6 +457,8 @@ export async function createIssueTx(
     );
   }
   await recordCreated(ex, issue!.id, actor);
+  await subscribeCreator(ex, issue!.id, actor);
+  if (issue!.assigneeId) await subscribeAssignee(ex, issue!.id, issue!.assigneeId, null);
   await notifyIssue(ex, { type: 'upsert', id: issue!.id }, actor);
   // Created in triage: the queue's rules run now, before anyone sees it there.
   if (state.type === 'triage') {
@@ -610,6 +622,10 @@ export async function updateIssueTx(
   else if (teamId !== current!.teamId) {
     await setIssueLabels(tx, issueId, teamId, before.labels, 'skip', actor);
   }
+  if (set.assigneeId && set.assigneeId !== current!.assigneeId) {
+    const since = actor.source === 'triage-rule' ? beforeTheRule(issueId) : new Date();
+    await subscribeAssignee(tx, issueId, set.assigneeId, since);
+  }
   await recordChanges(tx, issueId, before, actor);
   await notifyIssue(tx, { type: 'upsert', id: issueId }, actor);
   // Entered triage (a status picked, a move or route into a team's triage): its rules run. Edits to
@@ -768,11 +784,7 @@ export async function purgeDeletedIssuesEverywhere(now = new Date()) {
 
 export async function addComment(ref: string, body: string, actor: Actor) {
   const issueId = await resolveIssueId(db, ref, actor);
-  const [comment] = await db
-    .insert(comments)
-    .values({ issueId, body, ...credit(actor) })
-    .returning();
-  return comment!;
+  return insertComment(db, { issueId, body, ...credit(actor) });
 }
 
 /**

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER, via } from '../test-actors';
+import { owner, USER, via } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so). See recurring-issues.db.test.ts.
@@ -52,7 +52,7 @@ test(
         };
       },
     });
-    const deps = { model };
+    const deps = { model, provider: 'openai-compatible' as const };
 
     try {
       // Labels the teams can use, and an open issue to be duplicated.
@@ -157,9 +157,12 @@ test(
       // --- Failure: recorded, not retried until asked; a retry recomputes.
       const song = await createIssue({ title: `Song about leaks ${n}` }, via('mcp'));
       fail = true;
-      const failed = await getSuggestions(song.id, USER, {}, deps);
+      const failed = await getSuggestions(song.id, await owner(), {}, deps);
       assert.ok(failed.available && failed.status === 'failed');
       assert.match(failed.error, /model is down/);
+      const nobody = await getSuggestions(song.id, USER, {}, deps);
+      assert.ok(nobody.available && nobody.status === 'failed');
+      assert.equal(nobody.error, 'The model failed', 'its own words are for admins');
       const before = calls;
       await getSuggestions(song.id, USER, {}, deps);
       assert.equal(calls, before, 'a failure is cached too');

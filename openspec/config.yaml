@@ -2,7 +2,9 @@ schema: spec-driven
 
 # Project context, shown to the AI when it creates artifacts.
 context: |
-  Task App: a personal, local-first, single-user Linear alternative.
+  Task App: a local-first, self-hosted Linear alternative for one person or a small team.
+  People have accounts and are in one or more workspaces. Everyone in a workspace sees and edits all its issues;
+  the inbox, reminders, favorites, checklist, agent chats, connected apps and calendar URL are personal.
   Stack: pnpm v10 workspaces + Turbo, Node 22, TypeScript strict.
     apps/server     Hono + tRPC + Drizzle/Postgres + MCP server
     apps/web        React 19 + Vite + React Router + Tailwind v4

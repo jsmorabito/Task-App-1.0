@@ -6,7 +6,7 @@ export type Tab = { id: string; path: string; title: string; locationKey?: strin
 
 type StoredState = { tabs: Tab[]; activeId: string };
 
-const STORAGE_KEY = workspaceKey('task-app.tabs');
+export const TABS_KEY = workspaceKey('task-app.tabs');
 
 /** A malformed percent-encoding (a bad deep link) must not crash the whole app over a tab title. */
 function safeDecodeURIComponent(value: string): string {
@@ -50,7 +50,7 @@ function currentPath() {
 
 function loadStored(): StoredState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(TABS_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed?.tabs) || parsed.tabs.length === 0) return null;
@@ -78,7 +78,7 @@ function saveStored(state: StoredState) {
     // persist it, so a reload always starts each tab's scroll/selection memory fresh instead of
     // matching against keys that no longer mean anything.
     const tabs = state.tabs.map(({ id, path, title }) => ({ id, path, title }));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tabs, activeId: state.activeId }));
+    localStorage.setItem(TABS_KEY, JSON.stringify({ tabs, activeId: state.activeId }));
   } catch {
     // private browsing / quota exceeded — tabs just won't survive a reload
   }

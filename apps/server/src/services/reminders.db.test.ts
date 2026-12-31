@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER, via } from '../test-actors';
+import { owner } from '../test-actors';
 
 // Opt-in, like project-activity.db.test.ts: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -20,6 +20,7 @@ test(
     const { ensureDefaultTeam } = await import('./teams');
 
     await runMigrations();
+    const USER = await owner();
     await ensureDefaultTeam(USER);
     const issue = await issues.createIssue({ title: 'remind me' }, USER);
     const inInbox = async () => (await listInbox(USER)).find((r) => r.issue.id === issue.id);
@@ -36,7 +37,7 @@ test(
 
       // Setting another replaces it; clearing removes it.
       const later = new Date(Date.now() + 2 * hour);
-      const second = await setReminder(issue.id, later, via('mcp'));
+      const second = await setReminder(issue.id, later, await owner('mcp'));
       const pending = (await issues.getIssue(issue.id, USER)).reminder;
       assert.equal(pending?.id, second.id);
       assert.equal(pending?.remindAt.getTime(), later.getTime());

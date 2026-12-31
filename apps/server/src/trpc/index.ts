@@ -22,7 +22,7 @@ import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { serverRouter } from './routers/server';
 import { userRouter } from './routers/user';
 import { workspaceRouter } from './routers/workspace';
-import { serverOwnerProcedure, procedure, router } from './trpc';
+import { procedure, router, sessionProcedure } from './trpc';
 
 export const appRouter = router({
   team: teamRouter,
@@ -48,8 +48,8 @@ export const appRouter = router({
   user: userRouter,
   workspace: workspaceRouter,
   server: serverRouter,
-  /** Settings shows the subscribe URL. It holds a secret with no person attached, so owner only. */
-  calendar: router({ feed: serverOwnerProcedure.query(({ ctx }) => calendarFeed(ctx.actor)) }),
+  /** Settings shows the subscribe URL, the person's own. */
+  calendar: router({ feed: sessionProcedure.query(({ ctx }) => calendarFeed(ctx.actor)) }),
   ai: router({
     parseQuickAdd: procedure
       .input(z.object({ text: z.string().trim().min(1) }))

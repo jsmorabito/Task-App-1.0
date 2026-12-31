@@ -8,3 +8,9 @@ export const via = (source: string, userId: string | null = null): Actor => ({
   userId,
 });
 export const USER = via('user');
+
+/** The server owner in the first workspace, for what belongs to a person. Call after the migrations. */
+export async function owner(source = 'user') {
+  const { ownerActor } = await import('./services/actor');
+  return ownerActor(source, FIRST_WORKSPACE);
+}

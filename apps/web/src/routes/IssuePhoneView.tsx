@@ -1,6 +1,8 @@
 import { cn } from 'cn';
 import {
   AlarmClock,
+  Bell,
+  BellOff,
   ArrowUp,
   Box,
   Copy,
@@ -35,6 +37,7 @@ import { FuzzyDateChip } from '../components/FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
+import { useSubscription } from '../components/SubscribeControl';
 import { InlineInput, InlineMarkdownEditor } from '../components/InlineField';
 import {
   IssueRelations,
@@ -61,7 +64,6 @@ import { useActiveEditor } from '../lib/markdown/activeEditor';
 import type { IssueDetail } from '../lib/trpc';
 import { useFocusedTextField } from '../lib/useFocusedTextField';
 import { useVisualViewport } from '../lib/useViewport';
-import { useRole } from '../lib/auth';
 import type { IssuePatch } from './IssueDetailPage';
 
 /**
@@ -291,7 +293,7 @@ function IssueMenu({
   onMarkAs?: (kind: RelationKind) => void;
   onDelete?: () => void;
 }) {
-  const { isServerOwner } = useRole();
+  const { subscribed, toggle } = useSubscription(issue);
   const navigate = useNavigate();
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
   const share = () =>
@@ -325,11 +327,9 @@ function IssueMenu({
             <Share /> Share…
           </DropdownMenuItem>
         )}
-        {isServerOwner && (
-          <DropdownMenuItem onSelect={later(agentPanel.open)}>
-            <Sparkles /> Ask agent
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onSelect={later(agentPanel.open)}>
+          <Sparkles /> Ask agent
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => copy(issue.identifier)}>
           <Copy /> Copy ID
@@ -348,6 +348,11 @@ function IssueMenu({
         {onRemind && (
           <DropdownMenuItem onSelect={later(onRemind)}>
             <AlarmClock /> {issue.reminder ? 'Reschedule reminder' : 'Remind me…'}
+          </DropdownMenuItem>
+        )}
+        {!issue.deletedAt && (
+          <DropdownMenuItem onSelect={toggle}>
+            {subscribed ? <BellOff /> : <Bell />} {subscribed ? 'Unsubscribe' : 'Subscribe'}
           </DropdownMenuItem>
         )}
         {onMoveToTeam && (

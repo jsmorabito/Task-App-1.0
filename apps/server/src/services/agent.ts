@@ -27,7 +27,7 @@ import {
   saveMessage,
   type StoredMessage,
 } from './agent-chats';
-import { BadRequestError, NotFoundError } from './errors';
+import { BadRequestError, ForbiddenError, NotFoundError } from './errors';
 import { getInitiative } from './initiatives';
 import { getIssue } from './issues';
 import { getProject } from './projects';
@@ -37,11 +37,14 @@ import {
   turnInstructions,
   type PageContextKind,
 } from './agent-prompt';
-import type { Scope } from './scope';
+import type { PersonScope } from './scope';
 import { listTeams } from './teams';
 import type { SessionUser } from './users';
 
 export const AGENT_SOURCE = 'agent-chat';
+/** What everyone but the server owner sees instead of the model's own error. */
+export const MODEL_FAILED =
+  "The model couldn't answer. Try again, or tell whoever runs the server.";
 /** Most model steps (each may call tools) in one turn. */
 export const MAX_STEPS = 20;
 
@@ -63,10 +66,22 @@ export const agentChatInput = z.object({
   context: pageContextInput.nullish(),
 });
 
-export async function agentStatus() {
+/** Claude Code runs on the server owner's personal Claude plan, so nobody else may use it. */
+const OWNERS_PLAN =
+  "The agent runs on the server owner's own Claude plan, so it's only available to them.";
+
+export async function agentStatus(user: Pick<SessionUser, 'isServerOwner'>) {
   const config = agentConfig(env);
   if (!config.configured) {
     return { configured: false as const, provider: config.provider, missing: config.missing };
+  }
+  if (config.provider === 'claude-code' && !user.isServerOwner) {
+    return {
+      configured: false as const,
+      provider: config.provider,
+      missing: [],
+      hint: OWNERS_PLAN,
+    };
   }
   if (config.provider === 'claude-code') {
     // Configured, but it runs on Claude Code's own sign-in: say so now rather than on the first message.
@@ -86,7 +101,7 @@ export async function agentStatus() {
 }
 
 /** The tool table as AI SDK tools, writing as the agent for `who`. */
-function agentTools(who: { workspaceId: string; userId: string }): ToolSet {
+function agentTools(who: PersonScope): ToolSet {
   return Object.fromEntries(
     TOOLS.map((t) => [
       t.name,
@@ -100,8 +115,8 @@ function agentTools(who: { workspaceId: string; userId: string }): ToolSet {
   );
 }
 
-/** The record the owner is looking at, read now (never trusted from the client). */
-async function loadPage(context: PageContext | null | undefined, scope: Scope) {
+/** The record the person is looking at, read now (never trusted from the client). */
+async function loadPage(context: PageContext | null | undefined, scope: PersonScope) {
   if (!context) return null;
   const load: Record<PageContextKind, (id: string) => Promise<unknown>> = {
     issue: (id) => getIssue(id, scope),
@@ -126,12 +141,15 @@ const textOf = (parts: { type: string; text?: unknown }[]) =>
 /** Run one turn of a chat and return the streaming response. Creates the chat on its first message. */
 export async function runAgentTurn(
   input: z.infer<typeof agentChatInput>,
-  user: Pick<SessionUser, 'workspaceId' | 'id' | 'name'>,
+  user: SessionUser,
   signal: AbortSignal,
   /** Tests pass a mock model; otherwise it comes from the environment. */
-  deps: { model?: LanguageModel } = {},
+  deps: { model?: LanguageModel; provider?: typeof env.AGENT_PROVIDER } = {},
 ): Promise<Response> {
   const config = agentConfig(env);
+  if ((deps.provider ?? config.provider) === 'claude-code' && !user.isServerOwner) {
+    throw new ForbiddenError(OWNERS_PLAN);
+  }
   if (!config.configured && !deps.model) {
     throw new BadRequestError(`The agent is not configured: set ${config.missing.join(', ')}.`);
   }
@@ -141,7 +159,7 @@ export async function runAgentTurn(
     parts: input.message.parts,
     metadata: input.context ? { context: input.context } : undefined,
   };
-  const scope = { workspaceId: user.workspaceId };
+  const scope: PersonScope = { workspaceId: user.workspaceId, userId: user.id };
   const existing = await getChat(input.chatId, scope).catch((error) => {
     if (error instanceof NotFoundError) return null;
     throw error;
@@ -159,7 +177,7 @@ export async function runAgentTurn(
     loadPage(input.context, scope),
   ]);
   const history = messages as UIMessage[];
-  const tools = agentTools({ ...scope, userId: user.id });
+  const tools = agentTools(scope);
 
   const anthropic = config.provider === 'anthropic';
   const claudeCode = config.provider === 'claude-code' && !deps.model;
@@ -209,8 +227,14 @@ export async function runAgentTurn(
         : part.type === 'finish'
           ? { model: modelId, usage: part.totalUsage }
           : undefined,
-    // Single owner: the real error is more useful than the SDK's masked "An error occurred".
-    onError: (error) => (error instanceof Error ? error.message : String(error)),
+    // The real error may name the server's setup, so it is for the server owner. Not for a workspace's
+    // admins: anyone with an account can create a workspace and be one.
+    onError: (error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (user.isServerOwner) return message;
+      console.error('agent: the model failed', message);
+      return MODEL_FAILED;
+    },
   });
   // One copy streams to the browser; the other is read here and stored. The SDK's own onEnd never
   // runs when the browser cancels (Stop, closing the tab), and the partial reply must still be kept.
@@ -223,7 +247,7 @@ async function storeReply(
   chatId: string,
   stream: ReadableStream<UIMessageChunk>,
   signal: AbortSignal,
-  scope: Scope,
+  scope: PersonScope,
 ) {
   let reply: UIMessage | undefined;
   try {

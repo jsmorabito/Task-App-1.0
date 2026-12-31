@@ -54,3 +54,18 @@ No behavior change; its own commit.
 - [ ] 6.3 Add `WORKSPACE` for the local MCP server and the workspace to issue URLs. Verify a returned `url` opens the right issue.
   - Issue URLs are done for `/mcp` (6.1 would have linked to the wrong workspace). Left: `WORKSPACE`.
 - [ ] 6.4 Update CLAUDE.md, the README and `.env.example`, then run `pnpm typecheck`, `pnpm test` and the database tests. Verify Claude, a webhook and a calendar app against two workspaces.
+
+## 7. To test on the live app
+
+PR C is on `main` as `9c2e440` (2026-12-30). None of these has been checked live yet.
+
+- [ ] 7.1 The deploy of `9c2e440` finished on Render and the app opens.
+- [ ] 7.2 The existing Claude connection, calendar subscription and webhooks still work without any change.
+- [ ] 7.3 Settings in a second workspace shows Integrations, Claude and Calendar, each for that workspace.
+- [ ] 7.4 Add the second workspace's Claude URL (`/mcp/<slug>`) as a second custom connector. The approval page names that workspace, with nothing to pick. If Claude refuses a second connector from the same site, note what it says here and use plain `/mcp` with the picker (this settles 6.2).
+- [ ] 7.5 "List my teams" through each connector answers for its own workspace, and an issue link from the second one opens there.
+- [ ] 7.6 At plain `/mcp` the approval page's workspace picker works, and its hint about the URL reads well when shown (only for apps that don't send their address; never looked at in a browser).
+- [ ] 7.7 Subscribe to the second workspace's calendar address: only its due issues show, and they open there.
+- [ ] 7.8 A webhook with `?workspace=<slug>` creates its issue there; an unknown one answers 404.
+- [ ] 7.9 On the Mac with the vault, after updating and restarting: Settings → Integrations shows Obsidian as active for the first workspace, and `Tasks` was not refused.
+- [ ] 7.10 Optional, on the Mac: `OBSIDIAN_WORKSPACE=<slug>` with a folder of its own syncs only that workspace.

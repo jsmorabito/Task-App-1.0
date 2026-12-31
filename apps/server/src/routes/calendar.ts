@@ -6,7 +6,7 @@ export const calendarRoutes = new Hono();
 
 /**
  * Due dates as a subscribable iCalendar feed (`webcal://…/calendar.ics?workspace=…&token=…`), one per
- * workspace; without `workspace`, the first one's.
+ * person and workspace; without `workspace`, the first one's.
  */
 calendarRoutes.get(CALENDAR_PATH, async (c) => {
   const workspace = await openCalendar(c.req.query('workspace'), c.req.query('token'));

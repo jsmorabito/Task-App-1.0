@@ -10,7 +10,7 @@ import {
   unarchiveInbox,
 } from '../../services/inbox';
 import { issueRef } from '../../services/schemas';
-import { procedure, router } from '../trpc';
+import { router, sessionProcedure as procedure } from '../trpc';
 
 const refs = z.object({ refs: z.array(issueRef).min(1) });
 

@@ -152,8 +152,7 @@ fixed id (`FIRST_WORKSPACE`) and address (`main`). Anyone with an account can cr
   the lookup is `serverOwnerWorkspace(slug)`: a workspace the server owner is in, else null (refuse; never fall back to the first).
   Webhooks, `/connectors/:id/pull` and `/calendar.ics` take `?workspace=<slug>`, MCP `/mcp/<slug>`; the stdio server is the first's only.
 - **Server owner ≠ workspace owner.** The server owner sees every workspace's name and every account (`server-admin.ts`, Settings →
-  Server) and can suspend accounts, but can't open a workspace they aren't in. `claude-code` (their Claude plan) isn't used for triage
-  suggestions in a workspace they aren't in.
+  Server) and can suspend accounts, but can't open a workspace they aren't in. `claude-code` (their Claude plan) answers nobody else.
 - **Web:** the workspace is the router's `basename` (`/w/<slug>`), read once at load; switching is a full page load
   (`openWorkspace`), so no cached data or chat carries over. Routes and `<Link>`s never mention it. **A full link to copy or open
   elsewhere is `appUrl('/issue/TSK-12')`, never `location.origin + path`**, and any `fetch` to the API sends `workspaceHeaders()`.
@@ -175,9 +174,9 @@ their `assignees` row, one per workspace; **never return a `users` row to a clie
 server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `API_TOKEN` (fail closed — see `env.ts`).
 
 - **Pick the procedure by audience** (`trpc/trpc.ts`): `procedure` (session or API token), `sessionProcedure` (a
-  browser session), `adminProcedure` (people, `purge`, initiative delete, workspace rename), `accountProcedure` (a session, whatever the
-  workspace: creating one; only `ctx.account`), `serverOwnerProcedure` (the server owner's areas that
-  aren't per-person yet — agent chats, OAuth approval/connections, the calendar URL — plus `apiAccess` and `server.*`). All but `accountProcedure` have
+  browser session; required for anything personal, so the API token can't open the owner's), `adminProcedure` (people, `purge`,
+  initiative delete, workspace rename), `accountProcedure` (a session, whatever the workspace: creating one, and `/connect`'s; only `ctx.account`),
+  `serverOwnerProcedure` (`apiAccess` and `server.*` only). All but `accountProcedure` have
   `ctx.person` (in this workspace) and `ctx.actor`. There is no
   unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why. `useRole()`
   (`lib/auth.ts`) hides what the server would refuse; it is never the check.
@@ -198,7 +197,11 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
 - **Who did it** (`services/actor.ts`): every service that writes takes a required `Actor` (`{ workspaceId, source, userId }`), never
   defaulted. Routers pass `ctx.actor` (the API token acts for the owner; `ctx.person` is that person), tools their `ctx`;
   Obsidian, `/mcp` and the stdio server act for the server owner (`ownerActor`), webhooks and automations for nobody (`userId: null`).
-- **Until PR 3 of `openspec/changes/team-workspaces`** the inbox, reminders, favorites and checklist are shared.
+- **What is personal is one's own per workspace, whatever the role:** the inbox (marks, subscriptions), reminders, favorites and
+  folders, the checklist, agent chats, connected apps and the calendar URL. Their services take a `PersonScope` (or `PersonActor`)
+  and every query filters with `ofPerson` (`scoped.ts`), including those that already have an id; another's id gets the same
+  error as a missing one. `personal.db.test.ts` tests it with two people in one workspace: add to it with a new personal table.
+  In a test, `USER` has no person: use `await owner()` (`test-actors.ts`, after the migrations).
 - **Two credentials, two audiences.** Browser → session cookie. Machines → `Authorization: Bearer API_TOKEN` (`/webhooks/*`,
   `/connectors*`, `/mcp`, and plain `procedure`s on `/trpc`). A session doesn't open the webhooks. A third, read-only one:
   `?token=CALENDAR_TOKEN` for `/calendar.ics` (calendar apps can't send headers).
@@ -206,9 +209,10 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
   (40, from all addresses). `takeAttempt` counts **before** the slow scrypt check; a success refunds only its own attempt from
   the address, never clears it. An unknown email costs the same scrypt as a wrong password.
 - Changing a password by any route (`setPassword`) cancels that account's unused reset links.
-- Web: `useRole()` has `isAdmin` (this workspace) and `isServerOwner` (agent chat, connections, calendar, Server settings).
+- Web: `useRole()` has `isAdmin` (this workspace) and `isServerOwner` (Server settings, the Obsidian plugin's token).
   `AuthGate` wraps the routes except `/join`; any UNAUTHORIZED response flips it to the login screen (`showLogin`).
-  Signing in drops the previous person's cached data (`signedIn`). 401/403/404/400 are never retried (retrying a 401 delays
+  Signing in drops the previous person's cached data (`signedIn`); what localStorage keeps for a person (open chats, open pages,
+  recent issues) is forgotten when somebody else signs in (`lib/lastPerson.ts` — add new such keys there). 401/403/404/400 are never retried (retrying a 401 delays
   the login screen ~7s).
 
 ### Deploy (`Dockerfile`, `render.yaml`)
@@ -230,8 +234,10 @@ migration history) to the hosted one.
   request's origin, `lib/public-origin.ts`), open dynamic client registration, PKCE S256 only, public clients, one
   scope (`tasks`). `/oauth/authorize` validates and redirects to the SPA's `/connect` (inside `AuthGate`, so sign-in
   comes first); Allow is the tRPC `oauth.approve` (session-guarded) — consent never happens without the session.
+  A token acts for **whoever approved it** ("me", the attribution, their checklist), and is refused, on use and on refresh, while they
+  have no access. Two people can connect the same client; disconnecting ends only one's own tokens (the client goes with the last).
   **A connection is for one workspace:** the one in the address (`/mcp/<slug>`, read from the `resource` parameter, which decides; each address is
-  its own issuer, with `/oauth/authorize/<slug>`, for clients that send no `resource`), else the one picked on the consent page. A token at another workspace's address gets 403, and so does one whose workspace the server owner has left.
+  its own issuer, with `/oauth/authorize/<slug>`, for clients that send no `resource`), else the one picked on the consent page. A token at another workspace's address gets 403, and so does one whose approver has left the workspace.
   Codes/tokens are stored as SHA-256 hashes; access 1h, refresh 90d and rotated on use (consumed by a conditional
   `UPDATE`, so a replay fails). Settings → Claude lists and disconnects clients (deleting the client cascades).
   Mounted only with `API_TOKEN`, like `/mcp`. Vite proxies `/mcp`, `/oauth`, `/.well-known` with `changeOrigin:
@@ -513,11 +519,19 @@ Not team-scoped yet. The issue row is `components/IssueRow.tsx` (shared with `Is
 
 ### Inbox (`services/inbox.ts`, `routes/InboxPage.tsx`)
 
-Linear-style inbox at `/inbox`: one row per issue that something other than the owner created, changed or commented
-on (Claude over MCP, webhooks, connectors), newest event first. It is **derived** from `issue_history` + `comments`
-by `source`; its only table is `inbox_state` (per-issue `read_at` / `archived_at`). Activity after `read_at` is
-unread; archiving hides activity up to `archived_at`, so the next event brings the issue back. `OWN_SOURCES`
-(`user`, `obsidian`) never count — Obsidian is the owner editing a note, and would flood it on every autosave.
+Linear-style inbox at `/inbox`, one per person: one row per issue they are **subscribed** to that something else (a colleague,
+Claude over MCP, a webhook or connector) created, changed or commented on, newest event first. It is **derived** from
+`issue_history` + `comments`; its tables are `inbox_state` (per issue and person, `read_at` / `archived_at`) and `issue_subscriptions`. Activity after `read_at` is
+unread; archiving hides activity up to `archived_at`, so the next event brings the issue back.
+
+- **Subscribing** (`services/subscriptions.ts`): creating, being assigned and commenting subscribe (`ON CONFLICT DO NOTHING`, so an
+  explicit unsubscribe holds); an issue nobody made subscribes the workspace's owner. Subscribe / Unsubscribe is on the issue page
+  (⇧S). Only activity from `since` on counts (null = from the start), so being assigned an old issue doesn't bring its past along.
+  Write comments with `insertComment`, never a bare insert.
+- **What counts** (`services/sources.ts`): `DIRECT_SOURCES` (`user`, `obsidian`, `agent-chat`) are news when someone _else_ did it, except
+  their edits to a title, description or labels (`QUIET_FIELDS`), which would flood it on every autosave. What Claude does for
+  you over MCP is news to you. `recurring` and `triage-rule` never are.
+
 Opening a row marks it read; `E` archives (with an Undo toast), `U` toggles read. On desktop it is Linear's split view:
 `/inbox/:ref` shows the issue (`IssueDetailPage`, whose grid is a container query so its properties stack in a narrow
 pane) beside the list, which scrolls in its own pane (`useListNavigation`'s `scrollRef`). With a preview open, `j`/`k`
@@ -584,10 +598,11 @@ toggle is team settings (`enableTriage` / `disableTriage`, which moves waiting i
 
 ### Reminders (`services/reminders.ts`, web `components/Reminders.tsx`, `lib/reminders.ts`)
 
+Personal: each person has their own, whether or not they follow the issue.
 Linear's "Remind me": `issue_reminders` rows; at `remind_at` the issue shows up in the inbox ("You asked to be reminded
-about this issue"). **Nothing fires at that moment** — `listInbox()` unions in rows whose `remind_at <= now()` (whoever
-set them: reminders bypass `OWN_SOURCES`), so there is no scheduler and a reminder that came due while the server was
-down still appears. An issue has at most one _pending_ reminder (`setReminder` replaces it, `clearReminder` deletes only
+about this issue"). **Nothing fires at that moment** — `listInbox()` unions in rows whose `remind_at <= now()` (one's
+own, set by hand or by Claude: reminders bypass `OWN_SOURCES`), so there is no scheduler and a reminder that came due while the server was
+down still appears. An issue has at most one _pending_ reminder per person (`setReminder` replaces it, `clearReminder` deletes only
 pending ones); past rows are kept because they _are_ the inbox events. `getIssue` returns the pending one as `reminder`.
 Web: the desktop header has the chip ("21 hours from now"; its menu reschedules/cancels) and a "…" menu; ⇧H opens the
 quick-pick popover (presets + a typed-time field parsed by `parseReminder`, pure and tested) and "Custom…" opens a
@@ -865,8 +880,8 @@ spec: the OpenSpec capability `command-palette`.
 `GET /calendar.ics?token=CALENDAR_TOKEN`: open issues with a due date as all-day iCalendar events (UID = issue
 uuid), which calendar apps subscribe to; Settings shows the URL. One-way and pulled — refresh timing is the calendar
 app's. Unset `CALENDAR_TOKEN` = an HMAC of `SESSION_SECRET` (so hosted it works with no extra setting), or no
-token at all when sign-in is off. That is the first workspace's; the others' URL is `?workspace=<slug>&token=` with an HMAC of their id, and
-`CALENDAR_TOKEN` never opens them. A feed ends with the server owner's access to its workspace. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
+token at all when sign-in is off. That is the server owner's in the first workspace; in the others theirs is `?workspace=<slug>&token=` with an HMAC of the workspace's id, and
+`CALENDAR_TOKEN` never opens them. Everyone else's token is `<userId>.<HMAC of workspace + user>`. A URL ends with its person's access to the workspace. `ical.ts` is pure (CRLF, 75-octet folding, TEXT escaping);
 test it there. Behavior spec: the OpenSpec capability `calendar-feed`.
 
 ### Agent chat (`services/agent.ts`, `tools.ts`, `routes/agent.ts`, web `components/AgentPanel.tsx`)
@@ -878,8 +893,12 @@ spec: the OpenSpec capability `agent-chat`.
   `mcp-tools.ts` registers it with `source: 'mcp'`; the agent maps it to AI SDK tools with `source: 'agent-chat'`.
   **Add a tool there, never in `mcp-tools.ts`** — both front doors get it. `write` is false for `list_*`/`get_*`
   (the web mirrors that rule to refetch after a write). No delete tools, on purpose.
-- **`agent-chat` is an own source**: in `OWN_SOURCES` (the owner asked, so no inbox) and strict about label groups
+- **`agent-chat` is an own source**: in `OWN_SOURCES` (no inbox for whoever asked, news to colleagues) and strict about label groups
   like `user`/`mcp`. The timeline shows it as "Agent" (`actorName`).
+- **Chats are private**, to admins too. The web picks chat ids, so `createChat` answers an id that is someone else's with a 404
+  and stores nothing. A model's own error text goes to the server owner only (`MODEL_FAILED` for the rest, a workspace's admins too): it may describe the server.
+- **`claude-code` is for the server owner only** (it is their own Claude plan): `agent.status` tells the others so, `runAgentTurn` refuses
+  before storing anything, and new triage suggestions aren't computed for them (ones already made are shown).
 - **Turn** (`runAgentTurn`): `POST /agent/chat` (browser session only; the API token doesn't open it) with
   `{ chatId, message, context }` — the web sends only the new message and picks the chat id; the server creates the
   chat, stores the message, reloads the history, and streams `streamText` (`isStepCount(20)`) as a UI message stream.
@@ -964,7 +983,7 @@ Vercel AI SDK against any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_MODEL
 
 ## Not built yet (planned)
 
-Optimistic updates / true local-first sync · per-person inboxes (PR 3 of `openspec/changes/team-workspaces`) · an Obsidian sync agent for a _hosted_ deployment (the
+Optimistic updates / true local-first sync · an Obsidian sync agent for a _hosted_ deployment (the
 same connector running on the Mac against the hosted API) · cycles UI ·
 job scheduler for connector `pull()` (`pg-boss`, no Redis) · Obsidian: configure the vault from Settings instead of
 `.env`, sync comments/projects/relations · embeddings/semantic search (`pgvector` is already in the DB image) ·

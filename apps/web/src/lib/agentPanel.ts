@@ -76,6 +76,11 @@ function show(id: string) {
 }
 
 export const agentPanel = {
+  /** Somebody else signed in (`lastPerson.ts`): no chats open. */
+  reset: () => {
+    const next = crypto.randomUUID();
+    set({ open: false, chatId: next, tabs: [next], status: {}, showHistory: false });
+  },
   open: () => show(state.chatId),
   /** Hide the panel; its chats stay open as tabs (and keep working). */
   hide: () => set({ open: false }),

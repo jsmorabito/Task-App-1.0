@@ -431,7 +431,7 @@ test(
       assert.deepEqual([link.status, link.body.signedIn], [200, 'same']);
     });
 
-    await t.test("the server owner's Claude plan serves only their workspaces", async () => {
+    await t.test("the server owner's Claude plan serves only them", async () => {
       let calls = 0;
       const model = new MockLanguageModelV4({
         doGenerate: async () => {
@@ -451,13 +451,15 @@ test(
       const refused = await getSuggestions(issue.id, actor, {}, deps);
       assert.equal(refused.available, false);
       assert.equal(calls, 0);
-      // Another provider, or once the server owner is in the workspace: asked.
+      // Another provider: asked.
       await getSuggestions(issue.id, actor, {}, { ...deps, provider: 'anthropic' });
       assert.ok(calls > 0);
       const before = calls;
       const token = await invite('root');
       assert.equal((await owner.post('/auth/join', { token })).status, 200);
       await getSuggestions(issue.id, actor, { refresh: true }, deps);
+      assert.equal(calls, before, 'sharing a workspace with them changes nothing');
+      await getSuggestions(issue.id, { ...actor, userId: root.id }, { refresh: true }, deps);
       assert.ok(calls > before);
     });
 

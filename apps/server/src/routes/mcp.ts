@@ -4,18 +4,17 @@ import { NO_WORKSPACE } from '../auth';
 import { env } from '../env';
 import { publicOrigin } from '../lib/public-origin';
 import { createMcpServer } from '../mcp-tools';
-import { ownerActor } from '../services/actor';
 import { verifyAccessToken } from '../services/oauth';
 import { safeEqual } from '../services/oauth-core';
-import { FIRST_WORKSPACE, type Scope } from '../services/scope';
-import { serverOwnerWorkspace } from '../services/users';
+import { FIRST_WORKSPACE } from '../services/scope';
+import { serverOwnerWorkspace, workspaceFor, type TheirWorkspace } from '../services/users';
 import { isSlug } from '../services/workspaces';
 
-type Workspace = Scope & { slug: string };
-export const mcpRoutes = new Hono<{ Variables: { workspace: Workspace } }>();
+export const mcpRoutes = new Hono<{ Variables: { workspace: TheirWorkspace } }>();
 
 // Remote MCP. Two ways in: `Authorization: Bearer <API_TOKEN>` (Claude Code, scripts), or an OAuth
-// access token (claude.ai / Claude app custom connectors, see routes/oauth.ts).
+// access token (claude.ai / Claude app custom connectors, see routes/oauth.ts). The API token acts for
+// the server owner, an OAuth token for whoever approved it.
 //
 // `/mcp/<slug>` is one workspace's address, so two workspaces can be two connectors. At plain `/mcp` an
 // OAuth token reaches the workspace it was approved for, and API_TOKEN the first one.
@@ -37,15 +36,15 @@ if (env.API_TOKEN) {
       return next();
     }
 
-    const scope = bearer ? await verifyAccessToken(bearer) : null;
-    if (!scope) {
+    const approver = bearer ? await verifyAccessToken(bearer) : null;
+    if (!approver) {
       // Points a client at the OAuth metadata, which is how it learns to start the sign-in flow.
       const metadata = `${publicOrigin(c)}/.well-known/oauth-protected-resource/mcp${slug ? `/${slug}` : ''}`;
       c.header('WWW-Authenticate', `Bearer resource_metadata="${metadata}"`);
       return c.json({ error: 'invalid_token', error_description: 'Sign-in required' }, 401);
     }
-    // Every token acts for the server owner, who approved it: it ends with their access.
-    const workspace = await serverOwnerWorkspace(scope);
+    // Checked on every call: a connection ends with its person's access.
+    const workspace = await workspaceFor(approver.userId, approver);
     if (!workspace || (slug !== undefined && slug !== workspace.slug)) {
       const reason = workspace
         ? 'This connection is for another workspace'
@@ -62,8 +61,9 @@ if (env.API_TOKEN) {
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
-    const workspace = c.get('workspace');
-    await createMcpServer(() => ownerActor('mcp', workspace), workspace.slug).connect(transport);
+    const { workspaceId, userId, slug } = c.get('workspace');
+    const actor = { workspaceId, userId, source: 'mcp' };
+    await createMcpServer(async () => actor, slug).connect(transport);
     return transport.handleRequest(c.req.raw);
   });
 }

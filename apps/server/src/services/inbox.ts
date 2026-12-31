@@ -2,8 +2,8 @@ import { sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { withPeople } from './people';
 import { getIssuesByIds, resolveIssueRef } from './issues';
-import type { Scope } from './scope';
-import { OWN_SOURCES } from './sources';
+import type { PersonScope } from './scope';
+import { DIRECT_SOURCES, OWN_SOURCES } from './sources';
 
 const { inboxState } = schema;
 
@@ -23,35 +23,51 @@ type ActivityRow = {
   read_at: Date | string | null;
 };
 
-/**
- * Linear-style inbox: one row per issue that something other than the owner created, changed or
- * commented on, or whose reminder came due, showing the latest such event. Derived from `issue_history` + `comments`; the only
- * state of its own is `inbox_state` (read / archived marks). Archiving hides the issue until the
- * next event after it; reading marks everything up to now as seen.
- */
-export async function listInbox(scope: Scope) {
-  const own = sql.join(
-    OWN_SOURCES.map((s) => sql`${s}`),
+/** What a colleague edits by hand without it being news to the issue's followers. */
+const QUIET_FIELDS = ['title', 'description', 'labels'];
+
+const list = (values: readonly string[]) =>
+  sql.join(
+    values.map((v) => sql`${v}`),
     sql`, `,
   );
+
+/**
+ * A person's inbox, Linear-style: one row per issue they follow (services/subscriptions.ts) that something
+ * or someone else changed or commented on, or whose reminder of theirs came due, showing the latest such
+ * event. Left out are their own direct changes, what recurring issues and triage rules do, and colleagues'
+ * edits to `QUIET_FIELDS`; what Claude did for them over MCP is in. Derived from `issue_history` +
+ * `comments`; the only state of its own is `inbox_state` (their read / archived marks). Archiving hides
+ * the issue until the next event after it; reading marks everything up to now as seen.
+ */
+export async function listInbox(who: PersonScope) {
+  const news = sql`(source not in (${list(OWN_SOURCES)})
+    or (source in (${list(DIRECT_SOURCES)}) and user_id <> ${who.userId}))`;
   const { rows } = await db.execute<ActivityRow>(sql`
-    with activity as (
+    with events as (
       select issue_id, 'history' as kind, field, "from", "to", null::text as body, source, user_id, created_at
-        from issue_history where source not in (${own})
+        from issue_history
+       where ${news} and not (field in (${list(QUIET_FIELDS)}) and source in (${list(DIRECT_SOURCES)}))
       union all
       select issue_id, 'comment', null, null, null, body, source, user_id, created_at
-        from comments where source not in (${own})
+        from comments where ${news}
+    ),
+    activity as (
+      select e.*
+        from events e
+        join issue_subscriptions f on f.issue_id = e.issue_id and f.user_id = ${who.userId}
+                                  and f.subscribed and (f.since is null or e.created_at >= f.since)
       union all
-      -- A reminder is news at its time whoever set it (usually the owner); see services/reminders.ts.
+      -- A reminder is news at its time, followed or not; see services/reminders.ts.
       select issue_id, 'reminder', null, null, null, null, source, null::uuid, remind_at
-        from issue_reminders where remind_at <= now()
+        from issue_reminders where remind_at <= now() and user_id = ${who.userId}
     ),
     visible as (
       select a.*, s.read_at
         from activity a
         join issues i on i.id = a.issue_id and i.deleted_at is null
-                      and i.workspace_id = ${scope.workspaceId}
-        left join inbox_state s on s.issue_id = a.issue_id
+                      and i.workspace_id = ${who.workspaceId}
+        left join inbox_state s on s.issue_id = a.issue_id and s.user_id = ${who.userId}
        where s.archived_at is null or a.created_at > s.archived_at
     )
     select distinct on (issue_id) *,
@@ -67,13 +83,13 @@ export async function listInbox(scope: Scope) {
       .map(({ user_id, ...r }) => ({ ...r, userId: user_id, created_at: new Date(r.created_at) }))
       .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
       .slice(0, LIMIT),
-    scope,
+    who,
   );
   const issuesById = new Map(
     (
       await getIssuesByIds(
         latest.map((r) => r.issue_id),
-        scope,
+        who,
       )
     ).map((i) => [i.id, i]),
   );
@@ -103,22 +119,22 @@ export async function listInbox(scope: Scope) {
 }
 
 /** For the badge on the Inbox tab. */
-export async function inboxUnreadCount(scope: Scope) {
-  return (await listInbox(scope)).filter((item) => item.unread).length;
+export async function inboxUnreadCount(who: PersonScope) {
+  return (await listInbox(who)).filter((item) => item.unread).length;
 }
 
 async function setMarks(
   refs: string[],
   marks: { readAt?: Date | null; archivedAt?: Date | null },
-  scope: Scope,
+  who: PersonScope,
 ) {
-  const ids = await Promise.all(refs.map((ref) => resolveIssueRef(ref, scope)));
+  const ids = await Promise.all(refs.map((ref) => resolveIssueRef(ref, who)));
   if (!ids.length) return;
   await db
     .insert(inboxState)
-    .values(ids.map((issueId) => ({ issueId, ...marks })))
+    .values(ids.map((issueId) => ({ issueId, userId: who.userId, ...marks })))
     .onConflictDoUpdate({
-      target: inboxState.issueId,
+      target: [inboxState.issueId, inboxState.userId],
       set: {
         ...('readAt' in marks && { readAt: sql`excluded.read_at` }),
         ...('archivedAt' in marks && { archivedAt: sql`excluded.archived_at` }),
@@ -126,34 +142,34 @@ async function setMarks(
     });
 }
 
-export const markInboxRead = (refs: string[], scope: Scope) =>
-  setMarks(refs, { readAt: new Date() }, scope);
+export const markInboxRead = (refs: string[], who: PersonScope) =>
+  setMarks(refs, { readAt: new Date() }, who);
 
-export const markInboxUnread = (refs: string[], scope: Scope) =>
-  setMarks(refs, { readAt: null }, scope);
+export const markInboxUnread = (refs: string[], who: PersonScope) =>
+  setMarks(refs, { readAt: null }, who);
 
 /** Out of the inbox (and read) until something new happens to the issue. */
-export const archiveInbox = (refs: string[], scope: Scope) => {
+export const archiveInbox = (refs: string[], who: PersonScope) => {
   const now = new Date();
-  return setMarks(refs, { readAt: now, archivedAt: now }, scope);
+  return setMarks(refs, { readAt: now, archivedAt: now }, who);
 };
 
 /** Undo of an archive: back in the inbox, with its old events. */
-export const unarchiveInbox = (refs: string[], scope: Scope) =>
-  setMarks(refs, { archivedAt: null }, scope);
+export const unarchiveInbox = (refs: string[], who: PersonScope) =>
+  setMarks(refs, { archivedAt: null }, who);
 
-export async function markAllInboxRead(scope: Scope) {
-  const items = await listInbox(scope);
+export async function markAllInboxRead(who: PersonScope) {
+  const items = await listInbox(who);
   await markInboxRead(
     items.filter((i) => i.unread).map((i) => i.issue.id),
-    scope,
+    who,
   );
 }
 
-export async function archiveAllInbox({ readOnly }: { readOnly: boolean }, scope: Scope) {
-  const items = await listInbox(scope);
+export async function archiveAllInbox({ readOnly }: { readOnly: boolean }, who: PersonScope) {
+  const items = await listInbox(who);
   await archiveInbox(
     items.filter((i) => !readOnly || !i.unread).map((i) => i.issue.id),
-    scope,
+    who,
   );
 }

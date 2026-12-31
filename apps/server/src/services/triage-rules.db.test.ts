@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { USER, via } from '../test-actors';
+import { owner, USER, via } from '../test-actors';
 
 // Runs against a real Postgres, so it is opt-in: point TEST_DATABASE_URL at a scratch database
 // (never the real one — the name must say so). See recurring-issues.db.test.ts.
@@ -152,7 +152,7 @@ test(
       const rows = await historyOf(hook.id);
       assert.ok(rows.some((r) => r.field === 'priority' && r.source === 'triage-rule'));
       assert.ok(rows.some((r) => r.field === 'labels' && r.source === 'triage-rule'));
-      const inbox = await listInbox(USER);
+      const inbox = await listInbox(await owner());
       const entry = inbox.find((i) => i.issue.id === hook.id);
       assert.ok(entry, 'the webhook creation is still inbox news');
       assert.ok(

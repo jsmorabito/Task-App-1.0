@@ -52,7 +52,9 @@ it('still uploads an image that arrives after a sync was interrupted', async () 
       create: () => assert.fail(),
       onChange: () => () => {},
       update: async (_ref, patch) => {
-        issue = { ...issue, description: patch.description ?? '', updatedAt: new Date() };
+        // A moment before the edit below: Linux's file times lag by a few milliseconds, and the later side wins.
+        const updatedAt = new Date(Date.now() - 1000);
+        issue = { ...issue, description: patch.description ?? '', updatedAt };
         if (interrupted++ === 0) {
           // The user goes on typing just then, and the server stops before it can sync again.
           await writeFile(note, `${await readFile(note, 'utf8')}more\n`);

@@ -647,6 +647,19 @@
       rotate: 180deg;
     }
   }
+
+  /* Draws a line from its start. The path needs `pathLength={1}`. */
+  --animate-draw: draw 350ms ease-out;
+  @keyframes draw {
+    from {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+  }
 }
 
 @layer base {

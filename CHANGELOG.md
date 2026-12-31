@@ -15,6 +15,7 @@ What changed in each release, newest first. To get one on your own server: `./ta
 
 - **Open tabs** float above the page as separate rounded tabs, and the one you are on stands out more. The Cartoon theme
   keeps its folder tabs.
+- **The Tasker logo** at the bottom of the sidebar is now a quiet one-color icon that colors in when you point at it.
 
 ## 0.2.0 (2026-12-31)
 

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SHORTCUTS } from '../lib/shortcuts';
 import { shortcutText } from './ShortcutKeys';
+import { TaskerOutline } from './TaskerOutline';
 
 /** The app's own menu, at the bottom of the sidebar. `onLogOut` is missing when sign-in is off. */
 export function HelpMenu({
@@ -25,8 +26,13 @@ export function HelpMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Tasker help menu">
-          <img src="/logo.svg" alt="" className="size-5 shrink-0 rounded-[5px]" />
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Tasker help menu"
+          className="text-muted-foreground"
+        >
+          <TaskerOutline className="size-6" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

@@ -8,6 +8,7 @@ import dns, { type LookupAddress } from 'node:dns';
 import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
+import { BadRequestError } from './errors';
 
 export type LinkPreview = {
   title: string | null;
@@ -127,33 +128,78 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
 
 const MAX_REDIRECTS = 5;
 
+/** The answer at `url` after its redirects, every hop through the same guard. Throws if there is none. */
+async function follow(url: string, signal: AbortSignal, accept?: string) {
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!/^https?:/.test(current)) throw new Error('Not a web address');
+    const res = await get(new URL(current), signal, accept);
+    const status = res.statusCode ?? 0;
+    const location = res.headers.location;
+    if (status >= 300 && status < 400 && location) {
+      res.resume();
+      current = new URL(location, current).href;
+      continue;
+    }
+    return { res, url: current, ok: status >= 200 && status < 300 };
+  }
+  throw new Error('Too many redirects');
+}
+
+/** A whole body, or null (and no more reading) once it is over `max` bytes. */
+async function readUpTo(res: IncomingMessage, max: number) {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of res as AsyncIterable<Buffer>) {
+    bytes += chunk.byteLength;
+    if (bytes > max) {
+      res.destroy();
+      return null;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 export async function fetchPreview(url: string): Promise<LinkPreview> {
   if (!/^https?:/.test(url)) return EMPTY;
   const signal = AbortSignal.timeout(TIMEOUT_MS);
-  let current = url;
   try {
-    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      const res = await get(new URL(current), signal);
-      const status = res.statusCode ?? 0;
-      const location = res.headers.location;
-      if (status >= 300 && status < 400 && location) {
-        res.resume();
-        current = new URL(location, current).href;
-        if (!/^https?:/.test(current)) return EMPTY;
-        continue;
-      }
-      const type = res.headers['content-type'] ?? '';
-      if (status < 200 || status >= 300 || !type.includes('html')) {
-        res.destroy();
-        return { ...EMPTY, iconUrl: defaultIcon(current) };
-      }
-      const preview = parsePreview(await readHead(res), current);
-      return { ...preview, iconUrl: await inlineIcon(preview.iconUrl, signal) };
+    const page = await follow(url, signal);
+    if (!page.ok || !(page.res.headers['content-type'] ?? '').includes('html')) {
+      page.res.destroy();
+      return { ...EMPTY, iconUrl: defaultIcon(page.url) };
     }
-    return EMPTY;
+    const preview = parsePreview(await readHead(page.res), page.url);
+    return { ...preview, iconUrl: await inlineIcon(preview.iconUrl, signal) };
   } catch {
     return EMPTY;
   }
+}
+
+const FILE_TIMEOUT_MS = 15_000;
+
+/**
+ * A file from the public internet, through the same guard as a preview. The address can come from
+ * text Claude read, so what is fetched must be checked before it is kept (`createImage` does), and
+ * the error says no more than that it failed: not what answered at an address.
+ */
+export async function fetchPublicFile(url: string, max: number, accept: string): Promise<Buffer> {
+  let file: Buffer | null;
+  try {
+    const { res, ok } = await follow(url, AbortSignal.timeout(FILE_TIMEOUT_MS), accept);
+    if (!ok) {
+      res.destroy();
+      throw new Error('Not found');
+    }
+    file = await readUpTo(res, max);
+  } catch {
+    throw new BadRequestError(
+      "Couldn't read that address. It must be public and open without signing in.",
+    );
+  }
+  if (!file) throw new BadRequestError(`That file is over ${Math.floor(max / 1024 / 1024)} MB`);
+  return file;
 }
 
 /** One GET, no redirects followed, only to a public address (unless allowed otherwise). */
@@ -201,44 +247,23 @@ const MAX_ICON_BYTES = 64 * 1024;
  */
 async function inlineIcon(iconUrl: string | null, signal: AbortSignal): Promise<string | null> {
   if (!iconUrl || !/^https?:/.test(iconUrl)) return iconUrl;
-  let current = iconUrl;
   try {
-    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      const res = await get(new URL(current), signal, 'image/*');
-      const status = res.statusCode ?? 0;
-      const location = res.headers.location;
-      if (status >= 300 && status < 400 && location) {
-        res.resume();
-        current = new URL(location, current).href;
-        if (!/^https?:/.test(current)) return iconUrl;
-        continue;
-      }
-      const type = (res.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-      const guessed = type.startsWith('image/')
-        ? type
-        : !type && /\.ico(\?|$)/i.test(current)
-          ? 'image/x-icon'
-          : '';
-      if (status < 200 || status >= 300 || !guessed) {
-        res.destroy();
-        return iconUrl;
-      }
-      const chunks: Buffer[] = [];
-      let bytes = 0;
-      for await (const chunk of res as AsyncIterable<Buffer>) {
-        bytes += chunk.byteLength;
-        if (bytes > MAX_ICON_BYTES) {
-          res.destroy();
-          return iconUrl;
-        }
-        chunks.push(chunk);
-      }
-      return `data:${guessed};base64,${Buffer.concat(chunks).toString('base64')}`;
+    const { res, url, ok } = await follow(iconUrl, signal, 'image/*');
+    const type = (res.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+    const guessed = type.startsWith('image/')
+      ? type
+      : !type && /\.ico(\?|$)/i.test(url)
+        ? 'image/x-icon'
+        : '';
+    if (!ok || !guessed) {
+      res.destroy();
+      return iconUrl;
     }
+    const icon = await readUpTo(res, MAX_ICON_BYTES);
+    return icon ? `data:${guessed};base64,${icon.toString('base64')}` : iconUrl;
   } catch {
-    // keep the URL
+    return iconUrl; // keep the URL
   }
-  return iconUrl;
 }
 
 const defaultIcon = (pageUrl: string) => {

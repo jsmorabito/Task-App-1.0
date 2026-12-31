@@ -20,6 +20,8 @@ const safe = !!url && /test|scratch/i.test(new URL(url).pathname);
 const A_COLOR = '#a1b2c3';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
+const PNG = Buffer.from('\x89PNG\r\n\x1a\nrest', 'latin1');
+
 const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 /** Fills a workspace. The same names each time; only `color` and two team keys tell two of them apart. */
@@ -34,6 +36,7 @@ async function seed(
   const { createChat, saveMessage } = await import('./services/agent-chats');
   const favorites = await import('./services/favorites');
   const { createInitiative } = await import('./services/initiatives');
+  const { createImage } = await import('./services/images');
   const { addIssueResource } = await import('./services/issue-resources');
   const issues = await import('./services/issues');
   const { createLabel } = await import('./services/labels');
@@ -97,6 +100,7 @@ async function seed(
   );
   await issues.addComment(issue.id, 'from a model', mcp);
   await setReminder(issue.id, new Date(later(2)), who);
+  const image = await createImage(PNG, who);
   const link = await addIssueResource(
     { ref: issue.id, url: 'http://127.0.0.1:1/x', title: 'Link' },
     who,
@@ -220,6 +224,7 @@ async function seed(
     issue: issue.id,
     identifier: issue.identifier,
     link: link.id,
+    image: image.id,
     blocker: blocker.id,
     trashed: trashed.id,
     waiting: waiting.id,
@@ -621,6 +626,8 @@ const TOOL_CASES: Record<string, Case[]> = {
   }),
   add_comment: [(a) => ({ ref: a.issue, body: 'x' })],
   add_link: [(a) => ({ ref: a.issue, url: 'http://127.0.0.1:1/z' })],
+  add_image: [(a) => ({ ref: a.issue, data: PNG.toString('base64') })],
+  get_image: [(a) => ({ id: a.image })],
   remove_link: [(a) => ({ id: a.link })],
   add_relation: CASES['issue.addRelation'] as Case[],
   remove_relation: CASES['issue.removeRelation'] as Case[],

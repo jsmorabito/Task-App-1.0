@@ -117,13 +117,19 @@ Per the connector's invariants (idempotent writes, never destroy user data, merg
 
 ### 8. MCP
 
-- Phase 4a (read): `get_issue` / comment listing return the text plus MCP `image` content blocks for each
-  `/files/<id>` reference (max N per call, each ≤ ~1 MB after server-side re-encode, so a huge issue can't blow Claude's
-  context). stdio and HTTP both use the service layer, so no HTTP hop.
-- Phase 4b (write): `add_image({ issue, data? , url?, alt?, append? })`. `url` goes through the **same SSRF
-  guard as link previews** (public addresses only, custom DNS `lookup`, redirects by hand, 4s timeout, 10 MB cap, the same
-  type sniffing); `LINK_PREVIEW_ALLOW_PRIVATE=1` lifts it. With `append` it adds the reference to the end of the description
-  through `updateIssue` (so history/events fire, `source: 'mcp'`). No delete tool.
+- **Seeing:** a tool may name the images in its result (`ToolDef.images`); `mcp-tools.ts` adds them as `image` blocks after the
+  JSON, each after a line with its address. `get_issue` shows the first few of the description and comments and names the
+  rest; `get_image` shows one, from any text.
+- **Limits:** a whole answer stays under 1 MB, its text included (Claude's apps reportedly refuse more); at most 5 images; none
+  over 730 kB, with a side over 8000px (the API refuses the whole request) or damaged. Those are named as openable only in the app.
+- _No re-encoding on the server:_ the web already shrinks what it uploads, and an image library is a native dependency.
+- Only images of the connection's workspace, even for someone in several: another's is the same as a missing one.
+- The in-app agent gets the text alone (its model may not take images, and a result is stored with the chat).
+- **Adding:** `add_image({ data? | url?, alt?, ref? })` returns the Markdown to use in any text; with `ref` it goes at the end of
+  that issue's description, through `updateIssueTx` with the row locked. A `url` goes through the **same SSRF guard as link
+  previews** (`fetchPublicFile`: every redirect checked, 15s, 10 MB), then the same type check as an upload. No delete tool.
+- **Checked and cleaned** (`image-file.ts`, pure): a cut-off or damaged file is refused, because a model's base64 often is, and a
+  JPEG loses its metadata (where it was taken) but not which way up it is, as the web's re-encoding does.
 
 ### 9. Phasing and independence
 

@@ -30,9 +30,9 @@
 
 ## 5. Phase 4 — MCP
 
-- [ ] 5.1 Return `image` content blocks from `get_issue` and the comment-reading tool in `tools.ts` (max N, each re-encoded to ≤ ~1 MB, text first); verify over stdio with a test client that an issue with two images yields two blocks and that over-limit images are skipped with a note
-- [ ] 5.2 Add `add_image` (`data` base64 or `url`, `issue`, `alt`, `append`) using `createImage`; fetch URLs through the link-preview SSRF guard (public addresses only, redirects by hand, 4s, 10 MB, sniffed type) and append through `updateIssue` with `source: 'mcp'`; verify with tests: base64 ok, private URL refused, redirect-to-private refused, non-image refused, history row written; confirm there is no delete tool
-- [ ] 5.3 Document the tools in `CLAUDE.md` and the MCP tool descriptions, and verify `tools/list` shows `add_image` with its description
+- [x] 5.1 Show images over MCP: `get_issue` (description and comments; within Claude's limits, the rest named) and `get_image`; verify with `mcp-images.db.test.ts`, including another workspace's image
+- [x] 5.2 Add `add_image` (`data` or `url`, `alt`, `ref`) using `createImage` and the link-preview guard; verify: base64, redirect, private address, not an image, too large, unknown issue, history row
+- [x] 5.3 Document the tools in `CLAUDE.md` and their descriptions, and verify `tools/list` shows them over stdio
 
 ## 6. Verification
 

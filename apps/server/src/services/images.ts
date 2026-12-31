@@ -1,7 +1,13 @@
-import { and, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { credit, type Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
+import { imageSize, stripJpeg } from './image-file';
+import { resolveIssueRef, updateIssueTx } from './issues';
+import { fetchPublicFile, normalizeUrl } from './link-preview';
+import type { AddImageInput } from './schemas';
+import { inWorkspace } from './scoped';
+import type { Scope } from './scope';
 import { personIn } from './users';
 
 const { issueImages } = schema;
@@ -71,6 +77,127 @@ export async function openImage(id: string, accountId: string) {
     .where(eq(issueImages.id, id));
   if (!file) throw new NotFoundError('Image not found');
   return file;
+}
+
+/** The images a text shows, in order, each once. */
+export const imageIds = (text: string) => [
+  ...new Set(
+    [
+      ...text.matchAll(/!\[[^\]]*\]\(\/files\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\)/gi),
+    ].map((m) => m[1]!.toLowerCase()),
+  ),
+];
+
+/** The largest image shown to a model. Claude's apps refuse a tool result over about 1 MB, and an image
+ * in one is base64, a third longer. */
+export const MAX_VIEW_BYTES = 730_000;
+/** Claude refuses a whole request over one image with a longer side than this. */
+const MAX_VIEW_SIDE = 8000;
+/** And it is stricter with every image once a conversation holds more than 20. */
+const MAX_VIEWS = 5;
+
+/**
+ * Images for a model to look at: those of `ids` in this workspace, in order, at most `MAX_VIEWS` and
+ * `room` bytes together. `left` didn't fit but can be shown alone; `never` can't be shown at all (too
+ * large, or damaged). An id of another workspace is as absent as one that doesn't exist, whoever is
+ * asking: a connection is for one workspace.
+ */
+export async function viewImages(ids: string[], room: number, scope: Scope) {
+  const shown: { id: string; mime: string; bytes: Buffer }[] = [];
+  const left: string[] = [];
+  const never: string[] = [];
+  if (!ids.length) return { shown, left, never };
+  const rows = await db
+    .select({ id: issueImages.id, size: sql<number>`length(${issueImages.bytes})` })
+    .from(issueImages)
+    .where(and(inArray(issueImages.id, ids), inWorkspace(issueImages, scope)));
+  const sizes = new Map(rows.map((i) => [i.id, i.size]));
+  for (const id of ids) {
+    const size = sizes.get(id);
+    if (size === undefined) continue;
+    if (size > MAX_VIEW_BYTES) never.push(id);
+    else if (size > room || shown.length === MAX_VIEWS) left.push(id);
+    else {
+      const [file] = await db
+        .select({ id: issueImages.id, mime: issueImages.mime, bytes: issueImages.bytes })
+        .from(issueImages)
+        .where(and(eq(issueImages.id, id), inWorkspace(issueImages, scope)));
+      if (!file) continue;
+      const pixels = imageSize(file.bytes, file.mime);
+      if (pixels && Math.max(pixels.width, pixels.height) <= MAX_VIEW_SIDE) {
+        shown.push(file);
+        room -= size;
+      } else never.push(id);
+    }
+  }
+  return { shown, left, never };
+}
+
+/** An image's type and size, by its id or its address in a text (`/files/<id>`). */
+export async function imageInfo(ref: string, scope: Scope) {
+  const id = /^(?:\/files\/)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(ref.trim())?.[1];
+  const [image] = id
+    ? await db
+        .select({
+          id: issueImages.id,
+          mime: issueImages.mime,
+          size: sql<number>`length(${issueImages.bytes})`,
+        })
+        .from(issueImages)
+        .where(and(eq(issueImages.id, id), inWorkspace(issueImages, scope)))
+    : [];
+  if (!image) throw new NotFoundError('Image not found');
+  return image;
+}
+
+/** The reference that shows an image. A description that would end it early is cleaned, not escaped. */
+const imageMarkdown = (id: string, alt = '') =>
+  `![${alt.replace(/[[\]\\`*_<>\s]+/g, ' ').trim() || 'image'}](/files/${id})`;
+
+/**
+ * Stores an image from base64 or a public address and returns the Markdown that shows it. With `ref`
+ * it also goes at the end of that issue's description.
+ */
+export async function addImage(input: AddImageInput, actor: Actor) {
+  const { ref, data, url, alt } = input;
+  if ((data === undefined) === (url === undefined)) {
+    throw new BadRequestError('Give either `data` or `url`');
+  }
+  // Before anything is fetched or stored.
+  const issueId = ref === undefined ? null : await resolveIssueRef(ref, actor);
+  let bytes: Buffer;
+  if (data !== undefined) {
+    bytes = Buffer.from(data.replace(/^data:[^,]*,/, ''), 'base64');
+  } else {
+    const address = normalizeUrl(url!);
+    if (!address) throw new BadRequestError('That is not a web address');
+    bytes = await fetchPublicFile(address, MAX_IMAGE_BYTES, 'image/*');
+  }
+  // A model that writes base64 often cuts it short, and it reads a success as done.
+  const mime = sniffImage(bytes);
+  if (mime && !imageSize(bytes, mime)) {
+    throw new BadRequestError(
+      'That image is cut off or damaged. Send the whole file, or its `url` if it has a public one.',
+    );
+  }
+  // The web drops this by re-encoding: a photo says where it was taken.
+  if (mime === 'image/jpeg') bytes = stripJpeg(bytes);
+  const { id } = await createImage(bytes, actor);
+  const markdown = imageMarkdown(id, alt);
+  if (issueId) {
+    await db.transaction(async (tx) => {
+      // Locked, so a description being saved at the same moment isn't written over.
+      const [issue] = await tx
+        .select({ description: schema.issues.description })
+        .from(schema.issues)
+        .where(eq(schema.issues.id, issueId))
+        .for('update');
+      const before = issue?.description?.trimEnd();
+      const description = before ? `${before}\n\n${markdown}` : markdown;
+      await updateIssueTx(tx, issueId, { description }, actor);
+    });
+  }
+  return { id, markdown, addedTo: ref ?? null };
 }
 
 /**

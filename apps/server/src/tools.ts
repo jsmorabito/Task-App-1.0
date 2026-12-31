@@ -24,6 +24,7 @@ import {
   updateChecklistItem,
 } from './services/checklist';
 import { addComment, createIssue, getIssue, listIssues, updateIssue } from './services/issues';
+import { addImage, imageIds, imageInfo } from './services/images';
 import { addIssueResource, removeIssueResource } from './services/issue-resources';
 import { addRelation, listRelations, removeRelation } from './services/relations';
 import { clearReminder, setReminder } from './services/reminders';
@@ -71,6 +72,7 @@ import {
   listTriageInput,
   routeIssueInput,
   snoozeIssueInput,
+  addImageInput,
   addIssueResourceInput,
   addProjectCommentInput,
   addRelationInput,
@@ -128,18 +130,24 @@ export type ToolDef = {
   description: string;
   /** Zod shape of the input; absent = the tool takes no arguments (MCP lists no inputSchema). */
   input?: z.ZodRawShape;
+  /**
+   * The ids of the stored images in a result, which an MCP client is shown after the text, as far as
+   * they fit (mcp-tools.ts). The in-app agent gets the text alone: its model may not take images.
+   */
+  images?: (result: unknown) => string[];
   /** Changes data (so the web refetches after it, and it counts as a write). */
   write: boolean;
   run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
 };
 
 // Typed at the definition (args inferred from the shape), erased in the table.
-function tool<S extends z.ZodRawShape = Record<never, never>>(t: {
+function tool<S extends z.ZodRawShape = Record<never, never>, R = unknown>(t: {
   name: string;
   description: string;
   input?: S;
   write: boolean;
-  run: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown>;
+  images?: (result: R) => string[];
+  run: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<R>;
 }): ToolDef {
   return t as unknown as ToolDef;
 }
@@ -295,9 +303,12 @@ export const TOOLS: ToolDef[] = [
     name: 'get_issue',
     write: false,
     description:
-      'Get one issue with description, comments, sub-issues, links (`resources`), and where it came from (`links`).',
+      'Get one issue with description, comments, sub-issues, links (`resources`), and where it came from (`links`). `![…](/files/<id>)` in a text is an image: over MCP the first few follow the text, and get_image shows one that was left out.',
     input: { ref: issueRef.describe('Identifier like TSK-12, or the issue uuid') },
     run: async ({ ref }, ctx) => await getIssue(ref, ctx),
+    // After `run`: its type comes from there.
+    images: (issue) =>
+      imageIds([issue.description ?? '', ...issue.comments.map((c) => c.body)].join('\n')),
   }),
 
   tool({
@@ -324,6 +335,25 @@ export const TOOLS: ToolDef[] = [
     description: 'Add a Markdown comment to an issue.',
     input: { ref: issueRef, body: z.string().min(1) },
     run: async ({ ref, body }, ctx) => await addComment(ref, body, ctx),
+  }),
+
+  tool({
+    name: 'get_image',
+    write: false,
+    description:
+      'Look at an image from any description, comment or update, where it is written `![…](/files/<id>)`. The in-app agent gets only its type and size.',
+    input: { id: z.string().describe('The id, or the whole /files/<id>') },
+    run: async ({ id }, ctx) => await imageInfo(id, ctx),
+    images: (image) => [image.id],
+  }),
+
+  tool({
+    name: 'add_image',
+    write: true,
+    description:
+      "Add a PNG, JPEG, WebP or GIF image (up to 10 MB) from a public `url` or from base64 `data`. Returns the `markdown` that shows it: put that on a line of its own in a description or comment (create_issue, update_issue, add_comment, …), or give `ref` to add it at the end of that issue's description. An image no text uses is deleted after a day. Prefer `url`; a file behind a sign-in can only come as `data`.",
+    input: addImageInput.shape,
+    run: async (input, ctx) => await addImage(input, ctx),
   }),
 
   tool({

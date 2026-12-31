@@ -650,7 +650,11 @@ Pasted, dropped or picked images in issue descriptions and comments. The bytes a
   `splitImages`, a one-line preview through `nameImages`.
 - **Unused images are deleted** by the hourly trash job (`deleteUnusedImagesEverywhere`) a day after the last text let go of them. It scans
   `IMAGE_TEXTS`: a new Markdown column must be added there, or its images disappear (`images.test.ts` checks `description` / `body` columns).
-- Not built yet: Obsidian (a note shows the bare reference), images over MCP. Plan: the OpenSpec change `issue-images`.
+- **MCP:** a tool names the images in its result (`ToolDef.images`) and `mcp-tools.ts` attaches them after the JSON: `get_issue` the
+  first five, `get_image` one from any text, never more than Claude takes (1 MB an answer, 8000px a side). Only the connection's workspace's (`viewImages`); the in-app agent gets text alone. `add_image`
+  takes base64 or a public URL (`fetchPublicFile`, the link previews' SSRF guard) and returns Markdown, or appends it to issue `ref`;
+  it refuses a damaged file and strips a JPEG's metadata (`image-file.ts`).
+- Not built yet: Obsidian (a note shows the bare reference). Plan: the OpenSpec change `issue-images`.
 
 ### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
 

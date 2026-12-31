@@ -197,20 +197,45 @@ the image or the issue.
 
 ### Requirement: Images over MCP
 
-Claude SHALL be able to see the images of an issue: reading an issue or its comments over MCP returns each referenced
-image as an image Claude can view. Claude SHALL be able to attach an image to an issue from base64 data or a URL
-(`add_image`); a URL SHALL be fetched only if it is public, with the same address checks as links, a size cap, and the same
-type rules as an upload. MCP SHALL NOT delete images.
+Claude SHALL be able to see images: reading an issue over MCP returns the images of its description and comments, as far as they
+fit in one answer, and names the ones left out; `get_image` shows a single image from any text. Only images of the connection's
+workspace SHALL be shown. Claude SHALL be able to add an image from base64 data or a URL (`add_image`); a URL SHALL be fetched only
+if it is public, with the same address checks as links, a size cap, and the same type rules as an upload. MCP SHALL NOT delete images.
 
 #### Scenario: Read an issue with images
 
 - **WHEN** Claude reads an issue whose description has an image reference
-- **THEN** the image is included with the text, in size-limited form
+- **THEN** the image is included after the text
+
+#### Scenario: Image too large for the answer
+
+- **WHEN** the images of an issue don't fit in one answer
+- **THEN** those left out are named, and `get_image` shows them
+
+#### Scenario: Image Claude can't take
+
+- **WHEN** an image is too large for Claude (in bytes or pixels) or damaged
+- **THEN** it is not sent, and the answer says that only the app can open it
+
+#### Scenario: Cut-off image
+
+- **WHEN** `add_image` is given an incomplete or damaged file
+- **THEN** it is refused and nothing is stored
+
+#### Scenario: Photo with a location
+
+- **WHEN** `add_image` is given a JPEG that says where it was taken
+- **THEN** the stored image doesn't, and still shows the right way up
+
+#### Scenario: Image of another workspace
+
+- **WHEN** a text refers to an image of a workspace other than the connection's
+- **THEN** it is not shown, and `get_image` answers as for an image that does not exist
 
 #### Scenario: Attach from base64
 
-- **WHEN** Claude calls `add_image` with a PNG as base64 and an issue
-- **THEN** the image is stored and its Markdown reference is returned (and, if asked, appended to the description)
+- **WHEN** Claude calls `add_image` with a PNG as base64
+- **THEN** the image is stored and its Markdown reference is returned (and, if an issue is given, added to its description)
 
 #### Scenario: Attach from a private URL
 

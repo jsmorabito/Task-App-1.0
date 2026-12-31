@@ -310,6 +310,17 @@ export const addIssueResourceInput = z.object({
 });
 export type AddIssueResourceInput = z.infer<typeof addIssueResourceInput>;
 
+export const addImageInput = z.object({
+  ref: issueRef
+    .optional()
+    .describe('An issue: the image is also added at the end of its description'),
+  // Base64 of 10 MB; the real limit is checked on the bytes.
+  data: z.string().min(1).max(14_000_000).optional().describe('The file as base64'),
+  url: z.string().trim().min(1).max(2048).optional().describe('A public address of the image'),
+  alt: z.string().max(200).optional().describe('What it shows, in a few words'),
+});
+export type AddImageInput = z.infer<typeof addImageInput>;
+
 export const updateIssueResourceInput = z.object({
   id: z.uuid(),
   // Empty: show the URL.

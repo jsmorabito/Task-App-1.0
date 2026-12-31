@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { env } from '../../env';
 import { approve, checkAuthorizeRequest, disconnect, listConnections } from '../../services/oauth';
-import { ownerProcedure as procedure, router } from '../trpc';
+import { serverOwnerProcedure as procedure, router } from '../trpc';
 
 const authorizeRequest = z.object({
   clientId: z.string(),
@@ -19,13 +19,15 @@ const authorizeRequest = z.object({
 export const oauthRouter = router({
   /** What the consent page shows: the app's name, or why the request can't go ahead. */
   request: procedure.input(authorizeRequest).query(({ input }) => checkAuthorizeRequest(input)),
-  approve: procedure.input(authorizeRequest).mutation(({ input }) => approve(input)),
+  approve: procedure
+    .input(authorizeRequest)
+    .mutation(({ ctx, input }) => approve(input, ctx.actor)),
   /** `enabled`: /mcp (and so the connector) exists only with API_TOKEN set. */
-  connections: procedure.query(async () => ({
+  connections: procedure.query(async ({ ctx }) => ({
     enabled: Boolean(env.API_TOKEN),
-    connections: env.API_TOKEN ? await listConnections() : [],
+    connections: env.API_TOKEN ? await listConnections(ctx.actor) : [],
   })),
   disconnect: procedure
     .input(z.object({ clientId: z.string() }))
-    .mutation(({ input }) => disconnect(input.clientId)),
+    .mutation(({ ctx, input }) => disconnect(input.clientId, ctx.actor)),
 });

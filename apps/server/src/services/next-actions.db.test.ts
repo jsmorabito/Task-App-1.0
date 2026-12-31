@@ -21,34 +21,35 @@ test(
     const { createTeam, ensureDefaultTeam } = await import('./teams');
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     const tag = Math.random()
       .toString(36)
       .replace(/[^a-z]/g, '')
       .slice(0, 3)
       .toUpperCase();
-    const team = await createTeam({ key: `N${tag}`, name: 'Next' });
+    const team = await createTeam({ key: `N${tag}`, name: 'Next' }, USER);
     const inTeam = { teamId: team.id };
     const projectIds: string[] = [];
     const project = async (name: string, status: 'started' | 'paused', targetDate?: string) => {
-      const p = await projects.createProject({ name: `${name} ${tag}`, status, targetDate });
+      const p = await projects.createProject({ name: `${name} ${tag}`, status, targetDate }, USER);
       projectIds.push(p.id);
       return p;
     };
-    const find = async (id: string) => (await projects.listNextActions()).find((p) => p.id === id);
+    const find = async (id: string) =>
+      (await projects.listNextActions(USER)).find((p) => p.id === id);
 
     try {
       // Goal: create, trim, clear, too long, untouched by a name-only update.
       const parsed = createProjectInput.parse({ name: `Goal ${tag}`, goal: '  Ship v1  ' });
-      const withGoal = await projects.createProject(parsed);
+      const withGoal = await projects.createProject(parsed, USER);
       projectIds.push(withGoal.id);
       assert.equal(withGoal.goal, 'Ship v1');
       assert.equal(
-        (await projects.updateProject(withGoal.id, { name: `Renamed ${tag}` })).goal,
+        (await projects.updateProject(withGoal.id, { name: `Renamed ${tag}` }, USER)).goal,
         'Ship v1',
       );
       const cleared = updateProjectInput.parse({ goal: '   ' });
-      assert.equal((await projects.updateProject(withGoal.id, cleared)).goal, null);
+      assert.equal((await projects.updateProject(withGoal.id, cleared, USER)).goal, null);
       assert.equal(
         createProjectInput.safeParse({ name: 'x', goal: 'a'.repeat(201) }).success,
         false,
@@ -59,7 +60,7 @@ test(
       const p = await project('Main', 'started', '2099-01-01');
       const paused = await project('Paused', 'paused');
       const empty = await project('Empty', 'started');
-      const list = await projects.listNextActions();
+      const list = await projects.listNextActions(USER);
       assert.ok(!list.some((x) => x.id === paused.id));
       assert.ok(
         list.findIndex((x) => x.id === p.id) < list.findIndex((x) => x.id === empty.id),
@@ -75,8 +76,8 @@ test(
       assert.equal(emptyRow?.backlog, 2);
 
       // Milestone order before priority; started beats both.
-      const m1 = await createMilestone({ projectId: p.id, name: 'First' });
-      const m2 = await createMilestone({ projectId: p.id, name: 'Second' });
+      const m1 = await createMilestone({ projectId: p.id, name: 'First' }, USER);
+      const m2 = await createMilestone({ projectId: p.id, name: 'Second' }, USER);
       const urgentSecond = await createIssue(
         {
           ...inTeam,

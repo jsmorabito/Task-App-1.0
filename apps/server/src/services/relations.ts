@@ -26,8 +26,8 @@ const { issueRelations, issues, teams, workflowStates } = schema;
  * Marking an open issue as a duplicate also cancels it. Both return `ref`'s uuid.
  */
 export async function addRelation(input: AddRelationInput, actor: Actor) {
-  const self = await resolveIssueRef(input.ref);
-  const other = await resolveIssueRef(input.otherRef);
+  const self = await resolveIssueRef(input.ref, actor);
+  const other = await resolveIssueRef(input.otherRef, actor);
   if (self === other) throw new BadRequestError('An issue cannot be related to itself');
   const row = canonicalRow(self, input.kind, other);
 
@@ -44,15 +44,15 @@ export async function addRelation(input: AddRelationInput, actor: Actor) {
     await recordBoth(tx, row, shown, 'added', actor);
 
     if (input.kind === 'duplicateOf') await cancelDuplicate(tx, self, actor);
-    await notifyIssue(tx, { type: 'upsert', id: self });
-    await notifyIssue(tx, { type: 'upsert', id: other });
+    await notifyIssue(tx, { type: 'upsert', id: self }, actor);
+    await notifyIssue(tx, { type: 'upsert', id: other }, actor);
   });
   return self;
 }
 
 export async function removeRelation(input: RemoveRelationInput, actor: Actor) {
-  const self = await resolveIssueRef(input.ref);
-  const other = await resolveIssueRef(input.otherRef);
+  const self = await resolveIssueRef(input.ref, actor);
+  const other = await resolveIssueRef(input.otherRef, actor);
 
   await db.transaction(async (tx) => {
     await lockPair(tx, self, other);
@@ -63,8 +63,8 @@ export async function removeRelation(input: RemoveRelationInput, actor: Actor) {
       await tx.delete(issueRelations).where(eq(issueRelations.id, existing.id));
       await recordBoth(tx, existing, shown, 'removed', actor);
     }
-    await notifyIssue(tx, { type: 'upsert', id: self });
-    await notifyIssue(tx, { type: 'upsert', id: other });
+    await notifyIssue(tx, { type: 'upsert', id: self }, actor);
+    await notifyIssue(tx, { type: 'upsert', id: other }, actor);
   });
   return self;
 }

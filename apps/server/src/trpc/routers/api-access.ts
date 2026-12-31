@@ -1,5 +1,5 @@
 import { env } from '../../env';
-import { ownerProcedure, router } from '../trpc';
+import { serverOwnerProcedure, router } from '../trpc';
 
 /**
  * What Settings → Obsidian shows so the plugin can be connected without a trip to the host's dashboard. The token
@@ -7,5 +7,5 @@ import { ownerProcedure, router } from '../trpc';
  * anyone else holding it could read the owner's private data and undo their own access limits.
  */
 export const apiAccessRouter = router({
-  get: ownerProcedure.query(() => ({ token: env.API_TOKEN ?? null })),
+  get: serverOwnerProcedure.query(() => ({ token: env.API_TOKEN ?? null })),
 });

@@ -5,6 +5,8 @@ import { BadRequestError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
 import { detachInheritedLabels } from './labels';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import { nestingError, subtreeIds, treeOrder } from './team-tree';
 
 const { issues, teams, workflowStates } = schema;
@@ -33,19 +35,23 @@ function normalizeKey(input: string) {
   return key;
 }
 
-async function assertKeyFree(ex: Executor, key: string) {
-  const [taken] = await ex.select({ id: teams.id }).from(teams).where(eq(teams.key, key));
+async function assertKeyFree(ex: Executor, key: string, scope: Scope) {
+  const [taken] = await ex
+    .select({ id: teams.id })
+    .from(teams)
+    .where(and(eq(teams.key, key), inWorkspace(teams, scope)));
   if (taken) throw new BadRequestError(`Team key "${key}" is already in use`);
 }
 
 /** Serializes hierarchy changes, so two concurrent moves can't together form a cycle. */
-const lockHierarchy = (tx: Executor) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext('team-hierarchy'))`);
+const lockHierarchy = (tx: Executor, { workspaceId }: Scope) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`team-hierarchy:${workspaceId}`}))`);
 
-async function checkNesting(ex: Executor, id: string | undefined, parentId: string) {
+async function checkNesting(ex: Executor, id: string | undefined, parentId: string, scope: Scope) {
   const all = await ex
     .select({ id: teams.id, parentId: teams.parentId, kind: teams.kind })
-    .from(teams);
+    .from(teams)
+    .where(inWorkspace(teams, scope));
   // The workspace triage's intake team stands outside the hierarchy.
   if (all.some((t) => (t.id === id || t.id === parentId) && t.kind === 'intake')) {
     throw new BadRequestError("The workspace triage can't be nested or hold teams");
@@ -54,24 +60,30 @@ async function checkNesting(ex: Executor, id: string | undefined, parentId: stri
   if (error) throw new BadRequestError(error);
 }
 
-export async function createTeam(input: {
-  key: string;
-  name: string;
-  icon?: string | null;
-  parentId?: string | null;
-}) {
+export async function createTeam(
+  input: {
+    key: string;
+    name: string;
+    icon?: string | null;
+    parentId?: string | null;
+  },
+  scope: Scope,
+) {
   const key = normalizeKey(input.key);
   const name = input.name.trim();
   if (!name) throw new BadRequestError('Team name is required');
   const icon = normalizeIcon(input.icon);
   return db.transaction(async (tx) => {
-    await assertKeyFree(tx, key);
+    await assertKeyFree(tx, key, scope);
     const parentId = input.parentId ?? null;
     if (parentId) {
-      await lockHierarchy(tx);
-      await checkNesting(tx, undefined, parentId);
+      await lockHierarchy(tx, scope);
+      await checkNesting(tx, undefined, parentId, scope);
     }
-    const [team] = await tx.insert(teams).values({ key, name, icon, parentId }).returning();
+    const [team] = await tx
+      .insert(teams)
+      .values({ workspaceId: scope.workspaceId, key, name, icon, parentId })
+      .returning();
     await tx
       .insert(workflowStates)
       .values(DEFAULT_STATES.map((s, position) => ({ ...s, position, teamId: team!.id })));
@@ -107,10 +119,13 @@ export async function updateTeam(
   if (Object.keys(patch).length === 0 && key === undefined)
     throw new BadRequestError('Nothing to update');
   return db.transaction(async (tx) => {
-    if (input.parentId !== undefined) await lockHierarchy(tx);
-    const [current] = await tx.select().from(teams).where(eq(teams.id, input.id));
+    if (input.parentId !== undefined) await lockHierarchy(tx, actor);
+    const [current] = await tx
+      .select()
+      .from(teams)
+      .where(and(eq(teams.id, input.id), inWorkspace(teams, actor)));
     if (!current) throw new BadRequestError('Unknown team');
-    if (input.parentId) await checkNesting(tx, input.id, input.parentId);
+    if (input.parentId) await checkNesting(tx, input.id, input.parentId, actor);
     // Before the rest of the patch, so the history it writes carries the team's old name.
     if (key !== undefined && key !== current.key) await changeKey(tx, input.id, key, actor);
     const [team] =
@@ -118,8 +133,11 @@ export async function updateTeam(
         ? await tx.update(teams).set(patch).where(eq(teams.id, input.id)).returning()
         : await tx.select().from(teams).where(eq(teams.id, input.id));
     if (input.parentId !== undefined && input.parentId !== current.parentId) {
-      const all = await tx.select({ id: teams.id, parentId: teams.parentId }).from(teams);
-      await detachInheritedLabels(tx, subtreeIds(all, input.id));
+      const all = await tx
+        .select({ id: teams.id, parentId: teams.parentId })
+        .from(teams)
+        .where(inWorkspace(teams, actor));
+      await detachInheritedLabels(tx, subtreeIds(all, input.id), actor);
     }
     return team!;
   });
@@ -132,7 +150,7 @@ export async function updateTeam(
  * timeline says what happened. Live issues are announced so Obsidian renames their notes.
  */
 async function changeKey(tx: Executor, teamId: string, key: string, actor: Actor) {
-  await assertKeyFree(tx, key);
+  await assertKeyFree(tx, key, actor);
   const rows = await tx
     .select({ id: issues.id, deletedAt: issues.deletedAt })
     .from(issues)
@@ -142,14 +160,18 @@ async function changeKey(tx: Executor, teamId: string, key: string, actor: Actor
   await tx.update(teams).set({ key }).where(eq(teams.id, teamId));
   for (const row of rows) {
     await recordChanges(tx, row.id, before.get(row.id)!, actor);
-    if (!row.deletedAt) await notifyIssue(tx, { type: 'upsert', id: row.id });
+    if (!row.deletedAt) await notifyIssue(tx, { type: 'upsert', id: row.id }, actor);
   }
 }
 
 /** Every team in hierarchy order — each followed by its sub-teams — with `depth` (0 = top level). */
-export async function listTeams() {
+export async function listTeams(scope: Scope) {
   return treeOrder(
-    await db.select().from(teams).where(eq(teams.kind, 'team')).orderBy(asc(teams.createdAt)),
+    await db
+      .select()
+      .from(teams)
+      .where(and(inWorkspace(teams, scope), eq(teams.kind, 'team')))
+      .orderBy(asc(teams.createdAt)),
   );
 }
 
@@ -157,7 +179,7 @@ export async function listTeams() {
  * The workspace triage's intake team when workspace triage is on (the team exists and has its
  * Triage status), else null. Off, the team row stays so its issues keep their identifiers.
  */
-export async function activeIntakeTeam(ex: Executor) {
+export async function activeIntakeTeam(ex: Executor, scope: Scope) {
   const [row] = await ex
     .select({ team: teams })
     .from(teams)
@@ -165,16 +187,21 @@ export async function activeIntakeTeam(ex: Executor) {
       workflowStates,
       and(eq(workflowStates.teamId, teams.id), eq(workflowStates.type, 'triage')),
     )
-    .where(eq(teams.kind, 'intake'))
+    .where(and(inWorkspace(teams, scope), eq(teams.kind, 'intake')))
     .limit(1);
   return row?.team ?? null;
 }
 
 /** Ids of the team `ref` names and all its sub-teams (a parent team's views include them). */
-export async function teamSubtreeIds(ex: Executor, ref: { teamId?: string; teamKey?: string }) {
+export async function teamSubtreeIds(
+  ex: Executor,
+  ref: { teamId?: string; teamKey?: string },
+  scope: Scope,
+) {
   const all = await ex
     .select({ id: teams.id, key: teams.key, parentId: teams.parentId })
-    .from(teams);
+    .from(teams)
+    .where(inWorkspace(teams, scope));
   const root = ref.teamId
     ? all.find((t) => t.id === ref.teamId)
     : all.find((t) => t.key === ref.teamKey?.toUpperCase());
@@ -182,18 +209,26 @@ export async function teamSubtreeIds(ex: Executor, ref: { teamId?: string; teamK
 }
 
 /** First-run: a fresh database gets one team so the app is usable immediately. */
-export async function ensureDefaultTeam() {
-  const [existing] = await db.select({ id: teams.id }).from(teams).limit(1);
-  if (!existing) await createTeam({ key: 'TSK', name: 'Tasks' });
+export async function ensureDefaultTeam(scope: Scope) {
+  const [existing] = await db
+    .select({ id: teams.id })
+    .from(teams)
+    .where(inWorkspace(teams, scope))
+    .limit(1);
+  if (!existing) await createTeam({ key: 'TSK', name: 'Tasks' }, scope);
 }
 
 /**
  * A team by id or key. With neither: the workspace triage (unrouted issues) while it is on, else
  * the oldest regular team — never the intake team otherwise.
  */
-export async function resolveTeam(ex: Executor, ref: { teamId?: string; teamKey?: string }) {
+export async function resolveTeam(
+  ex: Executor,
+  ref: { teamId?: string; teamKey?: string },
+  scope: Scope,
+) {
   if (!ref.teamId && !ref.teamKey) {
-    const intake = await activeIntakeTeam(ex);
+    const intake = await activeIntakeTeam(ex, scope);
     if (intake) return intake;
   }
   const where = ref.teamId
@@ -201,7 +236,12 @@ export async function resolveTeam(ex: Executor, ref: { teamId?: string; teamKey?
     : ref.teamKey
       ? eq(teams.key, ref.teamKey.toUpperCase())
       : eq(teams.kind, 'team');
-  const [team] = await ex.select().from(teams).where(where).orderBy(asc(teams.createdAt)).limit(1);
+  const [team] = await ex
+    .select()
+    .from(teams)
+    .where(and(inWorkspace(teams, scope), where))
+    .orderBy(asc(teams.createdAt))
+    .limit(1);
   if (!team)
     throw new BadRequestError(ref.teamId || ref.teamKey ? 'Unknown team' : 'No teams exist');
   return team;
@@ -239,12 +279,12 @@ export async function resolveState(
  * Creates the workspace triage's intake team (services/triage.ts) with its fixed statuses, Triage
  * and Canceled. The caller checks that none exists yet.
  */
-export async function createIntakeTeam(tx: Executor, input: { key: string }) {
+export async function createIntakeTeam(tx: Executor, input: { key: string }, scope: Scope) {
   const key = normalizeKey(input.key);
-  await assertKeyFree(tx, key);
+  await assertKeyFree(tx, key, scope);
   const [team] = await tx
     .insert(teams)
-    .values({ key, name: 'Triage', icon: 'split', kind: 'intake' })
+    .values({ workspaceId: scope.workspaceId, key, name: 'Triage', icon: 'split', kind: 'intake' })
     .returning();
   await tx.insert(workflowStates).values([
     { teamId: team!.id, name: 'Triage', type: 'triage', color: '#e8833a', position: 0 },

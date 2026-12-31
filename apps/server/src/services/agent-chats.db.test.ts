@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { USER } from '../test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -18,23 +19,31 @@ test(
     await runMigrations();
     const text = (t: string) => [{ type: 'text', text: t }];
 
-    const first = await chats.createChat('  Summarize\nthis project please  ');
+    const first = await chats.createChat('  Summarize\nthis project please  ', USER);
     assert.equal(first.title, 'Summarize');
     assert.equal(chats.titleFrom('x'.repeat(200)).length, 80);
-    const second = await chats.createChat('second');
+    const second = await chats.createChat('second', USER);
 
-    await chats.saveMessage(first.id, { id: 'u1', role: 'user', parts: text('hi') });
-    await chats.saveMessage(first.id, { id: 'a1', role: 'assistant', parts: text('partial') });
+    await chats.saveMessage(first.id, { id: 'u1', role: 'user', parts: text('hi') }, USER);
+    await chats.saveMessage(
+      first.id,
+      { id: 'a1', role: 'assistant', parts: text('partial') },
+      USER,
+    );
     // A reply saved again (it grew) replaces itself and keeps its place.
-    await chats.saveMessage(first.id, {
-      id: 'a1',
-      role: 'assistant',
-      parts: text('done'),
-      metadata: { model: 'm' },
-    });
-    await chats.saveMessage(first.id, { id: 'u2', role: 'user', parts: text('more') });
+    await chats.saveMessage(
+      first.id,
+      {
+        id: 'a1',
+        role: 'assistant',
+        parts: text('done'),
+        metadata: { model: 'm' },
+      },
+      USER,
+    );
+    await chats.saveMessage(first.id, { id: 'u2', role: 'user', parts: text('more') }, USER);
 
-    const got = await chats.getChat(first.id);
+    const got = await chats.getChat(first.id, USER);
     assert.deepEqual(
       got.messages.map((m) => m.id),
       ['u1', 'a1', 'u2'],
@@ -43,29 +52,29 @@ test(
     assert.deepEqual(got.messages[1]!.metadata, { model: 'm' });
 
     // The chat with the latest message lists first.
-    const listed = (await chats.listChats()).map((c) => c.id);
+    const listed = (await chats.listChats(USER)).map((c) => c.id);
     assert.ok(listed.indexOf(first.id) < listed.indexOf(second.id));
 
     // A retry of u2 drops what followed it; earlier messages stay.
-    await chats.saveMessage(first.id, { id: 'a2', role: 'assistant', parts: text('broken') });
-    await chats.deleteMessagesAfter(first.id, 'u2');
+    await chats.saveMessage(first.id, { id: 'a2', role: 'assistant', parts: text('broken') }, USER);
+    await chats.deleteMessagesAfter(first.id, 'u2', USER);
     assert.deepEqual(
-      (await chats.getChat(first.id)).messages.map((m) => m.id),
+      (await chats.getChat(first.id, USER)).messages.map((m) => m.id),
       ['u1', 'a1', 'u2'],
     );
 
-    const renamed = await chats.renameChat(first.id, '  Project  recap ');
+    const renamed = await chats.renameChat(first.id, '  Project  recap ', USER);
     assert.equal(renamed.title, 'Project recap');
     assert.equal(renamed.titleCustom, true);
-    await assert.rejects(() => chats.renameChat(first.id, '   '));
+    await assert.rejects(() => chats.renameChat(first.id, '   ', USER));
 
-    await chats.deleteChat(first.id);
-    await assert.rejects(() => chats.getChat(first.id));
+    await chats.deleteChat(first.id, USER);
+    await assert.rejects(() => chats.getChat(first.id, USER));
     const left = await db
       .select()
       .from(schema.agentMessages)
       .where(eq(schema.agentMessages.chatId, first.id));
     assert.equal(left.length, 0);
-    await chats.deleteChat(second.id);
+    await chats.deleteChat(second.id, USER);
   },
 );

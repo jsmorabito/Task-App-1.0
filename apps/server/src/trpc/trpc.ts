@@ -3,17 +3,18 @@ import superjson from 'superjson';
 import { z, ZodError } from 'zod';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../services/errors';
 import type { Actor } from '../services/actor';
-import { isAdmin, ownerUser, type SessionUser } from '../services/users';
+import { NO_WORKSPACE, type RequestAuth } from '../auth';
+import { isAdmin } from '../services/users';
 
-/** `authed`: a browser session or the API token. `user`: who is signed in; null for the API token. */
-export type Context = { authed: boolean; user: SessionUser | null };
+/** How the request got in, and who it acts for in the workspace it names (auth.ts). */
+export type Context = RequestAuth;
 
 const t = initTRPC.context<Context>().create({ transformer: superjson });
 
 // Nothing is reachable without a session. Because this is the only kind of procedure we export,
 // a route added later can't be left open by accident.
 const requireAuth = t.middleware(({ ctx, next }) => {
-  if (!ctx.authed) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
+  if (!ctx.auth) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
   return next();
 });
 
@@ -39,38 +40,41 @@ const mapDomainErrors = t.middleware(async ({ next }) => {
 });
 
 const requireSession = t.middleware(({ ctx, next }) => {
-  if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
-  return next({ ctx: { user: ctx.user } });
+  if (ctx.auth !== 'session') {
+    throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in required' });
+  }
+  return next();
 });
 
 export const router = t.router;
 /**
- * `ctx.person` is who the request acts for (the API token acts for the owner), and `ctx.actor` the
- * same for the services that record who made a change.
+ * `ctx.person` is who the request acts for in the workspace it names (the API token acts for the
+ * server owner), and `ctx.actor` the same for the services that record who made a change.
  */
-const withActor = t.middleware(async ({ ctx, next }) => {
-  const person = ctx.user ?? (await ownerUser());
-  const actor: Actor = { source: 'user', userId: person.id };
+const withActor = t.middleware(({ ctx, next }) => {
+  const { person } = ctx;
+  if (!person) throw new TRPCError({ code: 'NOT_FOUND', message: NO_WORKSPACE });
+  const actor: Actor = { workspaceId: person.workspaceId, source: 'user', userId: person.id };
   return next({ ctx: { person, actor } });
 });
 const authedProcedure = t.procedure.use(requireAuth).use(mapDomainErrors);
 export const procedure = authedProcedure.use(withActor);
-/** Browser session only: the API token (for machines) doesn't open these. `ctx.user` is who it is. */
+/** Browser session only: the API token (for machines) doesn't open these. */
 export const sessionProcedure = authedProcedure.use(requireSession).use(withActor);
-/** The owner and admins: managing people, deleting for good. */
+/** The workspace's owner and admins: managing people, deleting for good. */
 export const adminProcedure = sessionProcedure.use(({ ctx, next }) => {
-  if (!isAdmin(ctx.user)) {
+  if (!isAdmin(ctx.person)) {
     throw new TRPCError({ code: 'FORBIDDEN', message: 'Only an admin can do this' });
   }
   return next();
 });
 /**
- * The owner alone: the owner's private areas that aren't per-person yet (agent chats, connected
- * apps, the calendar URL), and the server's API token, which acts for the owner.
+ * The person who runs the server, in a workspace they are in: areas that aren't per-person yet (agent
+ * chats, connected apps, the calendar URL), and the server's API token, which acts for them.
  */
-export const ownerProcedure = sessionProcedure.use(({ ctx, next }) => {
-  if (ctx.user.role !== 'owner') {
-    throw new TRPCError({ code: 'FORBIDDEN', message: "Only the workspace's owner can do this" });
+export const serverOwnerProcedure = sessionProcedure.use(({ ctx, next }) => {
+  if (!ctx.person.isServerOwner) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'Only the server owner can do this' });
   }
   return next();
 });

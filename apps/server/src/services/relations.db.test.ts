@@ -19,15 +19,15 @@ test(
     const { ensureDefaultTeam, createTeam } = await import('./teams');
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     const a = await issues.createIssue({ title: 'blocked one' }, USER);
     const b = await issues.createIssue({ title: 'blocker' }, USER);
     const c = await issues.createIssue({ title: 'dupe', state: 'Todo' }, USER);
     const ids = [a.id, b.id, c.id];
-    const team = await createTeam({ key: `R${Date.now() % 10000}`, name: 'Relations test' });
-    const relations = async (ref: string) => (await issues.getIssue(ref)).relations;
+    const team = await createTeam({ key: `R${Date.now() % 10000}`, name: 'Relations test' }, USER);
+    const relations = async (ref: string) => (await issues.getIssue(ref, USER)).relations;
     const history = async (ref: string) =>
-      (await issues.getIssue(ref)).history.filter((h) => h.field === 'relation');
+      (await issues.getIssue(ref, USER)).history.filter((h) => h.field === 'relation');
     try {
       // Blocked by, seen from both sides; refs may be identifiers.
       await rel.addRelation({ ref: a.identifier, kind: 'blockedBy', otherRef: b.identifier }, USER);
@@ -108,7 +108,7 @@ test(
 
       // A duplicate that is open is canceled; a done one is left alone.
       await rel.addRelation({ ref: c.id, kind: 'duplicateOf', otherRef: a.id }, USER);
-      const dup = await issues.getIssue(c.id);
+      const dup = await issues.getIssue(c.id, USER);
       assert.equal(dup.state.type, 'canceled');
       assert.deepEqual(
         dup.relations.duplicateOf.map((r) => r.id),
@@ -119,10 +119,10 @@ test(
         [c.id],
       );
       await rel.removeRelation({ ref: c.id, otherRef: a.id }, USER);
-      assert.equal((await issues.getIssue(c.id)).state.type, 'canceled');
+      assert.equal((await issues.getIssue(c.id, USER)).state.type, 'canceled');
       await issues.updateIssue(b.id, { state: 'Done' }, USER);
       await rel.addRelation({ ref: b.id, kind: 'duplicateOf', otherRef: a.id }, USER);
-      assert.equal((await issues.getIssue(b.id)).state.type, 'completed');
+      assert.equal((await issues.getIssue(b.id, USER)).state.type, 'completed');
     } finally {
       await db.delete(schema.issues).where(inArray(schema.issues.id, ids));
       await db.delete(schema.teams).where(inArray(schema.teams.id, [team.id]));

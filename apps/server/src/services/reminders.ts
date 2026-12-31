@@ -3,6 +3,7 @@ import { db, schema, type Executor } from '../db';
 import type { Actor } from './actor';
 import { BadRequestError } from './errors';
 import { resolveIssueRef } from './issues';
+import type { Scope } from './scope';
 
 const { issueReminders } = schema;
 
@@ -34,7 +35,7 @@ export async function setReminder(ref: string, remindAt: Date, actor: Actor) {
   if (remindAt.getTime() <= Date.now()) {
     throw new BadRequestError('A reminder must be in the future');
   }
-  const issueId = await resolveIssueRef(ref);
+  const issueId = await resolveIssueRef(ref, actor);
   return db.transaction(async (tx) => {
     await deletePending(tx, issueId);
     const [row] = await tx
@@ -50,8 +51,8 @@ export async function setReminder(ref: string, remindAt: Date, actor: Actor) {
 }
 
 /** Cancel the issue's pending reminder, if any. Ones that already came due stay in the inbox. */
-export async function clearReminder(ref: string) {
-  const issueId = await resolveIssueRef(ref);
+export async function clearReminder(ref: string, scope: Scope) {
+  const issueId = await resolveIssueRef(ref, scope);
   await deletePending(db, issueId);
 }
 

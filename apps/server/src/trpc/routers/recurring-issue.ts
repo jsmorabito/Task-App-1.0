@@ -13,7 +13,7 @@ import {
 import { procedure, router } from '../trpc';
 
 export const recurringIssueRouter = router({
-  list: procedure.query(() => listRecurringIssues()),
+  list: procedure.query(({ ctx }) => listRecurringIssues(ctx.actor)),
   create: procedure
     .input(createRecurringIssueInput)
     .mutation(({ ctx, input }) => createRecurringIssue(input, ctx.actor)),
@@ -22,5 +22,5 @@ export const recurringIssueRouter = router({
     .mutation(({ ctx, input }) => updateRecurringIssue(input.id, input.patch, ctx.actor)),
   delete: procedure
     .input(z.object({ id: recurringIssueRef }))
-    .mutation(({ input }) => deleteRecurringIssue(input.id)),
+    .mutation(({ ctx, input }) => deleteRecurringIssue(input.id, ctx.actor)),
 });

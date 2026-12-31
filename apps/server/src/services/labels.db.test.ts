@@ -22,21 +22,22 @@ test(
 
     await runMigrations();
     const k = (p: string) => `${p}${Math.floor(Math.random() * 9000 + 1000)}`.slice(0, 5);
-    const team = await createTeam({ key: k('L'), name: 'Labels' });
-    const other = await createTeam({ key: k('O'), name: 'Other' });
+    const team = await createTeam({ key: k('L'), name: 'Labels' }, USER);
+    const other = await createTeam({ key: k('O'), name: 'Other' }, USER);
     const teamIds = [team.id, other.id];
-    const names = async (ref: string) => (await getIssue(ref)).labels.map((l) => l.name).toSorted();
+    const names = async (ref: string) =>
+      (await getIssue(ref, USER)).labels.map((l) => l.name).toSorted();
 
     try {
-      const type = await createLabel({ teamId: team.id, name: 'Type', isGroup: true });
-      const bug = await createLabel({ teamId: team.id, name: 'Bug', parentId: type.id });
-      await createLabel({ teamId: team.id, name: 'Feature', parentId: type.id });
+      const type = await createLabel({ teamId: team.id, name: 'Type', isGroup: true }, USER);
+      const bug = await createLabel({ teamId: team.id, name: 'Bug', parentId: type.id }, USER);
+      await createLabel({ teamId: team.id, name: 'Feature', parentId: type.id }, USER);
       await assert.rejects(
-        createLabel({ teamId: team.id, name: 'bug' }),
+        createLabel({ teamId: team.id, name: 'bug' }, USER),
         /already has a label named "Bug"/,
       );
       await assert.rejects(
-        createLabel({ teamId: team.id, name: 'Nested', isGroup: true, parentId: type.id }),
+        createLabel({ teamId: team.id, name: 'Nested', isGroup: true, parentId: type.id }, USER),
         /cannot be inside another group/,
       );
 
@@ -55,12 +56,12 @@ test(
         { title: 'from a note', labels: ['Type', 'Bug', 'Docs'] },
         via('obsidian'),
       );
-      assert.equal((await getIssue(issue.id)).title, 'from a note');
+      assert.equal((await getIssue(issue.id, USER)).title, 'from a note');
       assert.deepEqual(await names(issue.id), ['Bug', 'Docs']);
 
       // Re-setting the labels keeps when an unchanged one was applied ("Last applied").
       const appliedAt = async (name: string) =>
-        (await listTeamLabels(team.id)).find((l) => l.name === name)!.lastAppliedAt;
+        (await listTeamLabels(team.id, USER)).find((l) => l.name === name)!.lastAppliedAt;
       const bugApplied = await appliedAt('Bug');
       assert.ok(bugApplied);
       await updateIssue(issue.id, { labels: ['Bug', 'Docs'] }, USER);
@@ -68,14 +69,16 @@ test(
 
       // Counts: a group's is its labels'.
       const counts = Object.fromEntries(
-        (await listTeamLabels(team.id)).map((l) => [l.name, l.issueCount]),
+        (await listTeamLabels(team.id, USER)).map((l) => [l.name, l.issueCount]),
       );
       assert.deepEqual(counts, { Bug: 1, Docs: 1, Feature: 0, Type: 1 });
 
       // Another team picking a grouped label gets a copy inside its own group of that name.
-      assert.ok((await listLabelsFor(db, other.id)).some((l) => l.name === 'Type' && l.isGroup));
+      assert.ok(
+        (await listLabelsFor(db, other.id, USER)).some((l) => l.name === 'Type' && l.isGroup),
+      );
       const elsewhere = await createIssue({ teamId: other.id, title: 'b', labels: ['Bug'] }, USER);
-      const [copy] = (await getIssue(elsewhere.id)).labels;
+      const [copy] = (await getIssue(elsewhere.id, USER)).labels;
       assert.notEqual(copy!.id, bug.id);
       const [otherGroup] = await db
         .select()
@@ -85,9 +88,9 @@ test(
       assert.equal(otherGroup?.teamId, other.id);
 
       // A team move drops a label whose name is a group in the new team, rather than failing.
-      const third = await createTeam({ key: k('M'), name: 'Mover' });
+      const third = await createTeam({ key: k('M'), name: 'Mover' }, USER);
       teamIds.push(third.id);
-      await createLabel({ teamId: third.id, name: 'Docs', isGroup: true });
+      await createLabel({ teamId: third.id, name: 'Docs', isGroup: true }, USER);
       const moving = await createIssue(
         { teamId: team.id, title: 'c', labels: ['Docs', 'Bug'] },
         USER,
@@ -97,22 +100,22 @@ test(
       assert.deepEqual(await names(moving.id), ['Bug']);
 
       // Moving a label into a group is refused while an issue would hold two of its labels.
-      const docs = (await listTeamLabels(team.id)).find((l) => l.name === 'Docs')!;
-      await assert.rejects(updateLabel({ id: docs.id, parentId: type.id }), /are exclusive/);
+      const docs = (await listTeamLabels(team.id, USER)).find((l) => l.name === 'Docs')!;
+      await assert.rejects(updateLabel({ id: docs.id, parentId: type.id }, USER), /are exclusive/);
       await updateIssue(issue.id, { labels: ['Docs'] }, USER);
-      await updateLabel({ id: docs.id, parentId: type.id, name: 'Documentation' });
+      await updateLabel({ id: docs.id, parentId: type.id, name: 'Documentation' }, USER);
       assert.deepEqual(await names(issue.id), ['Documentation']);
 
       // Deleting a label takes it off its issues through the history; deleting a group ungroups.
       await deleteLabel(docs.id, USER);
-      const after = await getIssue(issue.id);
+      const after = await getIssue(issue.id, USER);
       assert.deepEqual(after.labels, []);
       assert.deepEqual(after.history.filter((h) => h.field === 'labels').at(-1)?.to, {
         added: [],
         removed: ['Documentation'],
       });
       await deleteLabel(type.id, USER);
-      const left = await listTeamLabels(team.id);
+      const left = await listTeamLabels(team.id, USER);
       assert.deepEqual(
         left.map((l) => [l.name, l.parentId]),
         [

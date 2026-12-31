@@ -1,6 +1,7 @@
 import { listConnectors, type Connector, type ConnectorContext } from '@task-app/connectors';
 import { createConnectorContext } from './connector-context';
 import { startIssueListener } from './events';
+import { FIRST_WORKSPACE } from './scope';
 
 type Started = { connector: Connector; ctx: ConnectorContext; stop?: () => void | Promise<void> };
 
@@ -13,7 +14,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 export async function startConnectors() {
   for (const connector of listConnectors()) {
     if (!connector.start) continue;
-    const ctx = createConnectorContext(connector.id);
+    const ctx = createConnectorContext(connector.id, FIRST_WORKSPACE);
     try {
       const stop = await connector.start(ctx);
       // A connector that isn't running (disabled, misconfigured) returns nothing to stop. Track

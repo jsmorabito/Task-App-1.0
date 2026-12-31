@@ -1,4 +1,4 @@
-import { runDueRecurringIssues } from './recurring-issues';
+import { runDueRecurringIssuesEverywhere } from './recurring-issues';
 
 // A date rollover is noticed same-day; cheap enough that more frequent checks aren't worth it for a
 // single-user app. No job queue (pg-boss is future work scoped to connector pull(), per CLAUDE.md) —
@@ -8,7 +8,9 @@ const INTERVAL_MS = 5 * 60_000;
 let timer: ReturnType<typeof setInterval> | undefined;
 
 function run() {
-  runDueRecurringIssues().catch((err) => console.error('runDueRecurringIssues failed', err));
+  runDueRecurringIssuesEverywhere().catch((err) =>
+    console.error('runDueRecurringIssues failed', err),
+  );
 }
 
 /** Runs once immediately (so downtime resolves as soon as the server is back up, not up to

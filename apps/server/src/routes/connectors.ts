@@ -5,6 +5,7 @@ import { z, ZodError } from 'zod';
 import { env } from '../env';
 import { createConnectorContext, getConnectorStatus } from '../services/connector-context';
 import { BadRequestError } from '../services/errors';
+import { FIRST_WORKSPACE } from '../services/scope';
 
 export const connectorRoutes = new Hono();
 
@@ -26,7 +27,7 @@ connectorRoutes.get('/connectors', (c) =>
       description,
       pull: !!pull,
       webhook: !!webhook,
-      status: getConnectorStatus(id),
+      status: getConnectorStatus(id, FIRST_WORKSPACE),
     })),
   ),
 );
@@ -46,7 +47,7 @@ connectorRoutes.post('/webhooks/:id', async (c) => {
   try {
     const result = await connector.webhook(
       { headers: c.req.raw.headers, body, rawBody },
-      createConnectorContext(connector.id),
+      createConnectorContext(connector.id, FIRST_WORKSPACE),
     );
     return c.json(result?.body ?? { ok: true }, (result?.status ?? 200) as 200);
   } catch (err) {
@@ -59,6 +60,6 @@ connectorRoutes.post('/webhooks/:id', async (c) => {
 connectorRoutes.post('/connectors/:id/pull', async (c) => {
   const connector = getConnector(c.req.param('id'));
   if (!connector?.pull) return c.json({ error: 'This connector does not support pull' }, 404);
-  await connector.pull(createConnectorContext(connector.id));
+  await connector.pull(createConnectorContext(connector.id, FIRST_WORKSPACE));
   return c.json({ ok: true });
 });

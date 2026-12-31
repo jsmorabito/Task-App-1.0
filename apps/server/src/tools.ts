@@ -4,6 +4,7 @@
 // ('mcp' or 'agent-chat'), recorded in history like any other write.
 import { z } from 'zod';
 import type { Actor } from './services/actor';
+import type { Scope } from './services/scope';
 import { db } from './db';
 import {
   addProjectToInitiative,
@@ -143,9 +144,9 @@ function tool<S extends z.ZodRawShape = Record<never, never>>(t: {
   return t as unknown as ToolDef;
 }
 
-const statusIn = async (teamKey: string, name: string) => {
-  const team = await resolveTeam(db, { teamKey });
-  const state = (await listStates(team.id)).find(
+const statusIn = async (teamKey: string, name: string, scope: Scope) => {
+  const team = await resolveTeam(db, { teamKey }, scope);
+  const state = (await listStates(team.id, scope)).find(
     (s) => s.name.toLowerCase() === name.trim().toLowerCase(),
   );
   if (!state) throw new Error(`No status named "${name}" in team ${teamKey}`);
@@ -158,7 +159,7 @@ export const TOOLS: ToolDef[] = [
     write: false,
     description:
       'List teams and their keys (the prefix of issue identifiers, e.g. TSK), in hierarchy order. A sub-team has a `parentId`; `depth` is 0 for a top-level team.',
-    run: async () => await listTeams(),
+    run: async (_args, ctx) => await listTeams(ctx),
   }),
 
   tool({
@@ -176,8 +177,8 @@ export const TOOLS: ToolDef[] = [
         .describe('The new parent team key, or null for top level'),
     },
     run: async ({ teamKey, parentKey }, ctx) => {
-      const team = await resolveTeam(db, { teamKey });
-      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
+      const team = await resolveTeam(db, { teamKey }, ctx);
+      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }, ctx) : null;
       return await updateTeam({ id: team.id, parentId: parent?.id ?? null }, ctx);
     },
   }),
@@ -193,9 +194,9 @@ export const TOOLS: ToolDef[] = [
       icon: z.string().trim().nullable().optional().describe('A lucide icon name, e.g. "inbox"'),
       parentKey: z.string().trim().min(1).optional().describe('Key of the parent team, if any'),
     },
-    run: async ({ name, key, icon, parentKey }) => {
-      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }) : null;
-      return await createTeam({ name, key, icon, parentId: parent?.id ?? null });
+    run: async ({ name, key, icon, parentKey }, ctx) => {
+      const parent = parentKey ? await resolveTeam(db, { teamKey: parentKey }, ctx) : null;
+      return await createTeam({ name, key, icon, parentId: parent?.id ?? null }, ctx);
     },
   }),
 
@@ -204,9 +205,9 @@ export const TOOLS: ToolDef[] = [
     write: false,
     description: "List a team's workflow statuses in order, with their ids and types.",
     input: { teamKey: z.string().trim().min(1) },
-    run: async ({ teamKey }) => {
-      const team = await resolveTeam(db, { teamKey });
-      return await listStates(team.id);
+    run: async ({ teamKey }, ctx) => {
+      const team = await resolveTeam(db, { teamKey }, ctx);
+      return await listStates(team.id, ctx);
     },
   }),
 
@@ -220,9 +221,9 @@ export const TOOLS: ToolDef[] = [
       name: z.string().trim().min(1),
       type: z.enum(STATE_TYPES),
     },
-    run: async ({ teamKey, name, type }) => {
-      const team = await resolveTeam(db, { teamKey });
-      return await createState({ teamId: team.id, name, type });
+    run: async ({ teamKey, name, type }, ctx) => {
+      const team = await resolveTeam(db, { teamKey }, ctx);
+      return await createState({ teamId: team.id, name, type }, ctx);
     },
   }),
 
@@ -235,9 +236,9 @@ export const TOOLS: ToolDef[] = [
       name: z.string().trim().min(1).describe('Current name'),
       newName: z.string().trim().min(1),
     },
-    run: async ({ teamKey, name, newName }) => {
-      const { state } = await statusIn(teamKey, name);
-      return await updateState({ id: state.id, name: newName });
+    run: async ({ teamKey, name, newName }, ctx) => {
+      const { state } = await statusIn(teamKey, name, ctx);
+      return await updateState({ id: state.id, name: newName }, ctx);
     },
   }),
 
@@ -250,16 +251,16 @@ export const TOOLS: ToolDef[] = [
       teamKey: z.string().trim().min(1),
       names: z.array(z.string().trim().min(1)).min(1),
     },
-    run: async ({ teamKey, names }) => {
-      const team = await resolveTeam(db, { teamKey });
-      const states = await listStates(team.id);
+    run: async ({ teamKey, names }, ctx) => {
+      const team = await resolveTeam(db, { teamKey }, ctx);
+      const states = await listStates(team.id, ctx);
       const ids = names.map((n) => {
         const s = states.find((x) => x.name.toLowerCase() === n.toLowerCase());
         if (!s) throw new Error(`No status named "${n}" in team ${teamKey}`);
         return s.id;
       });
-      await reorderStates({ teamId: team.id, ids });
-      return await listStates(team.id);
+      await reorderStates({ teamId: team.id, ids }, ctx);
+      return await listStates(team.id, ctx);
     },
   }),
 
@@ -274,8 +275,8 @@ export const TOOLS: ToolDef[] = [
       replacement: z.string().trim().min(1).describe('Name of the status its issues move to'),
     },
     run: async ({ teamKey, name, replacement }, ctx) => {
-      const { state } = await statusIn(teamKey, name);
-      const { state: repl } = await statusIn(teamKey, replacement);
+      const { state } = await statusIn(teamKey, name, ctx);
+      const { state: repl } = await statusIn(teamKey, replacement, ctx);
       await deleteState({ id: state.id, replacementId: repl.id }, ctx);
       return { removed: state.name, movedTo: repl.name };
     },
@@ -287,7 +288,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "List issues, newest first. Filter by team key, status name, status type, project, milestone, or title text. A team filter includes its sub-teams' issues unless includeSubTeams is false. Issues waiting in triage are left out unless stateType is 'triage' or includeTriage is true (list_triage shows the queues).",
     input: listIssuesInput.shape,
-    run: async (args, ctx) => (await listIssues(args, ctx.userId)).map(summarize),
+    run: async (args, ctx) => (await listIssues(args, ctx)).map(summarize),
   }),
 
   tool({
@@ -296,7 +297,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Get one issue with description, comments, sub-issues, links (`resources`), and where it came from (`links`).',
     input: { ref: issueRef.describe('Identifier like TSK-12, or the issue uuid') },
-    run: async ({ ref }) => await getIssue(ref),
+    run: async ({ ref }, ctx) => await getIssue(ref, ctx),
   }),
 
   tool({
@@ -370,8 +371,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'List who issues can be assigned to: the people in the workspace and the agents, each with how many issues they hold. To assign, pass `assignee` ("me" for the person you act for, or a name) to create_issue / update_issue; null unassigns. list_issues takes `assignee` too ("none" = unassigned).',
     // Without the pictures: base64 only the web can use, big enough to crowd out the people.
-    run: async (_args, ctx) =>
-      (await listAssignees(ctx.userId)).map(({ image: _image, ...a }) => a),
+    run: async (_args, ctx) => (await listAssignees(ctx)).map(({ image: _image, ...a }) => a),
   }),
 
   tool({
@@ -380,7 +380,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Add an agent that issues can be assigned to (e.g. "Claude", "Local Llama"). Assigning to an unknown name in create_issue / update_issue does this too. Returns the existing one if the name is taken.',
     input: { name: z.string().trim().min(1).max(60) },
-    run: async ({ name }) => await createAgent(name),
+    run: async ({ name }, ctx) => await createAgent(name, ctx),
   }),
 
   tool({
@@ -397,8 +397,8 @@ export const TOOLS: ToolDef[] = [
     write: true,
     description: "Cancel an issue's pending reminder.",
     input: { ref: issueRef },
-    run: async ({ ref }) => {
-      await clearReminder(ref);
+    run: async ({ ref }, ctx) => {
+      await clearReminder(ref, ctx);
       return { ok: true };
     },
   }),
@@ -409,8 +409,8 @@ export const TOOLS: ToolDef[] = [
     description:
       'List the triage queues: issues waiting for the owner to accept, decline, mark as duplicate or snooze, grouped by team, newest first. The workspace triage (unrouted issues, with no team yet) comes first. Filter by team key; snoozed issues are left out unless includeSnoozed.',
     input: listTriageInput.shape,
-    run: async (args) =>
-      (await listTriage(args)).map((g) => ({
+    run: async (args, ctx) =>
+      (await listTriage(args, ctx)).map((g) => ({
         team: g.team.key,
         unrouted: g.team.kind === 'intake',
         issues: g.issues.map((i) => ({ ...summarize(i), snoozed: i.snoozed })),
@@ -450,8 +450,8 @@ export const TOOLS: ToolDef[] = [
     description:
       'Snooze an issue in triage: hidden from the queue until `until` (ISO 8601 with an offset, in the future) or until something new happens to it, whichever comes first.',
     input: snoozeIssueInput.shape,
-    run: async ({ ref, until }) => {
-      await snoozeIssue(ref, new Date(until));
+    run: async ({ ref, until }, ctx) => {
+      await snoozeIssue(ref, new Date(until), ctx);
       return { ok: true };
     },
   }),
@@ -461,8 +461,8 @@ export const TOOLS: ToolDef[] = [
     write: true,
     description: 'Bring a snoozed triage issue back into its queue now.',
     input: { ref: issueRef },
-    run: async ({ ref }) => {
-      await unsnoozeIssue(ref);
+    run: async ({ ref }, ctx) => {
+      await unsnoozeIssue(ref, ctx);
       return { ok: true };
     },
   }),
@@ -473,10 +473,10 @@ export const TOOLS: ToolDef[] = [
     description:
       'Where triage is on and how much is waiting: whether the workspace triage (unrouted issues) is on and its key, the teams with triage on, and the number of unsnoozed issues waiting in each queue and in all.',
     input: {},
-    run: async () => {
-      const [counts, workspace] = await Promise.all([triageCounts(), getWorkspaceTriage()]);
+    run: async (_args, ctx) => {
+      const [counts, workspace] = await Promise.all([triageCounts(ctx), getWorkspaceTriage(ctx)]);
       const keyOf = new Map(
-        [...(workspace.team ? [workspace.team] : []), ...(await listTeams())].map((t) => [
+        [...(workspace.team ? [workspace.team] : []), ...(await listTeams(ctx))].map((t) => [
           t.id,
           t.key,
         ]),
@@ -510,10 +510,10 @@ export const TOOLS: ToolDef[] = [
         .describe('Turning off: the status waiting issues move to'),
     },
     run: async ({ teamKey, enabled, replacement }, ctx) => {
-      const team = await resolveTeam(db, { teamKey });
-      if (enabled) await enableTriage(team.id);
+      const team = await resolveTeam(db, { teamKey }, ctx);
+      if (enabled) await enableTriage(team.id, ctx);
       else {
-        const repl = replacement ? (await statusIn(teamKey, replacement)).state.id : undefined;
+        const repl = replacement ? (await statusIn(teamKey, replacement, ctx)).state.id : undefined;
         await disableTriage(team.id, repl, ctx);
       }
       return { team: team.key, triage: enabled };
@@ -530,9 +530,9 @@ export const TOOLS: ToolDef[] = [
       key: z.string().trim().min(1).optional().describe('Turning on for the first time: its key'),
     },
     run: async ({ enabled, key }, ctx) => {
-      if (enabled) await enableWorkspaceTriage({ key });
+      if (enabled) await enableWorkspaceTriage({ key }, ctx);
       else await disableWorkspaceTriage(ctx);
-      const ws = await getWorkspaceTriage();
+      const ws = await getWorkspaceTriage(ctx);
       return { enabled: ws.enabled, key: ws.team?.key ?? null };
     },
   }),
@@ -543,8 +543,8 @@ export const TOOLS: ToolDef[] = [
     description:
       'Model-made suggestions for an issue in triage: the team for an unrouted issue, labels to add and likely duplicates, each with a reason (computed the first time, then cached until its title, description or team changes; it can take a while with a local model). Returns `available: false` with a reason when there are none (not in triage, no model configured, or TRIAGE_SUGGESTIONS=off). To act on one, use route_issue, update_issue (labels) or add_relation (duplicateOf).',
     input: { ref: issueRef, refresh: z.boolean().optional().describe('Retry after a failure') },
-    run: async ({ ref, refresh }) => {
-      const s = await getSuggestions(ref, { refresh });
+    run: async ({ ref, refresh }, ctx) => {
+      const s = await getSuggestions(ref, ctx, { refresh });
       if (!s.available || s.status === 'failed') return s;
       return {
         available: true,
@@ -565,7 +565,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "List a triage queue's rules in the order they run: a team's (by key) or, without a team, the workspace triage's. Each has its conditions, actions (with the names of the teams, statuses, projects and assignees they point at), whether it is on, and its last conflict.",
     input: listTriageRulesInput.shape,
-    run: async (args) => await listRules(args),
+    run: async (args, ctx) => await listRules(args, ctx),
   }),
 
   tool({
@@ -592,7 +592,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "Reorder a queue's triage rules (a team's by teamKey, or the workspace triage's without one). `ids` lists every rule of that queue once, in the new order.",
     input: reorderTriageRulesInput.shape,
-    run: async (args) => await reorderRules(args),
+    run: async (args, ctx) => await reorderRules(args, ctx),
   }),
 
   tool({
@@ -600,7 +600,7 @@ export const TOOLS: ToolDef[] = [
     write: false,
     description: 'List projects. Filter by status (planned, started, paused, completed, canceled).',
     input: listProjectsInput.shape,
-    run: async (args) => await listProjects(args),
+    run: async (args, ctx) => await listProjects(args, ctx),
   }),
 
   tool({
@@ -608,7 +608,7 @@ export const TOOLS: ToolDef[] = [
     write: false,
     description: 'Get one project by id.',
     input: { id: projectRef },
-    run: async ({ id }) => await getProject(id),
+    run: async ({ id }, ctx) => await getProject(id, ctx),
   }),
 
   tool({
@@ -617,7 +617,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Create a project. Status defaults to "planned". Goal is a one-line desired outcome (max 200 chars); description is Markdown. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
     input: createProjectInput.shape,
-    run: async (args) => await createProject(args),
+    run: async (args, ctx) => await createProject(args, ctx),
   }),
 
   tool({
@@ -626,7 +626,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Update a project. Omitted fields are unchanged; null (or an empty goal) clears description/goal/startDate/targetDate. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
     input: { id: projectRef, ...updateProjectInput.shape },
-    run: async ({ id, ...patch }) => await updateProject(id, patch),
+    run: async ({ id, ...patch }, ctx) => await updateProject(id, patch, ctx),
   }),
 
   tool({
@@ -635,7 +635,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'List every started project with its goal and its next action: the first open issue (not backlog) — in-progress issues first, then by milestone order, priority, due date. nextAction is null when nothing is eligible (backlog counts backlog issues; parked counts unstarted issues whose targetDate period has not begun, which are not eligible until it does). Complete one with update_issue({ ref: nextAction.identifier, stateId: nextAction.doneStateId }); the next issue is promoted automatically.',
     input: {},
-    run: async () => await listNextActions(),
+    run: async (_args, ctx) => await listNextActions(ctx),
   }),
 
   tool({
@@ -644,7 +644,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "List a project's activity feed, newest first: comments and project updates (health, body, progress). Each entry has kind ('comment' | 'update'), id, at, and row.",
     input: { projectId: projectRef },
-    run: async ({ projectId }) => await listProjectActivity(projectId),
+    run: async ({ projectId }, ctx) => await listProjectActivity(projectId, ctx),
   }),
 
   tool({
@@ -670,7 +670,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "List a project's milestones in their manual order, each with progress (completed / total non-canceled issues).",
     input: { projectId: projectRef },
-    run: async ({ projectId }) => await listMilestones(projectId),
+    run: async ({ projectId }, ctx) => await listMilestones(projectId, ctx),
   }),
 
   tool({
@@ -679,7 +679,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "Create a milestone at the end of a project's milestone list. Target date is YYYY-MM-DD. Assign issues to it with update_issue({ milestoneId }).",
     input: createMilestoneInput.shape,
-    run: async (args) => await createMilestone(args),
+    run: async (args, ctx) => await createMilestone(args, ctx),
   }),
 
   tool({
@@ -688,7 +688,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Update a milestone. Omitted fields are unchanged; null clears description/targetDate.',
     input: { id: milestoneRef, ...updateMilestoneInput.shape },
-    run: async ({ id, ...patch }) => await updateMilestone(id, patch),
+    run: async ({ id, ...patch }, ctx) => await updateMilestone(id, patch, ctx),
   }),
 
   tool({
@@ -697,9 +697,9 @@ export const TOOLS: ToolDef[] = [
     description:
       "Set the order of a project's milestones. `ids` must list every milestone of the project exactly once, in the new order (get them from list_milestones).",
     input: reorderMilestonesInput.shape,
-    run: async (args) => {
-      await reorderMilestones(args);
-      return await listMilestones(args.projectId);
+    run: async (args, ctx) => {
+      await reorderMilestones(args, ctx);
+      return await listMilestones(args.projectId, ctx);
     },
   }),
 
@@ -710,7 +710,7 @@ export const TOOLS: ToolDef[] = [
     description:
       "List initiatives (goals that group projects), with each one's progress and project count. Filter by status (proposed, planned, active, completed, canceled), by team (includes sub-teams), or by projectId (the initiatives a project belongs to).",
     input: listInitiativesInput.shape,
-    run: async (args) => await listInitiatives(args),
+    run: async (args, ctx) => await listInitiatives(args, ctx),
   }),
 
   tool({
@@ -719,7 +719,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Get one initiative by id, with its labels, its projects (each with progress) and its overall progress.',
     input: { id: initiativeRef },
-    run: async ({ id }) => await getInitiative(id),
+    run: async ({ id }, ctx) => await getInitiative(id, ctx),
   }),
 
   tool({
@@ -728,7 +728,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Create an initiative. Status defaults to "planned", priority to 0 (1 urgent … 4 low). Description is Markdown. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target. Team by teamId or teamKey (optional). Labels are initiative labels by name (created if new, separate from issue labels). projectIds links existing projects.',
     input: createInitiativeInput.shape,
-    run: async (args) => await createInitiative(args),
+    run: async (args, ctx) => await createInitiative(args, ctx),
   }),
 
   tool({
@@ -737,7 +737,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Update an initiative. Omitted fields are unchanged; null clears description/startDate/targetDate/teamId; labels replaces the whole set. Use add/remove_project_to/from_initiative for projects. Dates are fuzzy: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Hn or YYYY (results carry startResolution/targetResolution); the start must not be after the target.',
     input: { id: initiativeRef, ...updateInitiativeInput.shape },
-    run: async ({ id, ...patch }) => await updateInitiative(id, patch),
+    run: async ({ id, ...patch }, ctx) => await updateInitiative(id, patch, ctx),
   }),
 
   tool({
@@ -746,7 +746,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Add a project to an initiative (a project can be in several). Adding one that is already there changes nothing.',
     input: initiativeProjectInput.shape,
-    run: async (args) => await addProjectToInitiative(args),
+    run: async (args, ctx) => await addProjectToInitiative(args, ctx),
   }),
 
   tool({
@@ -754,7 +754,7 @@ export const TOOLS: ToolDef[] = [
     write: true,
     description: 'Remove a project from an initiative. The project and its issues are unchanged.',
     input: initiativeProjectInput.shape,
-    run: async (args) => await removeProjectFromInitiative(args),
+    run: async (args, ctx) => await removeProjectFromInitiative(args, ctx),
   }),
 
   tool({
@@ -762,7 +762,7 @@ export const TOOLS: ToolDef[] = [
     write: false,
     description:
       "List the Checklist page's items, oldest first, each { id, text, done, createdAt }. These are quick checkboxes, not issues.",
-    run: async () => await listChecklist(),
+    run: async (_args, ctx) => await listChecklist(ctx),
   }),
 
   tool({
@@ -771,7 +771,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Add one item to the Checklist page (a quick checkbox, not an issue; use create_issue for a task with a team, status or due date). Returns the item.',
     input: { text: checklistText },
-    run: async ({ text }) => await addChecklistItem({ text }),
+    run: async ({ text }, ctx) => await addChecklistItem({ text }, ctx),
   }),
 
   tool({
@@ -779,7 +779,7 @@ export const TOOLS: ToolDef[] = [
     write: true,
     description: 'Check or uncheck a Checklist item by id (from list_checklist). Returns the item.',
     input: { id: z.uuid(), done: z.boolean() },
-    run: async ({ id, done }) => await setChecklistItemDone(id, done),
+    run: async ({ id, done }, ctx) => await setChecklistItemDone(id, done, ctx),
   }),
 
   tool({
@@ -787,7 +787,7 @@ export const TOOLS: ToolDef[] = [
     write: true,
     description: 'Reword a Checklist item by id (from list_checklist). Returns the item.',
     input: { id: z.uuid(), text: checklistText },
-    run: async ({ id, text }) => await updateChecklistItem(id, text),
+    run: async ({ id, text }, ctx) => await updateChecklistItem(id, text, ctx),
   }),
 
   tool({
@@ -796,8 +796,8 @@ export const TOOLS: ToolDef[] = [
     description:
       'Delete a Checklist item by id (from list_checklist). This is permanent. To mark it finished, use set_checklist_item_done instead. Returns { id }, also when it was already gone.',
     input: { id: z.uuid() },
-    run: async ({ id }) => {
-      await removeChecklistItems([id]);
+    run: async ({ id }, ctx) => {
+      await removeChecklistItems([id], ctx);
       return { id };
     },
   }),

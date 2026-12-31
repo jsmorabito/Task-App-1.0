@@ -6,6 +6,8 @@ import { BadRequestError, NotFoundError } from './errors';
 import { assignableId, resolveAssignee } from './assignees';
 import { updateIssueTx } from './issues';
 import { liveProject, liveProjectById } from './live-projects';
+import type { Scope } from './scope';
+import { inWorkspace, ofWorkspaceTeam } from './scoped';
 import type {
   CreateTriageRuleInput,
   TriageActionInput,
@@ -30,7 +32,11 @@ const { workflowStates } = schema;
  */
 
 export const RULE_SOURCE = 'triage-rule';
-const RULE_ACTOR: Actor = { source: RULE_SOURCE, userId: null };
+const ruleActor = ({ workspaceId }: Scope): Actor => ({
+  workspaceId,
+  source: RULE_SOURCE,
+  userId: null,
+});
 
 /** Threaded through the issue writers so a chain of routes shares one guard. */
 export type RuleRun = { visited: Set<string> };
@@ -40,12 +46,15 @@ const PRIORITY_NAMES = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 // --- Queues -------------------------------------------------------------------------------------
 
 /** The queue a rule list belongs to: a team by id/key, else the workspace's (the intake team). */
-async function queueTeam(ex: Executor, ref: { teamId?: string; teamKey?: string }) {
+async function queueTeam(ex: Executor, ref: { teamId?: string; teamKey?: string }, scope: Scope) {
   if (ref.teamId || ref.teamKey) {
-    const team = await resolveTeam(ex, ref);
+    const team = await resolveTeam(ex, ref, scope);
     return team;
   }
-  const [intake] = await ex.select().from(teams).where(eq(teams.kind, 'intake'));
+  const [intake] = await ex
+    .select()
+    .from(teams)
+    .where(and(inWorkspace(teams, scope), eq(teams.kind, 'intake')));
   if (!intake) throw new BadRequestError('Turn on the workspace triage first');
   return intake;
 }
@@ -79,7 +88,7 @@ export type ActionView = TriageAction & {
   assigneeName?: string | null;
 };
 
-async function describeActions(ex: Executor, rows: { actions: TriageAction[] }[]) {
+async function describeActions(ex: Executor, rows: { actions: TriageAction[] }[], scope: Scope) {
   const all = rows.flatMap((r) => r.actions);
   const ids = (pick: (a: TriageAction) => string | null | undefined) => [
     ...new Set(all.map(pick).filter((x): x is string => !!x)),
@@ -94,25 +103,30 @@ async function describeActions(ex: Executor, rows: { actions: TriageAction[] }[]
       ? ex
           .select({ id: teams.id, key: teams.key, name: teams.name })
           .from(teams)
-          .where(inArray(teams.id, teamIds))
+          .where(and(inArray(teams.id, teamIds), inWorkspace(teams, scope)))
       : [],
     stateIds.length
       ? ex
           .select({ id: workflowStates.id, name: workflowStates.name })
           .from(workflowStates)
-          .where(inArray(workflowStates.id, stateIds))
+          .where(
+            and(
+              inArray(workflowStates.id, stateIds),
+              ofWorkspaceTeam(workflowStates.teamId, scope),
+            ),
+          )
       : [],
     projectIds.length
       ? ex
           .select({ id: projects.id, name: projects.name })
           .from(projects)
-          .where(and(inArray(projects.id, projectIds), liveProject))
+          .where(and(inArray(projects.id, projectIds), liveProject(scope)))
       : [],
     assigneeIds.length
       ? ex
           .select({ id: assignees.id, name: assignees.name })
           .from(assignees)
-          .where(inArray(assignees.id, assigneeIds))
+          .where(and(inArray(assignees.id, assigneeIds), inWorkspace(assignees, scope)))
       : [],
   ]);
   const [tm, sm, pm, am] = [byId(ts), byId(ss), byId(ps), byId(as)];
@@ -136,14 +150,14 @@ async function describeActions(ex: Executor, rows: { actions: TriageAction[] }[]
 }
 
 /** A queue's rules in order, with names for their targets. */
-export async function listRules(ref: { teamId?: string; teamKey?: string }) {
-  const team = await queueTeam(db, ref);
+export async function listRules(ref: { teamId?: string; teamKey?: string }, scope: Scope) {
+  const team = await queueTeam(db, ref, scope);
   const rows = await db
     .select()
     .from(triageRules)
     .where(eq(triageRules.teamId, team.id))
     .orderBy(asc(triageRules.position), asc(triageRules.createdAt));
-  const describe = await describeActions(db, rows);
+  const describe = await describeActions(db, rows, scope);
   return {
     team: { id: team.id, key: team.key, name: team.name, kind: team.kind },
     enabled: await hasTriage(db, team.id),
@@ -170,7 +184,7 @@ async function normalizeActions(
     switch (a.type) {
       case 'route': {
         if (!a.teamId && !a.teamKey) throw new BadRequestError('Route to which team?');
-        const team = await resolveTeam(ex, { teamId: a.teamId, teamKey: a.teamKey });
+        const team = await resolveTeam(ex, { teamId: a.teamId, teamKey: a.teamKey }, actor);
         if (team.kind === 'intake') throw new BadRequestError('Route it to a team');
         if (team.id === queue.id) throw new BadRequestError("A rule can't route to its own team");
         out.push({ type: 'route', teamId: team.id });
@@ -188,12 +202,12 @@ async function normalizeActions(
           const [row] = await ex
             .select({ id: assignees.id })
             .from(assignees)
-            .where(eq(assignees.id, a.assigneeId));
+            .where(and(eq(assignees.id, a.assigneeId), inWorkspace(assignees, actor)));
           if (!row) throw new NotFoundError('Unknown assignee');
           assigneeId = row.id;
         } else if (a.assignee) {
           // Never creates an agent: a typo in a rule would quietly make one.
-          assigneeId = await resolveAssignee(ex, a.assignee, actor.userId, { create: false });
+          assigneeId = await resolveAssignee(ex, a.assignee, actor, { create: false });
         }
         out.push({ type: 'assignee', assigneeId });
         break;
@@ -204,7 +218,7 @@ async function normalizeActions(
           const [row] = await ex
             .select({ id: projects.id })
             .from(projects)
-            .where(liveProjectById(a.projectId));
+            .where(liveProjectById(a.projectId, actor));
           if (!row) throw new NotFoundError('Unknown project');
           projectId = row.id;
         } else if (a.project) {
@@ -212,7 +226,7 @@ async function normalizeActions(
             .select({ id: projects.id })
             .from(projects)
             // Exact (case-insensitive) name: `ilike` would read % and _ as wildcards.
-            .where(and(sql`lower(${projects.name}) = lower(${a.project})`, liveProject));
+            .where(and(sql`lower(${projects.name}) = lower(${a.project})`, liveProject(actor)));
           if (found.length !== 1)
             throw new BadRequestError(
               found.length
@@ -252,7 +266,7 @@ async function normalizeActions(
 
 export async function createRule(input: CreateTriageRuleInput, actor: Actor) {
   const id = await db.transaction(async (tx) => {
-    const team = await queueTeam(tx, input);
+    const team = await queueTeam(tx, input, actor);
     await assertQueueOn(tx, team);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'triage-rules:' + team.id}))`);
     const [{ next }] = (await tx
@@ -272,25 +286,28 @@ export async function createRule(input: CreateTriageRuleInput, actor: Actor) {
       .returning({ id: triageRules.id });
     return row!.id;
   });
-  return getRule(id);
+  return getRule(id, actor);
 }
 
-async function ruleRow(ex: Executor, id: string) {
-  const [row] = await ex.select().from(triageRules).where(eq(triageRules.id, id));
+async function ruleRow(ex: Executor, id: string, scope: Scope) {
+  const [row] = await ex
+    .select()
+    .from(triageRules)
+    .where(and(eq(triageRules.id, id), ofWorkspaceTeam(triageRules.teamId, scope)));
   if (!row) throw new NotFoundError('Triage rule not found');
   const [team] = await ex.select().from(teams).where(eq(teams.id, row.teamId));
   return { row, team: team! };
 }
 
-export async function getRule(id: string) {
-  const { row } = await ruleRow(db, id);
-  const describe = await describeActions(db, [row]);
+export async function getRule(id: string, scope: Scope) {
+  const { row } = await ruleRow(db, id, scope);
+  const describe = await describeActions(db, [row], scope);
   return { ...row, actions: describe(row.actions) };
 }
 
 export async function updateRule(input: UpdateTriageRuleInput, actor: Actor) {
   await db.transaction(async (tx) => {
-    const { row, team } = await ruleRow(tx, input.id);
+    const { row, team } = await ruleRow(tx, input.id, actor);
     await assertQueueOn(tx, team);
     const set: Partial<typeof triageRules.$inferInsert> = { updatedAt: new Date() };
     if (input.name !== undefined) set.name = input.name;
@@ -301,13 +318,16 @@ export async function updateRule(input: UpdateTriageRuleInput, actor: Actor) {
     if (input.conditions || input.actions) set.lastConflict = null;
     await tx.update(triageRules).set(set).where(eq(triageRules.id, row.id));
   });
-  return getRule(input.id);
+  return getRule(input.id, actor);
 }
 
 /** `ids` is the queue's whole list in the new order (like `reorderMilestones`). */
-export async function reorderRules(input: { teamId?: string; teamKey?: string; ids: string[] }) {
+export async function reorderRules(
+  input: { teamId?: string; teamKey?: string; ids: string[] },
+  scope: Scope,
+) {
   await db.transaction(async (tx) => {
-    const team = await queueTeam(tx, input);
+    const team = await queueTeam(tx, input, scope);
     await assertQueueOn(tx, team);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'triage-rules:' + team.id}))`);
     const rows = await tx
@@ -325,13 +345,13 @@ export async function reorderRules(input: { teamId?: string; teamKey?: string; i
         .where(eq(triageRules.id, id));
     }
   });
-  return listRules(input);
+  return listRules(input, scope);
 }
 
 /** Web only (MCP has no delete tools). */
-export async function deleteRule(id: string) {
+export async function deleteRule(id: string, scope: Scope) {
   await db.transaction(async (tx) => {
-    const { team } = await ruleRow(tx, id);
+    const { team } = await ruleRow(tx, id, scope);
     await assertQueueOn(tx, team);
     await tx.delete(triageRules).where(eq(triageRules.id, id));
   });
@@ -371,12 +391,12 @@ const conflict = (issue: { id: string; identifier: string }, message: string) =>
   }) satisfies TriageRuleConflict;
 
 /** "Skipped priority Low: an earlier rule set High", with names for ids. */
-async function conflictMessage(ex: Executor, c: RuleConflict) {
+async function conflictMessage(ex: Executor, c: RuleConflict, scope: Scope) {
   if (c.field === 'team') {
     const [t] = await ex
       .select({ name: teams.name })
       .from(teams)
-      .where(eq(teams.id, c.skipped as string));
+      .where(and(eq(teams.id, c.skipped as string), inWorkspace(teams, scope)));
     return `Skipped the route to ${t?.name ?? 'a deleted team'}: an earlier rule accepted it`;
   }
   const name = async (v: unknown): Promise<string> => {
@@ -395,7 +415,16 @@ async function conflictMessage(ex: Executor, c: RuleConflict) {
       .select({ name: table.n })
       .from(table.t)
       // A trashed project reads as removed (`liveProject`).
-      .where(c.field === 'project' ? liveProjectById(id) : eq(table.i, id));
+      .where(
+        c.field === 'project'
+          ? liveProjectById(id, scope)
+          : and(
+              eq(table.i, id),
+              c.field === 'assignee'
+                ? inWorkspace(assignees, scope)
+                : ofWorkspaceTeam(workflowStates.teamId, scope),
+            ),
+      );
     return row?.name ?? 'a removed one';
   };
   return `Skipped ${c.field} ${await name(c.skipped)}: an earlier rule set ${await name(c.kept)}`;
@@ -405,7 +434,7 @@ async function conflictMessage(ex: Executor, c: RuleConflict) {
  * Runs the rules of the queue `issueId` just entered. Called by the issue writers when an issue
  * lands in a triage status (created there, moved there, routed there), inside their transaction.
  */
-export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun) {
+export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun, scope: Scope) {
   const facts = await factsOf(tx, issueId);
   const [team] = await tx.select().from(teams).where(eq(teams.id, facts.teamId));
   const identifier = async () => {
@@ -432,7 +461,7 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
   const note = (ruleId: string, message: string) => {
     if (!problems.has(ruleId)) problems.set(ruleId, message);
   };
-  for (const c of p.conflicts) note(c.ruleId, await conflictMessage(tx, c));
+  for (const c of p.conflicts) note(c.ruleId, await conflictMessage(tx, c, scope));
   const ruleOf = (pick: (a: TriageAction) => boolean) =>
     rules.find((r) => p.matched.includes(r.id) && r.actions.some(pick))?.id;
 
@@ -440,7 +469,10 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
   // destination team (never as labels of the hidden intake team) and its rules see them.
   let dest: typeof teams.$inferSelect | undefined;
   if (p.route) {
-    const [row] = await tx.select().from(teams).where(eq(teams.id, p.route.teamId));
+    const [row] = await tx
+      .select()
+      .from(teams)
+      .where(and(eq(teams.id, p.route.teamId), inWorkspace(teams, scope)));
     if (!row || row.kind !== 'team') {
       note(p.route.ruleId, 'Skipped the route: that team no longer exists');
     } else if (run.visited.has(row.id)) {
@@ -465,7 +497,7 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
   if (p.assigneeId !== undefined) {
     if (p.assigneeId === null) patch.assignee = null;
     else {
-      const id = await assignableId(tx, p.assigneeId);
+      const id = await assignableId(tx, p.assigneeId, scope);
       if (id) patch.assignee = id;
       else
         note(
@@ -480,7 +512,7 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
       const [live] = await tx
         .select({ id: projects.id })
         .from(projects)
-        .where(liveProjectById(p.projectId));
+        .where(liveProjectById(p.projectId, scope));
       if (live) patch.projectId = live.id;
       else
         note(
@@ -510,7 +542,7 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
       patch.stateId = (await resolveState(tx, team!.id, {})).id;
     }
   }
-  if (Object.keys(patch).length) await updateIssueTx(tx, issueId, patch, RULE_ACTOR, run);
+  if (Object.keys(patch).length) await updateIssueTx(tx, issueId, patch, ruleActor(scope), run);
 
   // 2. The route: into the destination's triage (whose rules then run through the hook), or into
   //    its default status when a rule accepts or the destination has triage off.
@@ -524,7 +556,7 @@ export async function runTriageRules(tx: Executor, issueId: string, run: RuleRun
       tx,
       issueId,
       { teamId: dest.id, stateId: state.id, ...(labels ? { labels } : {}) },
-      RULE_ACTOR,
+      ruleActor(scope),
       run,
     );
   }

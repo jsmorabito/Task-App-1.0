@@ -6,8 +6,9 @@ import { createMcpServer } from '../mcp-tools';
 import { ownerActor } from '../services/actor';
 import { verifyAccessToken } from '../services/oauth';
 import { safeEqual } from '../services/oauth-core';
+import { FIRST_WORKSPACE, type Scope } from '../services/scope';
 
-export const mcpRoutes = new Hono();
+export const mcpRoutes = new Hono<{ Variables: { scope: Scope } }>();
 
 // Remote MCP. Two ways in: `Authorization: Bearer <API_TOKEN>` (Claude Code, scripts), or an OAuth
 // access token (claude.ai / Claude app custom connectors, see routes/oauth.ts).
@@ -17,11 +18,16 @@ if (env.API_TOKEN) {
   const apiToken = env.API_TOKEN;
   mcpRoutes.use('/mcp', async (c, next) => {
     const [scheme, token] = c.req.header('authorization')?.split(' ') ?? [];
-    const ok =
-      scheme?.toLowerCase() === 'bearer' &&
-      !!token &&
-      (safeEqual(token, apiToken) || (await verifyAccessToken(token)));
-    if (ok) return next();
+    const scope =
+      scheme?.toLowerCase() !== 'bearer' || !token
+        ? null
+        : safeEqual(token, apiToken)
+          ? FIRST_WORKSPACE
+          : await verifyAccessToken(token);
+    if (scope) {
+      c.set('scope', scope);
+      return next();
+    }
     // Points a client at the OAuth metadata, which is how it learns to start the sign-in flow.
     c.header(
       'WWW-Authenticate',
@@ -36,8 +42,8 @@ if (env.API_TOKEN) {
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
-    // Every token still acts for the owner (OAuth tokens become their approver's in PR 3).
-    await createMcpServer(() => ownerActor('mcp')).connect(transport);
+    // Every token still acts for the server owner, in the workspace it is for.
+    await createMcpServer(() => ownerActor('mcp', c.get('scope'))).connect(transport);
     return transport.handleRequest(c.req.raw);
   });
 }

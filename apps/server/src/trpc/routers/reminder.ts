@@ -9,5 +9,5 @@ export const reminderRouter = router({
     .mutation(({ ctx, input }) => setReminder(input.ref, new Date(input.remindAt), ctx.actor)),
   clear: procedure
     .input(z.object({ ref: issueRef }))
-    .mutation(({ input }) => clearReminder(input.ref)),
+    .mutation(({ ctx, input }) => clearReminder(input.ref, ctx.actor)),
 });

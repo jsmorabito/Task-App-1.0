@@ -18,15 +18,17 @@ import { procedure, router } from '../trpc';
 export const milestoneRouter = router({
   list: procedure
     .input(z.object({ projectId: projectRef }))
-    .query(({ input }) => listMilestones(input.projectId)),
-  create: procedure.input(createMilestoneInput).mutation(({ input }) => createMilestone(input)),
+    .query(({ ctx, input }) => listMilestones(input.projectId, ctx.actor)),
+  create: procedure
+    .input(createMilestoneInput)
+    .mutation(({ ctx, input }) => createMilestone(input, ctx.actor)),
   update: procedure
     .input(z.object({ id: milestoneRef, patch: updateMilestoneInput }))
-    .mutation(({ input }) => updateMilestone(input.id, input.patch)),
+    .mutation(({ ctx, input }) => updateMilestone(input.id, input.patch, ctx.actor)),
   reorder: procedure
     .input(reorderMilestonesInput)
-    .mutation(({ input }) => reorderMilestones(input)),
+    .mutation(({ ctx, input }) => reorderMilestones(input, ctx.actor)),
   delete: procedure
     .input(z.object({ id: milestoneRef }))
-    .mutation(({ input }) => deleteMilestone(input.id)),
+    .mutation(({ ctx, input }) => deleteMilestone(input.id, ctx.actor)),
 });

@@ -2,6 +2,8 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { and, asc, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { env } from '../env';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import { renderCalendar, type CalendarEntry } from './ical';
 
 const { issues, teams, workflowStates } = schema;
@@ -37,7 +39,7 @@ export function calendarFeed() {
 }
 
 /** Open issues with a due date, as calendar entries (completed and canceled ones drop off). */
-export async function listCalendarEntries(): Promise<CalendarEntry[]> {
+export async function listCalendarEntries(scope: Scope): Promise<CalendarEntry[]> {
   const rows = await db
     .select({
       id: issues.id,
@@ -54,6 +56,7 @@ export async function listCalendarEntries(): Promise<CalendarEntry[]> {
     .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
     .where(
       and(
+        inWorkspace(issues, scope),
         isNotNull(issues.dueDate),
         isNull(issues.deletedAt),
         notInArray(workflowStates.type, ['triage', 'completed', 'canceled']),
@@ -68,6 +71,6 @@ export async function listCalendarEntries(): Promise<CalendarEntry[]> {
   }));
 }
 
-export async function renderCalendarFeed(baseUrl: string, now = new Date()) {
-  return renderCalendar(await listCalendarEntries(), { name: 'Task App', baseUrl, now });
+export async function renderCalendarFeed(baseUrl: string, scope: Scope, now = new Date()) {
+  return renderCalendar(await listCalendarEntries(scope), { name: 'Task App', baseUrl, now });
 }

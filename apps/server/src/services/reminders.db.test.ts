@@ -20,9 +20,9 @@ test(
     const { ensureDefaultTeam } = await import('./teams');
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     const issue = await issues.createIssue({ title: 'remind me' }, USER);
-    const inInbox = async () => (await listInbox()).find((r) => r.issue.id === issue.id);
+    const inInbox = async () => (await listInbox(USER)).find((r) => r.issue.id === issue.id);
     const hour = 3_600_000;
     try {
       // The owner's own issue isn't in the inbox; a pending reminder doesn't put it there.
@@ -31,18 +31,18 @@ test(
         /future/,
       );
       const first = await setReminder(issue.identifier, new Date(Date.now() + hour), USER);
-      assert.equal((await issues.getIssue(issue.id)).reminder?.id, first.id);
+      assert.equal((await issues.getIssue(issue.id, USER)).reminder?.id, first.id);
       assert.equal(await inInbox(), undefined);
 
       // Setting another replaces it; clearing removes it.
       const later = new Date(Date.now() + 2 * hour);
       const second = await setReminder(issue.id, later, via('mcp'));
-      const pending = (await issues.getIssue(issue.id)).reminder;
+      const pending = (await issues.getIssue(issue.id, USER)).reminder;
       assert.equal(pending?.id, second.id);
       assert.equal(pending?.remindAt.getTime(), later.getTime());
       assert.equal(pending?.source, 'mcp');
-      await clearReminder(issue.id);
-      assert.equal((await issues.getIssue(issue.id)).reminder, null);
+      await clearReminder(issue.id, USER);
+      assert.equal((await issues.getIssue(issue.id, USER)).reminder, null);
 
       // Come due (backdated, as if time passed): in the inbox, unread, no longer pending.
       const due = await setReminder(issue.id, new Date(Date.now() + hour), USER);
@@ -50,23 +50,23 @@ test(
         .update(schema.issueReminders)
         .set({ remindAt: new Date(Date.now() - 1000) })
         .where(eq(schema.issueReminders.id, due.id));
-      assert.equal((await issues.getIssue(issue.id)).reminder, null);
+      assert.equal((await issues.getIssue(issue.id, USER)).reminder, null);
       const item = await inInbox();
       assert.equal(item?.latest.kind, 'reminder');
       assert.equal(item?.unread, true);
 
       // Clearing only cancels pending ones; the event that came due stays.
-      await clearReminder(issue.id);
+      await clearReminder(issue.id, USER);
       assert.equal((await inInbox())?.latest.kind, 'reminder');
 
       // Read / archive work like any other inbox event.
-      await markInboxRead([issue.id]);
+      await markInboxRead([issue.id], USER);
       assert.equal((await inInbox())?.unread, false);
-      await archiveInbox([issue.id]);
+      await archiveInbox([issue.id], USER);
       assert.equal(await inInbox(), undefined);
 
       // A trashed issue's reminder doesn't show.
-      await unarchiveInbox([issue.id]);
+      await unarchiveInbox([issue.id], USER);
       assert.equal((await inInbox())?.latest.kind, 'reminder');
       await issues.deleteIssue(issue.id, USER);
       assert.equal(await inInbox(), undefined);

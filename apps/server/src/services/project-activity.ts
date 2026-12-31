@@ -1,6 +1,8 @@
 import { and, count, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
-import type { Actor } from './actor';
+import { credit, type Actor } from './actor';
+import type { Scope } from './scope';
+import { ofWorkspaceProject } from './scoped';
 import { withPeople } from './people';
 import { isAdmin, type SessionUser } from './users';
 import { ForbiddenError, NotFoundError } from './errors';
@@ -55,9 +57,9 @@ async function latestUpdate(ex: Executor, projectId: string) {
 }
 
 /** Comments and updates together, newest first (each entry: `kind`, `id`, `at`, `row`). */
-export async function listProjectActivity(projectId: string) {
+export async function listProjectActivity(projectId: string, scope: Scope) {
   const [, comments, updates] = await Promise.all([
-    assertLiveProject(db, projectId),
+    assertLiveProject(db, projectId, scope),
     db
       .select()
       .from(projectComments)
@@ -71,13 +73,13 @@ export async function listProjectActivity(projectId: string) {
       .orderBy(desc(projectUpdates.createdAt))
       .limit(FEED_LIMIT),
   ]);
-  return mergeFeed(await withPeople(db, comments), await withPeople(db, updates));
+  return mergeFeed(await withPeople(db, comments, scope), await withPeople(db, updates, scope));
 }
 
 /** What the update composer previews: current progress and the last update's, if any. */
-export async function getComposerContext(projectId: string) {
+export async function getComposerContext(projectId: string, scope: Scope) {
   const [, progress, last] = await Promise.all([
-    assertLiveProject(db, projectId),
+    assertLiveProject(db, projectId, scope),
     projectProgress(db, projectId),
     latestUpdate(db, projectId),
   ]);
@@ -88,10 +90,10 @@ export async function getComposerContext(projectId: string) {
 }
 
 export async function addProjectComment(input: AddProjectCommentInput, actor: Actor) {
-  await assertLiveProject(db, input.projectId);
+  await assertLiveProject(db, input.projectId, actor);
   const [comment] = await db
     .insert(projectComments)
-    .values({ projectId: input.projectId, body: input.body, ...actor })
+    .values({ projectId: input.projectId, body: input.body, ...credit(actor) })
     .returning()
     .catch(notFoundOnMissingProject(input.projectId));
   return comment!;
@@ -101,7 +103,7 @@ export async function addProjectComment(input: AddProjectCommentInput, actor: Ac
 export async function postProjectUpdate(input: PostProjectUpdateInput, actor: Actor) {
   return db.transaction(async (tx) => {
     // One after another: a transaction is a single connection.
-    await assertLiveProject(tx, input.projectId);
+    await assertLiveProject(tx, input.projectId, actor);
     const progress = await projectProgress(tx, input.projectId);
     const previous = await latestUpdate(tx, input.projectId);
     const [update] = await tx
@@ -111,7 +113,7 @@ export async function postProjectUpdate(input: PostProjectUpdateInput, actor: Ac
         health: input.health,
         body: input.body,
         ...updateSnapshot(progress, previous),
-        ...actor,
+        ...credit(actor),
       })
       .returning()
       .catch(notFoundOnMissingProject(input.projectId));
@@ -127,14 +129,20 @@ function assertMayDelete(row: { userId: string | null }, user: SessionUser, what
 }
 
 export async function deleteProjectComment(id: string, user: SessionUser) {
-  const [row] = await db.select().from(projectComments).where(eq(projectComments.id, id));
+  const [row] = await db
+    .select()
+    .from(projectComments)
+    .where(and(eq(projectComments.id, id), ofWorkspaceProject(projectComments.projectId, user)));
   if (!row) throw new NotFoundError(`Comment ${id} not found`);
   assertMayDelete(row, user, 'comment');
   await db.delete(projectComments).where(eq(projectComments.id, id));
 }
 
 export async function deleteProjectUpdate(id: string, user: SessionUser) {
-  const [row] = await db.select().from(projectUpdates).where(eq(projectUpdates.id, id));
+  const [row] = await db
+    .select()
+    .from(projectUpdates)
+    .where(and(eq(projectUpdates.id, id), ofWorkspaceProject(projectUpdates.projectId, user)));
   if (!row) throw new NotFoundError(`Update ${id} not found`);
   assertMayDelete(row, user, 'update');
   await db.delete(projectUpdates).where(eq(projectUpdates.id, id));

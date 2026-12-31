@@ -38,15 +38,17 @@ Three PRs, in order. Database tests are `*.db.test.ts` files run with `TEST_DATA
 
 ## 5. PR 3: Per-person data
 
+After `multiple-workspaces`: "per person" below means per person in each workspace, and new procedures and tools get a case in its isolation test.
+
 - [ ] 5.1 Add `issue_subscriptions` and `user_id` on inbox marks, reminders, favorites and folders, the checklist, agent chats, OAuth codes and OAuth tokens. Backfill the owner, subscribe them to every issue, and run `pnpm db:generate`. Verify on a scratch copy that the owner's inbox is the same before and after.
 - [ ] 5.2 Subscribe on create, assign and comment, and add subscribe and unsubscribe. Verify with a database test that an explicit unsubscribe survives a later assignment.
 - [ ] 5.3 Rewrite `listInbox` and its marks per person. Verify with a database test for every `personal-inbox` scenario.
 - [ ] 5.4 Scope reminders, favorites, folders and the checklist to the person, on the web and in tools. Verify with two-person database tests, including an id that belongs to someone else.
 - [ ] 5.5 Scope agent chats to the person, including `createChat` with an id that is taken. Verify that sending to another person's chat returns 404 and stores nothing.
 - [ ] 5.6 Tie OAuth codes and tokens to the approver, refuse deactivated people on use and refresh, and disconnect only one's own tokens. Verify with a database test of two people using one client.
-- [ ] 5.7 Limit `claude-code` to the owner for chat and new triage suggestions, and hide raw model errors from members. Verify with the mock model that no call is made for a member.
+- [ ] 5.7 Limit `claude-code` to the server owner for chat and new triage suggestions, and hide raw model errors from members. Verify with the mock model that no call is made for a member.
 - [ ] 5.8 Give each person a calendar URL. Verify that the owner's old URL still works and a deactivated person's returns 404.
-- [ ] 5.9 Take `ownerProcedure` off everything except `apiAccess`. Verify with a search, and that the tests from 2.5 now check for per-person access.
+- [ ] 5.9 Take `serverOwnerProcedure` off everything except `apiAccess` and the server owner's own controls. Verify with a search, and that the tests from 2.5 now check for per-person access.
 
 ## 6. PR 3: Web and finish
 

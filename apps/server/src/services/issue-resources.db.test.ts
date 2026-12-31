@@ -31,7 +31,7 @@ test(
     const page = `http://localhost:${(server.address() as AddressInfo).port}/community`;
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     const issue = await issues.createIssue({ title: 'links' }, USER);
     // Private addresses get no preview by default (SSRF guard); the link is still saved.
     const guarded = await links.addIssueResource({ ref: issue.id, url: `${page}?guarded` }, USER);
@@ -40,7 +40,7 @@ test(
     // The page below is on localhost, so lift the guard for the rest.
     process.env.LINK_PREVIEW_ALLOW_PRIVATE = '1';
     const history = async () =>
-      (await issues.getIssue(issue.id)).history.filter((h) => h.field === 'link');
+      (await issues.getIssue(issue.id, USER)).history.filter((h) => h.field === 'link');
     try {
       await assert.rejects(
         () => links.addIssueResource({ ref: issue.id, url: 'nope' }, USER),
@@ -53,7 +53,7 @@ test(
       assert.equal(added.description, 'Plugins');
       assert.equal(added.iconUrl, new URL('/favicon.ico', page).href);
       assert.deepEqual(
-        (await issues.getIssue(issue.id)).resources.map((r) => r.id),
+        (await issues.getIssue(issue.id, USER)).resources.map((r) => r.id),
         [added.id],
       );
       const [linked] = await history();
@@ -81,7 +81,7 @@ test(
       assert.equal(entries.length, 2);
       assert.deepEqual(entries[1]?.from, { url: page, title: 'Mine', iconUrl: added.iconUrl });
       assert.equal(entries[1]?.to, null);
-      assert.deepEqual((await issues.getIssue(issue.id)).resources, []);
+      assert.deepEqual((await issues.getIssue(issue.id, USER)).resources, []);
 
       // A trashed issue's links can't change.
       const kept = await links.addIssueResource({ ref: issue.id, url: page }, USER);

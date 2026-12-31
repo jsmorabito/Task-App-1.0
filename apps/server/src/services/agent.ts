@@ -37,6 +37,7 @@ import {
   turnInstructions,
   type PageContextKind,
 } from './agent-prompt';
+import type { Scope } from './scope';
 import { listTeams } from './teams';
 import type { SessionUser } from './users';
 
@@ -84,8 +85,8 @@ export async function agentStatus() {
   return { configured: true as const, provider: config.provider, model: config.model };
 }
 
-/** The tool table as AI SDK tools, writing as the agent for `userId`. */
-function agentTools(userId: string): ToolSet {
+/** The tool table as AI SDK tools, writing as the agent for `who`. */
+function agentTools(who: { workspaceId: string; userId: string }): ToolSet {
   return Object.fromEntries(
     TOOLS.map((t) => [
       t.name,
@@ -93,19 +94,19 @@ function agentTools(userId: string): ToolSet {
         description: t.description,
         inputSchema: z.object(t.input ?? {}),
         execute: async (args: Record<string, unknown>) =>
-          fitResult(await t.run(args, { source: AGENT_SOURCE, userId })),
+          fitResult(await t.run(args, { ...who, source: AGENT_SOURCE })),
       }),
     ]),
   );
 }
 
 /** The record the owner is looking at, read now (never trusted from the client). */
-async function loadPage(context: PageContext | null | undefined) {
+async function loadPage(context: PageContext | null | undefined, scope: Scope) {
   if (!context) return null;
   const load: Record<PageContextKind, (id: string) => Promise<unknown>> = {
-    issue: (id) => getIssue(id),
-    project: (id) => getProject(id),
-    initiative: (id) => getInitiative(id),
+    issue: (id) => getIssue(id, scope),
+    project: (id) => getProject(id, scope),
+    initiative: (id) => getInitiative(id, scope),
   };
   try {
     return { kind: context.kind, record: await load[context.kind](context.id) };
@@ -125,7 +126,7 @@ const textOf = (parts: { type: string; text?: unknown }[]) =>
 /** Run one turn of a chat and return the streaming response. Creates the chat on its first message. */
 export async function runAgentTurn(
   input: z.infer<typeof agentChatInput>,
-  user: Pick<SessionUser, 'id' | 'name'>,
+  user: Pick<SessionUser, 'workspaceId' | 'id' | 'name'>,
   signal: AbortSignal,
   /** Tests pass a mock model; otherwise it comes from the environment. */
   deps: { model?: LanguageModel } = {},
@@ -140,24 +141,25 @@ export async function runAgentTurn(
     parts: input.message.parts,
     metadata: input.context ? { context: input.context } : undefined,
   };
-  const existing = await getChat(input.chatId).catch((error) => {
+  const scope = { workspaceId: user.workspaceId };
+  const existing = await getChat(input.chatId, scope).catch((error) => {
     if (error instanceof NotFoundError) return null;
     throw error;
   });
-  if (!existing) await createChat(textOf(input.message.parts), input.chatId);
+  if (!existing) await createChat(textOf(input.message.parts), scope, input.chatId);
   // The same message again is a retry: what followed it (a failed or partial reply) is replaced.
   else if (existing.messages.some((m) => m.id === input.message.id)) {
-    await deleteMessagesAfter(input.chatId, input.message.id);
+    await deleteMessagesAfter(input.chatId, input.message.id, scope);
   }
-  await saveMessage(input.chatId, userMessage);
+  await saveMessage(input.chatId, userMessage, scope);
 
   const [{ messages }, teams, page] = await Promise.all([
-    getChat(input.chatId),
-    listTeams(),
-    loadPage(input.context),
+    getChat(input.chatId, scope),
+    listTeams(scope),
+    loadPage(input.context, scope),
   ]);
   const history = messages as UIMessage[];
-  const tools = agentTools(user.id);
+  const tools = agentTools({ ...scope, userId: user.id });
 
   const anthropic = config.provider === 'anthropic';
   const claudeCode = config.provider === 'claude-code' && !deps.model;
@@ -213,7 +215,7 @@ export async function runAgentTurn(
   // One copy streams to the browser; the other is read here and stored. The SDK's own onEnd never
   // runs when the browser cancels (Stop, closing the tab), and the partial reply must still be kept.
   const [toClient, toStore] = stream.tee();
-  void storeReply(input.chatId, toStore, signal);
+  void storeReply(input.chatId, toStore, signal, scope);
   return createUIMessageStreamResponse({ stream: toClient });
 }
 
@@ -221,6 +223,7 @@ async function storeReply(
   chatId: string,
   stream: ReadableStream<UIMessageChunk>,
   signal: AbortSignal,
+  scope: Scope,
 ) {
   let reply: UIMessage | undefined;
   try {
@@ -234,7 +237,11 @@ async function storeReply(
     ...(signal.aborted ? { stopped: true } : {}),
   };
   try {
-    await saveMessage(chatId, { id: reply.id, role: 'assistant', parts: reply.parts, metadata });
+    await saveMessage(
+      chatId,
+      { id: reply.id, role: 'assistant', parts: reply.parts, metadata },
+      scope,
+    );
   } catch (error) {
     console.error('agent: saving the reply failed', error);
   }

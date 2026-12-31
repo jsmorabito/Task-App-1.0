@@ -16,6 +16,8 @@ import { recordChanges, snapshotIssue } from './history';
 import { createIssue, purgeDate, RETENTION_MS } from './issues';
 import { liveProject, liveProjectById } from './live-projects';
 import { isParked, pickNextAction } from './next-actions-order';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import type {
   AddProjectIssueInput,
   CreateProjectInput,
@@ -27,9 +29,9 @@ import { listTeams } from './teams';
 const { projects, issues, workflowStates, teams, projectMilestones, recurringIssues, assignees } =
   schema;
 
-export async function listProjects(filter: ListProjectsInput = {}) {
+export async function listProjects(filter: ListProjectsInput, scope: Scope) {
   const rows = await db.query.projects.findMany({
-    where: and(liveProject, filter.status ? eq(projects.status, filter.status) : undefined),
+    where: and(liveProject(scope), filter.status ? eq(projects.status, filter.status) : undefined),
     orderBy: (p, { asc }) => [asc(p.name)],
   });
   return rows.map(presentDates);
@@ -39,8 +41,10 @@ export async function listProjects(filter: ListProjectsInput = {}) {
  * A project by id. One in the trash is "not found" unless `includeDeleted` (its own page, which
  * offers Restore); it then carries `deletedAt` and `purgeAt`.
  */
-export async function getProject(id: string, { includeDeleted = false } = {}) {
-  const row = await db.query.projects.findFirst({ where: eq(projects.id, id) });
+export async function getProject(id: string, scope: Scope, { includeDeleted = false } = {}) {
+  const row = await db.query.projects.findFirst({
+    where: and(eq(projects.id, id), inWorkspace(projects, scope)),
+  });
   if (!row) throw new NotFoundError(`Project ${id} not found`);
   if (row.deletedAt && !includeDeleted) throw new NotFoundError(`Project ${id} is in the trash`);
   const { trashedLinks: _, ...project } = row;
@@ -55,12 +59,16 @@ export async function getProject(id: string, { includeDeleted = false } = {}) {
   };
 }
 
-export async function createProject({ startDate, targetDate, ...input }: CreateProjectInput) {
+export async function createProject(
+  { startDate, targetDate, ...input }: CreateProjectInput,
+  scope: Scope,
+) {
   assertDateRange(startDate, targetDate);
   const [project] = await db
     .insert(projects)
     .values({
       ...input,
+      workspaceId: scope.workspaceId,
       goal: input.goal || null,
       ...startColumns(startDate ?? null),
       ...targetColumns(targetDate ?? null),
@@ -69,7 +77,7 @@ export async function createProject({ startDate, targetDate, ...input }: CreateP
   return presentDates(project!);
 }
 
-export async function updateProject(id: string, patch: UpdateProjectInput) {
+export async function updateProject(id: string, patch: UpdateProjectInput, scope: Scope) {
   const set: Partial<typeof projects.$inferInsert> = { updatedAt: new Date() };
   if (patch.name !== undefined) set.name = patch.name;
   if (patch.description !== undefined) set.description = patch.description;
@@ -81,7 +89,7 @@ export async function updateProject(id: string, patch: UpdateProjectInput) {
   return db.transaction(async (tx) => {
     // Existence check and write are one statement, so a concurrent delete can't slip in between
     // a separate check and the update (which would otherwise return undefined instead of 404ing).
-    const [row] = await tx.update(projects).set(set).where(liveProjectById(id)).returning();
+    const [row] = await tx.update(projects).set(set).where(liveProjectById(id, scope)).returning();
     if (!row) throw new NotFoundError(`Project ${id} not found`);
     // Checked on the merged row, so a patch changing only one side can't invert the range; the
     // throw rolls the update back.
@@ -103,7 +111,7 @@ export async function deleteProject(id: string, actor: Actor) {
     const [project] = await tx
       .select({ id: projects.id })
       .from(projects)
-      .where(liveProjectById(id))
+      .where(liveProjectById(id, actor))
       .for('update');
     if (!project) throw new NotFoundError(`Project ${id} not found`);
 
@@ -124,7 +132,7 @@ export async function deleteProject(id: string, actor: Actor) {
         .where(eq(issues.id, issue.id));
       await recordChanges(tx, issue.id, before, actor);
       // A trashed issue's connectors already heard it's gone.
-      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
+      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id }, actor);
     }
     await tx
       .update(recurringIssues)
@@ -154,7 +162,7 @@ export async function restoreProject(id: string, actor: Actor) {
     const [project] = await tx
       .select({ deletedAt: projects.deletedAt, trashedLinks: projects.trashedLinks })
       .from(projects)
-      .where(eq(projects.id, id))
+      .where(and(eq(projects.id, id), inWorkspace(projects, actor)))
       .for('update');
     if (!project) throw new NotFoundError(`Project ${id} not found`);
     if (!project.deletedAt) return;
@@ -187,7 +195,7 @@ export async function restoreProject(id: string, actor: Actor) {
         .set({ projectId: id, milestoneId: milestoneOf(link.milestoneId), updatedAt: new Date() })
         .where(eq(issues.id, link.id));
       await recordChanges(tx, link.id, before, actor);
-      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: link.id });
+      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: link.id }, actor);
     }
     for (const link of links.recurring) {
       await tx
@@ -199,7 +207,7 @@ export async function restoreProject(id: string, actor: Actor) {
 }
 
 /** Projects in the trash, most recently deleted first, with when each will be deleted for good. */
-export async function listDeletedProjects() {
+export async function listDeletedProjects(scope: Scope) {
   const rows = await db
     .select({
       id: projects.id,
@@ -208,7 +216,7 @@ export async function listDeletedProjects() {
       deletedAt: projects.deletedAt,
     })
     .from(projects)
-    .where(isNotNull(projects.deletedAt))
+    .where(and(inWorkspace(projects, scope), isNotNull(projects.deletedAt)))
     .orderBy(desc(projects.deletedAt));
   return rows.map((row) => ({
     ...row,
@@ -221,18 +229,18 @@ export async function listDeletedProjects() {
  * Deletes a project for good, with its milestones, comments and updates (they cascade). Only from
  * the trash; its issues already left it when it was trashed.
  */
-export async function purgeProject(id: string) {
+export async function purgeProject(id: string, scope: Scope) {
   const [purged] = await db
     .delete(projects)
-    .where(and(eq(projects.id, id), isNotNull(projects.deletedAt)))
+    .where(and(eq(projects.id, id), inWorkspace(projects, scope), isNotNull(projects.deletedAt)))
     .returning({ id: projects.id });
   if (purged) return;
-  await getProject(id, { includeDeleted: true }); // unknown → not found
+  await getProject(id, scope, { includeDeleted: true }); // unknown → not found
   throw new BadRequestError('Move the project to the trash before deleting it for good');
 }
 
-/** Empties projects that have been in the trash longer than `TRASH_RETENTION_DAYS`. */
-export async function purgeDeletedProjects(now = new Date()) {
+/** Empties projects that have been in any workspace's trash longer than `TRASH_RETENTION_DAYS`. */
+export async function purgeDeletedProjectsEverywhere(now = new Date()) {
   const purged = await db
     .delete(projects)
     .where(lt(projects.deletedAt, new Date(now.getTime() - RETENTION_MS)))
@@ -245,7 +253,7 @@ export async function purgeDeletedProjects(now = new Date()) {
  * issues by `nextActionOrder`. Derived on every read, so completing one promotes the next. Each
  * next action carries `doneStateId` (its team's first completed state) so a client can complete it.
  */
-export async function listNextActions() {
+export async function listNextActions(scope: Scope) {
   const started = await db
     .select({
       id: projects.id,
@@ -255,7 +263,7 @@ export async function listNextActions() {
       targetResolution: projects.targetResolution,
     })
     .from(projects)
-    .where(and(eq(projects.status, 'started'), liveProject))
+    .where(and(eq(projects.status, 'started'), liveProject(scope)))
     .orderBy(sql`${projects.targetDate} asc nulls last`, asc(projects.name));
   if (!started.length) return [];
 
@@ -373,14 +381,14 @@ export async function listNextActions() {
  * that of the project's newest issue, else the first team.
  */
 export async function addProjectIssue({ projectId, title }: AddProjectIssueInput, actor: Actor) {
-  await getProject(projectId);
+  await getProject(projectId, actor);
   const [newest] = await db
     .select({ teamId: issues.teamId })
     .from(issues)
     .where(and(eq(issues.projectId, projectId), isNull(issues.deletedAt)))
     .orderBy(desc(issues.createdAt))
     .limit(1);
-  const teamId = newest?.teamId ?? (await listTeams())[0]?.id;
+  const teamId = newest?.teamId ?? (await listTeams(actor))[0]?.id;
   if (!teamId) throw new BadRequestError('No teams exist');
 
   const states = await db

@@ -6,7 +6,8 @@ import {
   endSession,
   MAX_ACCOUNT_FAILURES,
   refundAttempt,
-  sessionUser,
+  requestPerson,
+  sessionAccount,
   startSession,
   takeAttempt,
 } from '../auth';
@@ -65,13 +66,13 @@ function tooMany(c: Context, key: string, max?: number) {
  * owner is the only account and has set no email, so the login screen doesn't ask for one.
  */
 authRoutes.get('/auth/session', async (c) => {
-  const user = await sessionUser(c);
+  const account = await sessionAccount(c);
   return c.json(
     {
       authEnabled,
-      authenticated: !!user,
-      passwordOnly: authEnabled && !user && (await passwordOnlySignIn()),
-      user,
+      authenticated: !!account,
+      passwordOnly: authEnabled && !account && (await passwordOnlySignIn()),
+      user: account && (await requestPerson(c, account)),
     },
     200,
     { 'Cache-Control': 'no-store' },
@@ -122,10 +123,10 @@ authRoutes.post('/auth/logout', (c) => {
 
 // ── one's own sign-in: asks for the current password again ──────────────────────
 
-/** The signed-in person once they've given their current password, else the response to send. */
+/** The signed-in account once they've given their current password, else the response to send. */
 async function confirmed(c: Context, current: string) {
   if (!authEnabled) throw new BadRequestError('Sign-in is not enabled on this server');
-  const user = await sessionUser(c);
+  const user = await sessionAccount(c);
   if (!user) return { response: c.json({ error: 'Sign-in required' }, 401) };
   const key = `confirm:${user.id}`;
   const wait = tooMany(c, key);

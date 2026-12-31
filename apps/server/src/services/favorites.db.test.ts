@@ -19,7 +19,7 @@ test(
     const { ensureDefaultTeam } = await import('./teams');
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     // Start from an empty favorites list (it's a scratch database).
     await db.delete(schema.favorites);
     await db.delete(schema.favoriteFolders);
@@ -28,7 +28,7 @@ test(
     );
     const [a, b, c] = made;
     const top = async () => {
-      const { folders, favorites } = await fav.listFavorites();
+      const { folders, favorites } = await fav.listFavorites(USER);
       const name = (id: string) => made.find((i) => i.id === id)!.title;
       return [
         ...folders.map((f) => ({ order: f.sortOrder, label: `[${f.name}]` })),
@@ -40,38 +40,41 @@ test(
         .map((x) => x.label);
     };
     const inFolder = async (folderId: string) =>
-      (await fav.listFavorites()).favorites
+      (await fav.listFavorites(USER)).favorites
         .filter((f) => f.folderId === folderId)
         .map((f) => made.find((i) => i.id === f.targetId)!.title);
     const favId = async (issueId: string) =>
-      (await fav.listFavorites()).favorites.find((f) => f.targetId === issueId)!.id;
+      (await fav.listFavorites(USER)).favorites.find((f) => f.targetId === issueId)!.id;
 
     try {
-      await fav.addFavorite({ kind: 'issue', id: a!.identifier });
-      const folder = await fav.createFolder('Work');
-      await fav.addFavorite({ kind: 'issue', id: b!.id });
-      await fav.addFavorite({ kind: 'issue', id: c!.id });
-      await fav.addFavorite({ kind: 'issue', id: c!.id }); // again: a no-op
+      await fav.addFavorite({ kind: 'issue', id: a!.identifier }, USER);
+      const folder = await fav.createFolder('Work', USER);
+      await fav.addFavorite({ kind: 'issue', id: b!.id }, USER);
+      await fav.addFavorite({ kind: 'issue', id: c!.id }, USER);
+      await fav.addFavorite({ kind: 'issue', id: c!.id }, USER); // again: a no-op
       assert.deepEqual(await top(), ['a', '[Work]', 'b', 'c']);
 
       // Move into the folder (last there), then arrange the whole list as a drag would.
-      await fav.moveFavorite(await favId(b!.id), folder.id);
-      await fav.moveFavorite(await favId(c!.id), folder.id);
+      await fav.moveFavorite(await favId(b!.id), folder.id, USER);
+      await fav.moveFavorite(await favId(c!.id), folder.id, USER);
       assert.deepEqual(await inFolder(folder.id), ['b', 'c']);
-      await fav.arrangeFavorites([
-        { type: 'folder', id: folder.id, children: [await favId(c!.id), await favId(b!.id)] },
-        { type: 'favorite', id: await favId(a!.id) },
-      ]);
+      await fav.arrangeFavorites(
+        [
+          { type: 'folder', id: folder.id, children: [await favId(c!.id), await favId(b!.id)] },
+          { type: 'favorite', id: await favId(a!.id) },
+        ],
+        USER,
+      );
       assert.deepEqual(await top(), ['[Work]', 'a']);
       assert.deepEqual(await inFolder(folder.id), ['c', 'b']);
 
       // Deleting the folder puts its favorites where it was, in its order.
-      await fav.renameFolder(folder.id, 'Later');
-      await fav.deleteFolder(folder.id);
+      await fav.renameFolder(folder.id, 'Later', USER);
+      await fav.deleteFolder(folder.id, USER);
       assert.deepEqual(await top(), ['c', 'b', 'a']);
-      await assert.rejects(() => fav.deleteFolder(folder.id), /No such folder/);
+      await assert.rejects(() => fav.deleteFolder(folder.id, USER), /No such folder/);
       const aId = await favId(a!.id);
-      await assert.rejects(() => fav.moveFavorite(aId, folder.id), /No such folder/);
+      await assert.rejects(() => fav.moveFavorite(aId, folder.id, USER), /No such folder/);
     } finally {
       await db.delete(schema.issues).where(
         inArray(

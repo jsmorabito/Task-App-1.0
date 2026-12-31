@@ -29,14 +29,17 @@ test(
     } = await import('./project-activity');
 
     await runMigrations();
-    await ensureDefaultTeam();
-    const project = await createProject({ name: 'Activity test' });
+    await ensureDefaultTeam(USER);
+    const project = await createProject({ name: 'Activity test' }, USER);
     try {
       const a = await createIssue({ title: 'a', projectId: project.id }, USER);
       const b = await createIssue({ title: 'b', projectId: project.id }, USER);
       await createIssue({ title: 'c', projectId: project.id }, USER);
 
-      assert.deepEqual(await getComposerContext(project.id), { progress: 0, lastUpdate: null });
+      assert.deepEqual(await getComposerContext(project.id, USER), {
+        progress: 0,
+        lastUpdate: null,
+      });
 
       const first = await postProjectUpdate(
         {
@@ -62,20 +65,20 @@ test(
       assert.equal(second.previousProgress, 0);
       assert.deepEqual(second.previousAt, first.createdAt);
       assert.equal(second.source, 'mcp');
-      assert.deepEqual(await getComposerContext(project.id), {
+      assert.deepEqual(await getComposerContext(project.id, USER), {
         progress: 50,
         lastUpdate: { progress: 50, createdAt: second.createdAt },
       });
 
-      const feed = await listProjectActivity(project.id);
+      const feed = await listProjectActivity(project.id, USER);
       assert.deepEqual(
         feed.map((e) => e.id),
         [second.id, comment.id, first.id],
       );
 
       // The delta stays what it was when the earlier update is deleted.
-      await deleteProjectUpdate(first.id, await ownerUser());
-      const kept = (await listProjectActivity(project.id)).find((e) => e.id === second.id);
+      await deleteProjectUpdate(first.id, await ownerUser(USER));
+      const kept = (await listProjectActivity(project.id, USER)).find((e) => e.id === second.id);
       assert.equal(kept?.kind === 'update' && kept.row.previousProgress, 0);
 
       // A missing project is a 404 (NotFoundError), not a raw FK error.
@@ -88,10 +91,10 @@ test(
         () => addProjectComment({ projectId: missing, body: 'x' }, USER),
         /not found/,
       );
-      await assert.rejects(() => listProjectActivity(missing), /not found/);
+      await assert.rejects(() => listProjectActivity(missing, USER), /not found/);
     } finally {
       await deleteProject(project.id, USER);
-      await purgeProject(project.id);
+      await purgeProject(project.id, USER);
     }
     // Deleting the project for good deletes its entries.
     assert.equal((await db.select().from(schema.projectUpdates)).length, 0);

@@ -18,10 +18,10 @@ import { procedure, router } from '../trpc';
 export const projectActivityRouter = router({
   list: procedure
     .input(z.object({ projectId: projectRef }))
-    .query(({ input }) => listProjectActivity(input.projectId)),
+    .query(({ ctx, input }) => listProjectActivity(input.projectId, ctx.actor)),
   composer: procedure
     .input(z.object({ projectId: projectRef }))
-    .query(({ input }) => getComposerContext(input.projectId)),
+    .query(({ ctx, input }) => getComposerContext(input.projectId, ctx.actor)),
   addComment: procedure
     .input(addProjectCommentInput)
     .mutation(({ ctx, input }) => addProjectComment(input, ctx.actor)),

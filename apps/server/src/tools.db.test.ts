@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { via } from './test-actors';
+import { USER, via } from './test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -20,16 +20,12 @@ test(
     const { TOOLS } = await import('./tools');
     const { listInbox } = await import('./services/inbox');
     const { createLabel } = await import('./services/labels');
-    const { ensureDefaultTeam } = await import('./services/teams');
+    const { ensureDefaultTeam, listTeams } = await import('./services/teams');
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     // A regular team: the intake team (workspace triage) refuses new issues while it is off.
-    const [team] = await db
-      .select()
-      .from(schema.teams)
-      .where(eq(schema.teams.kind, 'team'))
-      .limit(1);
+    const [team] = (await listTeams(USER)).filter((x) => x.kind === 'team');
     if (!team) throw new Error('no team');
     const suffix = Date.now().toString(36);
     const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
@@ -58,7 +54,7 @@ test(
     )) as { id: string; identifier: string };
     assert.equal((await created(viaAgent.id))[0]?.source, 'agent-chat');
     await tool('update_issue').run({ ref: viaAgent.identifier, priority: 2 }, via('agent-chat'));
-    const inboxIds = (await listInbox()).map((row) => row.issue.id);
+    const inboxIds = (await listInbox(USER)).map((row) => row.issue.id);
     assert.ok(inboxIds.includes(viaMcp.id), 'MCP writes are inbox news');
     assert.ok(!inboxIds.includes(viaAgent.id), 'agent-chat writes are not');
 
@@ -66,7 +62,7 @@ test(
     const image = `data:image/png;base64,${'A'.repeat(12_000)}`;
     const [agent] = await db
       .insert(schema.assignees)
-      .values({ kind: 'agent', name: `Pictured ${suffix}`, image })
+      .values({ workspaceId: USER.workspaceId, kind: 'agent', name: `Pictured ${suffix}`, image })
       .returning();
     const listed = (await tool('list_assignees').run({}, via('agent-chat'))) as { id: string }[];
     assert.ok(listed.some((row) => row.id === agent!.id));
@@ -74,7 +70,7 @@ test(
     await db.delete(schema.assignees).where(eq(schema.assignees.id, agent!.id));
 
     // Label groups are refused for the agent, like for the owner and MCP (not silently dropped).
-    await createLabel({ teamId: team.id, name: `Group ${suffix}`, isGroup: true });
+    await createLabel({ teamId: team.id, name: `Group ${suffix}`, isGroup: true }, USER);
     await assert.rejects(() =>
       tool('update_issue').run(
         { ref: viaAgent.identifier, labels: [`Group ${suffix}`] },

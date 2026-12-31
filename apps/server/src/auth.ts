@@ -3,7 +3,14 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createSessionToken, SESSION_TTL_SECONDS, verifySessionToken } from './auth-core';
 import { authEnabled, env, isProduction } from './env';
 import { safeEqual } from './services/oauth-core';
-import { findSessionUser, ownerUser, type SessionUser } from './services/users';
+import { FIRST_WORKSPACE } from './services/scope';
+import {
+  findAccount,
+  personIn,
+  serverOwner,
+  type Account,
+  type SessionUser,
+} from './services/users';
 
 // Who is making a request. Accounts live in services/users.ts; the session is a signed cookie naming
 // the account and its session version, checked against the account on every request, so deactivating
@@ -11,11 +18,37 @@ import { findSessionUser, ownerUser, type SessionUser } from './services/users';
 
 const SESSION_COOKIE = 'session';
 
-/** The signed-in person, or null. With sign-in off (local development) everyone is the owner. */
-export async function sessionUser(c: Context): Promise<SessionUser | null> {
-  if (!authEnabled) return ownerUser();
+/** The signed-in account, or null. With sign-in off (local development) everyone is the server owner. */
+export async function sessionAccount(c: Context): Promise<Account | null> {
+  if (!authEnabled) return serverOwner();
   const claims = verifySessionToken(env.SESSION_SECRET!, getCookie(c, SESSION_COOKIE));
-  return claims && findSessionUser(claims.uid, claims.v);
+  return claims && findAccount(claims.uid, claims.v);
+}
+
+/** Which workspace a request means, by its slug; without it, the first one. */
+export const WORKSPACE_HEADER = 'x-workspace';
+
+/** One answer for a workspace that doesn't exist and one the person isn't in, so it can't be probed. */
+export const NO_WORKSPACE = 'Workspace not found';
+
+/** The account as a person in the workspace the request names; null if they have no access to it. */
+export function requestPerson(c: Context, account: Account): Promise<SessionUser | null> {
+  const slug = c.req.header(WORKSPACE_HEADER);
+  return personIn(account.id, slug === undefined ? FIRST_WORKSPACE : { slug });
+}
+
+/**
+ * How a request got in and who it acts for. `auth`: a browser session, or the API token, which acts for
+ * the server owner. `person`: who that is in the workspace the request names, checked every time; null
+ * when they have no access to it (or `auth` is null).
+ */
+export type RequestAuth = { auth: 'session' | 'token' | null; person: SessionUser | null };
+
+export async function requestAuth(c: Context): Promise<RequestAuth> {
+  const account = await sessionAccount(c);
+  if (account) return { auth: 'session', person: await requestPerson(c, account) };
+  if (!hasApiToken(c)) return { auth: null, person: null };
+  return { auth: 'token', person: await requestPerson(c, await serverOwner()) };
 }
 
 export function startSession(c: Context, user: { id: string; sessionVersion: number }) {

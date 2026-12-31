@@ -6,7 +6,7 @@ Task App has one owner, one password and no users. A small team that wants an op
 
 ## What Changes
 
-Delivered as three PRs, in order. Each can be deployed on its own, and a server with one person keeps working throughout.
+Delivered as three PRs, in order. PR 3 comes after the separate change `multiple-workspaces`, so everything it makes per-person is also per workspace. Each can be deployed on its own, and a server with one person keeps working throughout.
 
 **PR 1: Accounts and access**
 
@@ -58,7 +58,7 @@ Delivered as three PRs, in order. Each can be deployed on its own, and a server 
 
 ## Non-goals
 
-- Several workspaces on one server, or private teams and per-team permissions.
+- Several workspaces on one server (planned separately in `multiple-workspaces`), or private teams and per-team permissions.
 - Open sign-up, email delivery, SSO/OAuth sign-in, two-factor sign-in.
 - Live updates. A colleague's change appears on refocus or the next fetch, as Claude's changes do today.
 - **Protection against two people editing one description at once.** The last save wins. See the risk in `design.md`; this should be the next change after these three.

@@ -16,7 +16,7 @@ import {
 import { fuzzyResolution, isFuzzyToken, type Resolution } from '@task-app/shared/fuzzy-date';
 import { z } from 'zod';
 import { db, schema, type Executor } from '../db';
-import type { Actor } from './actor';
+import { credit, type Actor } from './actor';
 import { resolveAssignee } from './assignees';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
@@ -34,6 +34,8 @@ import { withPeople } from './people';
 import { assertLiveProject } from './live-projects';
 import { runTriageRules, type RuleRun } from './triage-rules';
 import { pendingReminder } from './reminders';
+import type { Scope, Viewer } from './scope';
+import { inWorkspace, ofWorkspaceProject } from './scoped';
 import { isOwnSource } from './sources';
 import {
   createIssueInput,
@@ -102,7 +104,7 @@ function present<
 
 const IDENTIFIER = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/;
 
-/** How long an issue stays in the trash before `purgeDeletedIssues()` deletes it for good. */
+/** How long an issue stays in the trash before `purgeDeletedIssuesEverywhere()` deletes it for good. */
 export const TRASH_RETENTION_DAYS = 30;
 export const RETENTION_MS = TRASH_RETENTION_DAYS * 86_400_000;
 
@@ -114,7 +116,12 @@ export const purgeDate = (deletedAt: Date | null) =>
  * Accepts an issue uuid or an identifier like "TSK-12". An issue in the trash is not found (so it
  * can't be edited, commented on or used as a parent) unless `includeDeleted`.
  */
-async function resolveIssueId(ex: Executor, ref: string, { includeDeleted = false } = {}) {
+async function resolveIssueId(
+  ex: Executor,
+  ref: string,
+  scope: Scope,
+  { includeDeleted = false } = {},
+) {
   const match = IDENTIFIER.exec(ref);
   let row: { id: string; deletedAt: Date | null } | undefined;
   if (match) {
@@ -122,30 +129,42 @@ async function resolveIssueId(ex: Executor, ref: string, { includeDeleted = fals
       .select({ id: issues.id, deletedAt: issues.deletedAt })
       .from(issues)
       .innerJoin(teams, eq(teams.id, issues.teamId))
-      .where(and(eq(teams.key, match[1]!.toUpperCase()), eq(issues.number, Number(match[2]))))
+      .where(
+        and(
+          inWorkspace(teams, scope),
+          eq(teams.key, match[1]!.toUpperCase()),
+          eq(issues.number, Number(match[2])),
+        ),
+      )
       .limit(1);
   } else if (z.uuid().safeParse(ref).success) {
     [row] = await ex
       .select({ id: issues.id, deletedAt: issues.deletedAt })
       .from(issues)
-      .where(eq(issues.id, ref))
+      .where(and(eq(issues.id, ref), inWorkspace(issues, scope)))
       .limit(1);
   }
   // An identifier the issue had before it moved to another team (see `moveToTeam`).
-  if (!row && match) row = await formerlyIdentified(ex, `${match[1]!.toUpperCase()}-${match[2]}`);
+  if (!row && match) {
+    row = await formerlyIdentified(ex, `${match[1]!.toUpperCase()}-${match[2]}`, scope);
+  }
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
   if (row.deletedAt && !includeDeleted) throw new NotFoundError(`Issue ${ref} is in the trash`);
   return row.id;
 }
 
 /** The issue that was `identifier` until a team move; the newest move wins if two ever did. */
-async function formerlyIdentified(ex: Executor, identifier: string) {
+async function formerlyIdentified(ex: Executor, identifier: string, scope: Scope) {
   const [row] = await ex
     .select({ id: issues.id, deletedAt: issues.deletedAt })
     .from(issueHistory)
     .innerJoin(issues, eq(issues.id, issueHistory.issueId))
     .where(
-      and(eq(issueHistory.field, 'team'), sql`${issueHistory.from}->>'identifier' = ${identifier}`),
+      and(
+        inWorkspace(issues, scope),
+        eq(issueHistory.field, 'team'),
+        sql`${issueHistory.from}->>'identifier' = ${identifier}`,
+      ),
     )
     .orderBy(desc(issueHistory.createdAt))
     .limit(1);
@@ -153,19 +172,19 @@ async function formerlyIdentified(ex: Executor, identifier: string) {
 }
 
 /** `resolveIssueId` for other services: a uuid or identifier to the issue's uuid. */
-export const resolveIssueRef = (ref: string) => resolveIssueId(db, ref);
+export const resolveIssueRef = (ref: string, scope: Scope) => resolveIssueId(db, ref, scope);
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** `userId`: whose "me" an `assignee` filter means. */
-export async function listIssues(filter: ListIssuesInput = {}, userId: string | null = null) {
-  const conditions: (SQL | undefined)[] = [isNull(issues.deletedAt)];
+/** The viewer is whose "me" an `assignee` filter means. */
+export async function listIssues(filter: ListIssuesInput, who: Viewer) {
+  const conditions: (SQL | undefined)[] = [inWorkspace(issues, who), isNull(issues.deletedAt)];
   if (filter.teamId || filter.teamKey) {
     // Like Linear, a parent team's view includes its sub-teams' issues unless asked not to.
     const teamIds =
       filter.includeSubTeams === false
-        ? (await teamSubtreeIds(db, filter)).slice(0, 1)
-        : await teamSubtreeIds(db, filter);
+        ? (await teamSubtreeIds(db, filter, who)).slice(0, 1)
+        : await teamSubtreeIds(db, filter, who);
     conditions.push(teamIds.length ? inArray(issues.teamId, teamIds) : sql`false`);
   }
   if (filter.status) {
@@ -208,7 +227,7 @@ export async function listIssues(filter: ListIssuesInput = {}, userId: string | 
         : eq(
             issues.assigneeId,
             // Someone without access still holds issues, which is why one would look.
-            (await resolveAssignee(db, filter.assignee, userId, {
+            (await resolveAssignee(db, filter.assignee, who, {
               create: false,
               inactive: true,
             }))!,
@@ -229,11 +248,8 @@ export async function listIssues(filter: ListIssuesInput = {}, userId: string | 
 }
 
 /** `listIssues` plus each row's open blocking relations, for the web list's blocked / blocking chips. */
-export async function listIssuesWithBlocks(
-  filter: ListIssuesInput = {},
-  userId: string | null = null,
-) {
-  const rows = await listIssues(filter, userId);
+export async function listIssuesWithBlocks(filter: ListIssuesInput, who: Viewer) {
+  const rows = await listIssues(filter, who);
   const blocks = await openBlocks(
     db,
     rows.map((r) => r.id),
@@ -246,22 +262,22 @@ export async function listIssuesWithBlocks(
 }
 
 /** Issues by uuid, in list shape (for the inbox); missing ids are skipped. */
-export async function getIssuesByIds(ids: string[]) {
+export async function getIssuesByIds(ids: string[], scope: Scope) {
   if (!ids.length) return [];
   const rows = await db.query.issues.findMany({
-    where: and(inArray(issues.id, ids), isNull(issues.deletedAt)),
+    where: and(inArray(issues.id, ids), inWorkspace(issues, scope), isNull(issues.deletedAt)),
     with: listWith,
   });
   return rows.map(present);
 }
 
 /** Every issue, unpaginated — for connectors that mirror the whole list. */
-export const listAllIssues = ({ includeTriage = false } = {}) =>
-  listIssues({ limit: 1_000_000, includeTriage });
+export const listAllIssues = ({ workspaceId }: Scope, { includeTriage = false } = {}) =>
+  listIssues({ limit: 1_000_000, includeTriage }, { workspaceId, userId: null });
 
 /** `includeDeleted`: also an issue in the trash (the web's issue page shows it with a Restore). */
-export async function getIssue(ref: string, { includeDeleted = false } = {}) {
-  const id = await resolveIssueId(db, ref, { includeDeleted });
+export async function getIssue(ref: string, scope: Scope, { includeDeleted = false } = {}) {
+  const id = await resolveIssueId(db, ref, scope, { includeDeleted });
   const row = await db.query.issues.findFirst({ where: eq(issues.id, id), with: detailWith });
   if (!row) throw new NotFoundError(`Issue ${ref} not found`);
   // Issues from before the history was kept have no `created` row: the owner made them.
@@ -275,7 +291,7 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
           from: null,
           to: null,
           source: 'user',
-          userId: (await ownerUser()).id,
+          userId: (await ownerUser(scope)).id,
           createdAt: row.createdAt,
         },
         ...row.history,
@@ -283,8 +299,8 @@ export async function getIssue(ref: string, { includeDeleted = false } = {}) {
   const [reminder, relations, changes, comments] = await Promise.all([
     pendingReminder(db, row.id),
     listRelations(db, row.id),
-    withPeople(db, history),
-    withPeople(db, row.comments),
+    withPeople(db, history, scope),
+    withPeople(db, row.comments, scope),
   ]);
   // A trashed parent or sub-issue keeps its link (restoring it brings the link back) but is hidden.
   return {
@@ -314,18 +330,24 @@ export async function projectForMilestone(
   ex: Executor,
   milestoneId: string,
   projectId: string | null | undefined,
+  scope: Scope,
 ) {
   const [milestone] = await ex
     .select({ projectId: projectMilestones.projectId })
     .from(projectMilestones)
-    .where(eq(projectMilestones.id, milestoneId));
+    .where(
+      and(
+        eq(projectMilestones.id, milestoneId),
+        ofWorkspaceProject(projectMilestones.projectId, scope),
+      ),
+    );
   if (!milestone) throw new NotFoundError(`Milestone ${milestoneId} not found`);
   if (projectId !== undefined && projectId !== milestone.projectId) {
     throw new BadRequestError(
       `Milestone ${milestoneId} is not in project ${projectId ?? '(none)'}`,
     );
   }
-  await assertLiveProject(ex, milestone.projectId);
+  await assertLiveProject(ex, milestone.projectId, scope);
   return milestone.projectId;
 }
 
@@ -333,9 +355,10 @@ export async function projectForMilestone(
 export async function projectFor(
   ex: Executor,
   input: { milestoneId?: string | null; projectId?: string | null },
+  scope: Scope,
 ) {
-  if (input.milestoneId) return projectForMilestone(ex, input.milestoneId, input.projectId);
-  if (input.projectId) await assertLiveProject(ex, input.projectId);
+  if (input.milestoneId) return projectForMilestone(ex, input.milestoneId, input.projectId, scope);
+  if (input.projectId) await assertLiveProject(ex, input.projectId, scope);
   return input.projectId;
 }
 
@@ -350,8 +373,9 @@ async function setIssueLabels(
   teamId: string,
   names: string[],
   groups: 'refuse' | 'skip',
+  scope: Scope,
 ) {
-  const ids = await labelIdsFor(ex, teamId, names, { groups });
+  const ids = await labelIdsFor(ex, teamId, names, scope, { groups });
   // Only the difference, so a label that stays keeps when it was applied.
   await ex
     .delete(issueLabels)
@@ -376,10 +400,10 @@ export async function createIssueTx(
   actor: Actor,
   run?: RuleRun,
 ) {
-  const team = await resolveTeam(ex, input);
+  const team = await resolveTeam(ex, input, actor);
   const state = await initialState(ex, team, input, actor.source);
-  const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef) : undefined;
-  const projectId = await projectFor(ex, input);
+  const parentId = input.parentRef ? await resolveIssueId(ex, input.parentRef, actor) : undefined;
+  const projectId = await projectFor(ex, input, actor);
 
   const [counter] = await ex
     .update(teams)
@@ -391,13 +415,14 @@ export async function createIssueTx(
   const [issue] = await ex
     .insert(issues)
     .values({
+      workspaceId: actor.workspaceId,
       teamId: team.id,
       number: counter!.n,
       title: input.title,
       description: input.description,
       stateId: state.id,
       priority: input.priority ?? 0,
-      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee, actor.userId) : null,
+      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee, actor) : null,
       projectId,
       milestoneId: input.milestoneId,
       parentId,
@@ -418,13 +443,14 @@ export async function createIssueTx(
       team.id,
       input.labels,
       strictLabels(actor.source) ? 'refuse' : 'skip',
+      actor,
     );
   }
   await recordCreated(ex, issue!.id, actor);
-  await notifyIssue(ex, { type: 'upsert', id: issue!.id });
+  await notifyIssue(ex, { type: 'upsert', id: issue!.id }, actor);
   // Created in triage: the queue's rules run now, before anyone sees it there.
   if (state.type === 'triage') {
-    await runTriageRules(ex, issue!.id, run ?? { visited: new Set() });
+    await runTriageRules(ex, issue!.id, run ?? { visited: new Set() }, actor);
     const [after] = await ex.select().from(issues).where(eq(issues.id, issue!.id));
     return after!;
   }
@@ -458,8 +484,8 @@ async function initialState(
 }
 
 /** Resolves a new parent for `issueId`; refuses itself and any of its own descendants. */
-async function parentFor(ex: Executor, issueId: string, ref: string) {
-  const parentId = await resolveIssueId(ex, ref);
+async function parentFor(ex: Executor, issueId: string, ref: string, scope: Scope) {
+  const parentId = await resolveIssueId(ex, ref, scope);
   for (let id: string | null = parentId, hops = 0; id && hops < 100; hops++) {
     if (id === issueId) throw new BadRequestError('An issue cannot be a sub-issue of itself');
     const [row] = await ex
@@ -485,12 +511,12 @@ function issueTarget(token: string | null) {
 
 export async function createIssue(input: CreateIssueInput, actor: Actor) {
   const issue = await db.transaction((tx) => createIssueTx(tx, input, actor));
-  return getIssue(issue.id);
+  return getIssue(issue.id, actor);
 }
 
 export async function updateIssue(ref: string, patch: UpdateIssueInput, actor: Actor) {
   const id = await db.transaction((tx) => updateIssueTx(tx, ref, patch, actor));
-  return getIssue(id);
+  return getIssue(id, actor);
 }
 
 /** `updateIssue` inside a caller's transaction (marking a duplicate cancels it); returns its id. */
@@ -501,7 +527,7 @@ export async function updateIssueTx(
   actor: Actor,
   run?: RuleRun,
 ) {
-  const issueId = await resolveIssueId(tx, ref);
+  const issueId = await resolveIssueId(tx, ref, actor);
   const [current] = await tx.select().from(issues).where(eq(issues.id, issueId));
   const before = await snapshotIssue(tx, issueId);
 
@@ -510,11 +536,11 @@ export async function updateIssueTx(
   if (patch.description !== undefined) set.description = patch.description;
   if (patch.priority !== undefined) set.priority = patch.priority;
   if (patch.assignee !== undefined)
-    set.assigneeId = await resolveAssignee(tx, patch.assignee, actor.userId);
+    set.assigneeId = await resolveAssignee(tx, patch.assignee, actor);
   if (patch.projectId !== undefined)
-    set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
+    set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined }, actor);
   if (patch.milestoneId) {
-    set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
+    set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId, actor);
     set.milestoneId = patch.milestoneId;
   } else if (patch.milestoneId === null) {
     set.milestoneId = null;
@@ -523,7 +549,8 @@ export async function updateIssueTx(
     set.milestoneId = null;
   }
   if (patch.parentRef !== undefined) {
-    set.parentId = patch.parentRef === null ? null : await parentFor(tx, issueId, patch.parentRef);
+    set.parentId =
+      patch.parentRef === null ? null : await parentFor(tx, issueId, patch.parentRef, actor);
   }
   if (patch.dueDate !== undefined) {
     set.dueDate = patch.dueDate;
@@ -549,7 +576,7 @@ export async function updateIssueTx(
   // status picked by hand restamps it, even between two states of one type.
   let mapped = false;
   if (patch.teamId || patch.teamKey) {
-    const move = await moveToTeam(tx, current!, patch);
+    const move = await moveToTeam(tx, current!, patch, actor);
     if (move) {
       Object.assign(set, move.set);
       teamId = move.set.teamId;
@@ -576,19 +603,19 @@ export async function updateIssueTx(
   await tx.update(issues).set(set).where(eq(issues.id, issueId));
   if (patch.labels) {
     const groups = strictLabels(actor.source) ? 'refuse' : 'skip';
-    await setIssueLabels(tx, issueId, teamId, patch.labels, groups);
+    await setIssueLabels(tx, issueId, teamId, patch.labels, groups, actor);
   }
   // Moved: the same names, as the new team's labels (`labelIdsFor` reuses or copies them). A
   // name that is a group there is dropped rather than blocking the move.
   else if (teamId !== current!.teamId) {
-    await setIssueLabels(tx, issueId, teamId, before.labels, 'skip');
+    await setIssueLabels(tx, issueId, teamId, before.labels, 'skip', actor);
   }
   await recordChanges(tx, issueId, before, actor);
-  await notifyIssue(tx, { type: 'upsert', id: issueId });
+  await notifyIssue(tx, { type: 'upsert', id: issueId }, actor);
   // Entered triage (a status picked, a move or route into a team's triage): its rules run. Edits to
   // an issue already in that queue don't.
   if (state?.type === 'triage' && (before.status.type !== 'triage' || teamId !== current!.teamId)) {
-    await runTriageRules(tx, issueId, run ?? { visited: new Set() });
+    await runTriageRules(tx, issueId, run ?? { visited: new Set() }, actor);
   }
   return issueId;
 }
@@ -603,8 +630,9 @@ async function moveToTeam(
   tx: Executor,
   current: typeof issues.$inferSelect,
   patch: { teamId?: string; teamKey?: string },
+  scope: Scope,
 ) {
-  const team = await resolveTeam(tx, patch);
+  const team = await resolveTeam(tx, patch, scope);
   if (team.id === current.teamId) return null;
   if (team.kind === 'intake') {
     throw new BadRequestError("Issues can't be moved into the workspace triage");
@@ -645,7 +673,7 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput, actor: Act
     const rows = await tx
       .select({ id: issues.id, dueDate: issues.dueDate, sortOrder: issues.sortOrder })
       .from(issues)
-      .where(and(inArray(issues.id, ids), isNull(issues.deletedAt)));
+      .where(and(inArray(issues.id, ids), inWorkspace(issues, actor), isNull(issues.deletedAt)));
     const byId = new Map(rows.map((r) => [r.id, r]));
 
     for (const [i, id] of ids.entries()) {
@@ -665,7 +693,7 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput, actor: Act
         })
         .where(eq(issues.id, id));
       if (before) await recordChanges(tx, id, before, actor);
-      await notifyIssue(tx, { type: 'upsert', id });
+      await notifyIssue(tx, { type: 'upsert', id }, actor);
     }
   });
 }
@@ -677,18 +705,18 @@ export async function placeIssues({ dueDate, ids }: PlaceIssuesInput, actor: Act
  */
 export async function deleteIssue(ref: string, actor: Actor) {
   await db.transaction(async (tx) => {
-    const id = await resolveIssueId(tx, ref);
+    const id = await resolveIssueId(tx, ref, actor);
     const now = new Date();
     await tx.update(issues).set({ deletedAt: now }).where(eq(issues.id, id));
     await recordDeleted(tx, id, actor, now);
-    await notifyIssue(tx, { type: 'deleted', id });
+    await notifyIssue(tx, { type: 'deleted', id }, actor);
   });
 }
 
 /** Takes an issue out of the trash, as it was (a no-op for one that isn't in it). */
 export async function restoreIssue(ref: string, actor: Actor) {
   const id = await db.transaction(async (tx) => {
-    const issueId = await resolveIssueId(tx, ref, { includeDeleted: true });
+    const issueId = await resolveIssueId(tx, ref, actor, { includeDeleted: true });
     const [restored] = await tx
       .update(issues)
       .set({ deletedAt: null })
@@ -697,17 +725,17 @@ export async function restoreIssue(ref: string, actor: Actor) {
     if (restored) {
       await recordRestored(tx, issueId, actor);
       // An upsert, so connectors re-create what the delete removed (e.g. the Obsidian note).
-      await notifyIssue(tx, { type: 'upsert', id: issueId });
+      await notifyIssue(tx, { type: 'upsert', id: issueId }, actor);
     }
     return issueId;
   });
-  return getIssue(id);
+  return getIssue(id, actor);
 }
 
 /** The trash, most recently deleted first, with when each issue will be deleted for good. */
-export async function listDeletedIssues() {
+export async function listDeletedIssues(scope: Scope) {
   const rows = await db.query.issues.findMany({
-    where: isNotNull(issues.deletedAt),
+    where: and(inWorkspace(issues, scope), isNotNull(issues.deletedAt)),
     with: listWith,
     orderBy: [desc(issues.deletedAt)],
   });
@@ -719,8 +747,8 @@ export async function listDeletedIssues() {
 }
 
 /** Deletes an issue for good. Only from the trash, so nothing is ever one click from gone. */
-export async function purgeIssue(ref: string) {
-  const id = await resolveIssueId(db, ref, { includeDeleted: true });
+export async function purgeIssue(ref: string, scope: Scope) {
+  const id = await resolveIssueId(db, ref, scope, { includeDeleted: true });
   const [purged] = await db
     .delete(issues)
     .where(and(eq(issues.id, id), isNotNull(issues.deletedAt)))
@@ -729,8 +757,8 @@ export async function purgeIssue(ref: string) {
   // No event: connectors already heard 'deleted' when it went to the trash.
 }
 
-/** Empties issues that have been in the trash longer than `TRASH_RETENTION_DAYS`. */
-export async function purgeDeletedIssues(now = new Date()) {
+/** Empties issues that have been in any workspace's trash longer than `TRASH_RETENTION_DAYS`. */
+export async function purgeDeletedIssuesEverywhere(now = new Date()) {
   const purged = await db
     .delete(issues)
     .where(lt(issues.deletedAt, new Date(now.getTime() - RETENTION_MS)))
@@ -739,10 +767,10 @@ export async function purgeDeletedIssues(now = new Date()) {
 }
 
 export async function addComment(ref: string, body: string, actor: Actor) {
-  const issueId = await resolveIssueId(db, ref);
+  const issueId = await resolveIssueId(db, ref, actor);
   const [comment] = await db
     .insert(comments)
-    .values({ issueId, body, ...actor })
+    .values({ issueId, body, ...credit(actor) })
     .returning();
   return comment!;
 }
@@ -767,7 +795,13 @@ export async function upsertFromExternal(input: ExternalIssueInput, actor: Actor
     const [link] = await tx
       .select()
       .from(externalLinks)
-      .where(and(eq(externalLinks.source, source), eq(externalLinks.externalId, input.externalId)));
+      .where(
+        and(
+          inWorkspace(externalLinks, actor),
+          eq(externalLinks.source, source),
+          eq(externalLinks.externalId, input.externalId),
+        ),
+      );
 
     if (link) {
       const [target] = await tx
@@ -794,12 +828,13 @@ export async function upsertFromExternal(input: ExternalIssueInput, actor: Actor
           .where(eq(externalLinks.id, link.id));
       }
       await recordChanges(tx, link.issueId, before, actor);
-      await notifyIssue(tx, { type: 'upsert', id: link.issueId });
+      await notifyIssue(tx, { type: 'upsert', id: link.issueId }, actor);
       return { identifier: await identifierFor(tx, link.issueId), created: false };
     }
 
     const issue = await createIssueTx(tx, create, actor);
     await tx.insert(externalLinks).values({
+      workspaceId: actor.workspaceId,
       issueId: issue.id,
       source,
       externalId: input.externalId,

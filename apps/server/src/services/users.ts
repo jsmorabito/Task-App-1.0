@@ -1,4 +1,5 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import {
   hashPassword,
   MAX_PASSWORD_LENGTH,
@@ -7,46 +8,113 @@ import {
 } from '../auth-core';
 import { db, schema, type Executor } from '../db';
 import { BadRequestError, ForbiddenError, NotFoundError } from './errors';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 
-const { accountLinks, assignees, users } = schema;
+const { accountLinks, assignees, memberships, users, workspaces } = schema;
 
 /**
- * People's accounts. One workspace: everyone sees and edits everything, and a role only decides who
- * manages people and deletes for good. There is always exactly one owner (the database enforces it),
- * who can't be demoted or deactivated, so a workspace can't lock everyone out. Accounts are never
- * deleted, only deactivated, so names on past work keep resolving.
+ * People's accounts, and which workspaces they are in. An account (`users`) is how someone signs in; a
+ * membership is their role in one workspace and whether they have access to it. In a workspace everyone
+ * sees and edits everything, and the role only decides who manages people and deletes for good. Each has
+ * exactly one owner (the database enforces it), who can't be demoted or deactivated there, so a
+ * workspace can't lock everyone out. The server owner is the account OWNER_PASSWORD_HASH controls: they
+ * run the server, which is not a role in any workspace. Accounts are never deleted, only deactivated, so
+ * names on past work keep resolving.
  */
 
 export type Role = (typeof schema.userRole.enumValues)[number];
-export type SessionUser = { id: string; name: string; email: string | null; role: Role };
+/** Someone signed in, as a person in the workspace they are using. */
+export type SessionUser = Scope & {
+  id: string;
+  name: string;
+  email: string | null;
+  role: Role;
+  isServerOwner: boolean;
+};
+/** Someone signed in, before knowing which workspace they mean. */
+export type Account = { id: string; isServerOwner: boolean };
 
 export const isAdmin = (user: { role: Role }) => user.role !== 'member';
 
-const sessionColumns = {
+const personColumns = {
+  workspaceId: memberships.workspaceId,
   id: users.id,
   name: assignees.name,
   email: users.email,
-  role: users.role,
+  role: memberships.role,
+  isServerOwner: users.isServerOwner,
 };
 
-/** The active account a session cookie names, unless its sessions were ended since. */
-export async function findSessionUser(id: string, version: number): Promise<SessionUser | null> {
+/** People as they are in each workspace: account, membership and name. */
+const selectPeople = <T extends Record<string, PgColumn>>(ex: Executor, extra: T) =>
+  ex
+    .select({ ...personColumns, ...extra })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .innerJoin(
+      assignees,
+      and(
+        eq(assignees.workspaceId, memberships.workspaceId),
+        eq(assignees.userId, memberships.userId),
+      ),
+    );
+
+/** Has access: not removed from the workspace, nor suspended everywhere. */
+const hasAccess = and(isNull(memberships.deactivatedAt), isNull(users.suspendedAt));
+
+const activeMemberships = (ex: Executor, userId: string) =>
+  ex.$count(memberships, and(eq(memberships.userId, userId), isNull(memberships.deactivatedAt)));
+
+/**
+ * The account a session cookie names, unless its sessions were ended since or it has no workspace
+ * left. Says nothing about any workspace in particular: that is `personIn`.
+ */
+export async function findAccount(id: string, version: number): Promise<Account | null> {
   const [row] = await db
-    .select(sessionColumns)
+    .select({ id: users.id, isServerOwner: users.isServerOwner })
     .from(users)
-    .innerJoin(assignees, eq(assignees.userId, users.id))
-    .where(and(eq(users.id, id), eq(users.sessionVersion, version), isNull(users.deactivatedAt)));
+    .where(and(eq(users.id, id), eq(users.sessionVersion, version), isNull(users.suspendedAt)));
+  return row && (await activeMemberships(db, id)) > 0 ? row : null;
+}
+
+/** An account as a person in a workspace, or null if it doesn't exist or they have no access to it. */
+export async function personIn(
+  userId: string,
+  workspace: Scope | { slug: string },
+): Promise<SessionUser | null> {
+  const which =
+    'slug' in workspace
+      ? inArray(
+          memberships.workspaceId,
+          db
+            .select({ id: workspaces.id })
+            .from(workspaces)
+            .where(eq(workspaces.slug, workspace.slug)),
+        )
+      : inWorkspace(memberships, workspace);
+  const [row] = await selectPeople(db, {}).where(
+    and(eq(memberships.userId, userId), which, hasAccess),
+  );
   return row ?? null;
 }
 
-/** The workspace's owner: who every request is when sign-in is off. */
-export async function ownerUser(ex: Executor = db): Promise<SessionUser> {
-  const [row] = await ex
-    .select(sessionColumns)
+/** The account that runs the server: who every request is when sign-in is off, and the API token. */
+export async function serverOwner(): Promise<Account & { email: string | null }> {
+  const [row] = await db
+    .select({ id: users.id, isServerOwner: users.isServerOwner, email: users.email })
     .from(users)
-    .innerJoin(assignees, eq(assignees.userId, users.id))
-    .where(eq(users.role, 'owner'));
+    .where(eq(users.isServerOwner, true));
   if (!row) throw new Error('The owner account is missing (migration 0032 creates it)');
+  return row;
+}
+
+/** The workspace's owner. */
+export async function ownerUser(scope: Scope, ex: Executor = db): Promise<SessionUser> {
+  const [row] = await selectPeople(ex, {}).where(
+    and(inWorkspace(memberships, scope), eq(memberships.role, 'owner')),
+  );
+  if (!row) throw new Error(`Workspace ${scope.workspaceId} has no owner`);
   return row;
 }
 
@@ -66,12 +134,12 @@ export async function applyOwnerPassword(hash: string | undefined) {
       seedHash: hash,
       sessionVersion: sql`${users.sessionVersion} + 1`,
     })
-    .where(and(eq(users.role, 'owner'), sql`${users.seedHash} is distinct from ${hash}`));
+    .where(and(eq(users.isServerOwner, true), sql`${users.seedHash} is distinct from ${hash}`));
 }
 
 /** While the owner is the only account and has no email, the login screen doesn't ask for one. */
 export async function passwordOnlySignIn() {
-  return (await ownerUser()).email === null && (await db.$count(users)) === 1;
+  return (await serverOwner()).email === null && (await db.$count(users)) === 1;
 }
 
 // ── signing in ──────────────────────────────────────────────────────────────────
@@ -92,7 +160,7 @@ export async function signInAccount(email: string) {
   const [owner] = await db
     .select()
     .from(users)
-    .where(and(eq(users.role, 'owner'), isNull(users.email)));
+    .where(and(eq(users.isServerOwner, true), isNull(users.email)));
   return owner ?? null;
 }
 
@@ -103,7 +171,8 @@ export async function verifySignIn(
 ) {
   if (!password || password.length > MAX_PASSWORD_LENGTH) return null;
   const ok = await verifyPassword(password, user?.passwordHash ?? (await dummyHash()));
-  return ok && user?.passwordHash && !user.deactivatedAt ? user : null;
+  if (!ok || !user?.passwordHash || user.suspendedAt) return null;
+  return (await activeMemberships(db, user.id)) > 0 ? user : null;
 }
 
 export function checkNewPassword(password: string) {
@@ -147,8 +216,9 @@ export async function setEmail(id: string, email: string) {
 export async function assertEmailFree(ex: Executor, email: string, except?: string) {
   const [taken] = await ex.select().from(users).where(byEmail(email));
   if (!taken || taken.id === except) return;
+  const active = !taken.suspendedAt && (await activeMemberships(ex, taken.id)) > 0;
   throw new BadRequestError(
-    taken.deactivatedAt
+    !active
       ? 'That email belongs to a deactivated account. Reactivate it instead.'
       : 'That email already has an account',
   );
@@ -156,63 +226,85 @@ export async function assertEmailFree(ex: Executor, email: string, except?: stri
 
 // ── managing people (admins) ────────────────────────────────────────────────────
 
-/** Everyone with an account, the owner first, deactivated people last. */
-export async function listPeople() {
-  return db
-    .select({ ...sessionColumns, deactivatedAt: users.deactivatedAt, createdAt: users.createdAt })
-    .from(users)
-    .innerJoin(assignees, eq(assignees.userId, users.id))
+/** Everyone in the workspace, the owner first, deactivated people last. */
+export async function listPeople(scope: Scope) {
+  return selectPeople(db, {
+    deactivatedAt: memberships.deactivatedAt,
+    createdAt: memberships.createdAt,
+  })
+    .where(inWorkspace(memberships, scope))
     .orderBy(
-      sql`${users.deactivatedAt} is not null`,
-      sql`${users.role} <> 'owner'`,
+      sql`${memberships.deactivatedAt} is not null`,
+      sql`${memberships.role} <> 'owner'`,
       asc(sql`lower(${assignees.name})`),
     );
 }
 
-/** Someone other than the owner, whom nobody may demote, deactivate or reset. */
-export async function manageable(ex: Executor, id: string) {
-  const [user] = await ex.select().from(users).where(eq(users.id, id)).for('update');
-  if (!user) throw new NotFoundError('Person not found');
-  if (user.role === 'owner') throw new ForbiddenError("The owner's account can't be changed here");
-  return user;
+const membershipOf = (id: string, scope: Scope) =>
+  and(eq(memberships.userId, id), inWorkspace(memberships, scope));
+
+/** Someone in the workspace other than its owner, whom nobody may demote, deactivate or reset. */
+export async function manageable(ex: Executor, id: string, scope: Scope) {
+  const [member] = await ex.select().from(memberships).where(membershipOf(id, scope)).for('update');
+  if (!member) throw new NotFoundError('Person not found');
+  if (member.role === 'owner')
+    throw new ForbiddenError("The owner's account can't be changed here");
+  return member;
 }
 
-/** Unused links stop working with the access of whoever made them, or of whoever they are for. */
-const dropLinks = (ex: Executor, id: string) =>
+/**
+ * Unused links stop working with the access of whoever made them (the workspace's invites, and resets),
+ * or of whoever they are for.
+ */
+const dropLinks = (ex: Executor, id: string, { workspaceId }: Scope) =>
   ex
     .delete(accountLinks)
     .where(
       and(
         isNull(accountLinks.usedAt),
-        sql`(${accountLinks.createdBy} = ${id} or ${accountLinks.userId} = ${id})`,
+        or(
+          eq(accountLinks.userId, id),
+          and(
+            eq(accountLinks.createdBy, id),
+            or(eq(accountLinks.kind, 'reset'), eq(accountLinks.workspaceId, workspaceId)),
+          ),
+        ),
       ),
     );
 
-export async function setRole(id: string, role: 'admin' | 'member') {
+export async function setRole(id: string, role: 'admin' | 'member', scope: Scope) {
   await db.transaction(async (tx) => {
-    await manageable(tx, id);
-    await tx.update(users).set({ role }).where(eq(users.id, id));
-    if (role === 'member') await dropLinks(tx, id);
+    await manageable(tx, id, scope);
+    await tx.update(memberships).set({ role }).where(membershipOf(id, scope));
+    if (role === 'member') await dropLinks(tx, id, scope);
   });
 }
 
-/** Ends access at once: every session is refused from the next request on. Their work stays. */
-export async function deactivate(id: string, by: { id: string }) {
+/**
+ * Ends access to the workspace at once: it is refused from the next request on. Their work stays.
+ * Someone with no workspace left is signed out everywhere and can't sign in.
+ */
+export async function deactivate(id: string, by: Scope & { id: string }) {
   if (id === by.id) throw new BadRequestError("You can't deactivate yourself");
   await db.transaction(async (tx) => {
-    const user = await manageable(tx, id);
-    if (user.deactivatedAt) return;
-    await tx
-      .update(users)
-      .set({ deactivatedAt: new Date(), sessionVersion: sql`${users.sessionVersion} + 1` })
-      .where(eq(users.id, id));
-    await dropLinks(tx, id);
+    const member = await manageable(tx, id, by);
+    if (member.deactivatedAt) return;
+    await tx.update(memberships).set({ deactivatedAt: new Date() }).where(membershipOf(id, by));
+    // Locked first, so two workspaces removing someone at once can't each see the other's as left.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update');
+    if ((await activeMemberships(tx, id)) === 0) {
+      await tx
+        .update(users)
+        .set({ sessionVersion: sql`${users.sessionVersion} + 1` })
+        .where(eq(users.id, id));
+    }
+    await dropLinks(tx, id, by);
   });
 }
 
-export async function reactivate(id: string) {
+export async function reactivate(id: string, scope: Scope) {
   await db.transaction(async (tx) => {
-    await manageable(tx, id);
-    await tx.update(users).set({ deactivatedAt: null }).where(eq(users.id, id));
+    await manageable(tx, id, scope);
+    await tx.update(memberships).set({ deactivatedAt: null }).where(membershipOf(id, scope));
   });
 }

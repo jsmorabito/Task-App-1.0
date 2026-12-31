@@ -23,19 +23,19 @@ test(
     const rules = await import('./triage-rules');
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     const k = (p: string) => `${p}${Math.floor(Math.random() * 9000 + 1000)}`.slice(0, 5);
-    const eng = await createTeam({ key: k('E'), name: 'Engineering' });
-    const ops = await createTeam({ key: k('O'), name: 'Ops' });
-    const music = await createTeam({ key: k('M'), name: 'Music' });
-    const shop = await createTeam({ key: k('S'), name: 'Shopping' });
+    const eng = await createTeam({ key: k('E'), name: 'Engineering' }, USER);
+    const ops = await createTeam({ key: k('O'), name: 'Ops' }, USER);
+    const music = await createTeam({ key: k('M'), name: 'Music' }, USER);
+    const shop = await createTeam({ key: k('S'), name: 'Shopping' }, USER);
     const teamIds = [eng.id, ops.id, music.id, shop.id];
     const projectIds: string[] = [];
     await triage.disableWorkspaceTriage(USER).catch(() => {});
     const historyOf = (issueId: string) =>
       db.select().from(schema.issueHistory).where(eq(schema.issueHistory.issueId, issueId));
     const labelNames = async (ref: string) =>
-      (await getIssue(ref)).labels.map((l) => l.name).sort();
+      (await getIssue(ref, USER)).labels.map((l) => l.name).sort();
 
     try {
       // --- CRUD: only while the queue is on; validated; ordered.
@@ -51,10 +51,10 @@ test(
         ),
         /Turn on triage/,
       );
-      await triage.enableTriage(eng.id);
-      await triage.enableTriage(ops.id);
-      await triage.enableTriage(music.id);
-      await triage.enableTriage(shop.id);
+      await triage.enableTriage(eng.id, USER);
+      await triage.enableTriage(ops.id, USER);
+      await triage.enableTriage(music.id, USER);
+      await triage.enableTriage(shop.id, USER);
       await assert.rejects(
         rules.createRule({ teamKey: eng.key, name: 'x', conditions: [], actions: [] }, USER),
         /at least one action/,
@@ -127,7 +127,7 @@ test(
         USER,
       );
       assert.deepEqual(
-        (await rules.listRules({ teamKey: eng.key })).rules.map((r) => r.id),
+        (await rules.listRules({ teamKey: eng.key }, USER)).rules.map((r) => r.id),
         [bug.id, crash.id, low.id],
       );
 
@@ -136,11 +136,11 @@ test(
         { teamKey: eng.key, title: 'App crash on start' },
         via('generic'),
       );
-      const got = await getIssue(hook.id);
+      const got = await getIssue(hook.id, USER);
       assert.equal(got.state.type, 'triage');
       assert.equal(got.priority, 1, 'the crash rule came first');
       assert.deepEqual(await labelNames(hook.id), ['Bug', 'Crash']);
-      const lowRow = (await rules.listRules({ teamKey: eng.key })).rules.find(
+      const lowRow = (await rules.listRules({ teamKey: eng.key }, USER)).rules.find(
         (r) => r.id === low.id,
       )!;
       assert.match(
@@ -152,7 +152,7 @@ test(
       const rows = await historyOf(hook.id);
       assert.ok(rows.some((r) => r.field === 'priority' && r.source === 'triage-rule'));
       assert.ok(rows.some((r) => r.field === 'labels' && r.source === 'triage-rule'));
-      const inbox = await listInbox();
+      const inbox = await listInbox(USER);
       const entry = inbox.find((i) => i.issue.id === hook.id);
       assert.ok(entry, 'the webhook creation is still inbox news');
       assert.ok(
@@ -163,16 +163,19 @@ test(
       // --- Not on edits; again on re-entry.
       await rules.updateRule({ id: low.id, enabled: false }, USER);
       const quiet = await createIssue({ teamKey: eng.key, title: 'quiet' }, via('mcp'));
-      assert.equal((await getIssue(quiet.id)).priority, 0);
+      assert.equal((await getIssue(quiet.id, USER)).priority, 0);
       await updateIssue(quiet.id, { title: 'now a crash' }, via('user'));
-      assert.equal((await getIssue(quiet.id)).priority, 0, 'a retitle runs no rule');
+      assert.equal((await getIssue(quiet.id, USER)).priority, 0, 'a retitle runs no rule');
       await updateIssue(quiet.id, { state: 'Todo' }, via('user'));
       await updateIssue(quiet.id, { priority: 0 }, via('user'));
       await updateIssue(quiet.id, { state: 'Triage' }, via('user'));
-      assert.equal((await getIssue(quiet.id)).priority, 1, 'back into triage runs the rules');
+      assert.equal((await getIssue(quiet.id, USER)).priority, 1, 'back into triage runs the rules');
 
       // --- Accept: leaves the queue for the default status (Shopping: Claude's buys).
-      const project = await createProject({ name: `Groceries ${crypto.randomUUID().slice(0, 8)}` });
+      const project = await createProject(
+        { name: `Groceries ${crypto.randomUUID().slice(0, 8)}` },
+        USER,
+      );
       projectIds.push(project.id);
       await rules.createRule(
         {
@@ -187,14 +190,14 @@ test(
         USER,
       );
       const milk = await createIssue({ teamKey: shop.key, title: 'Buy milk' }, via('mcp'));
-      const milkNow = await getIssue(milk.id);
+      const milkNow = await getIssue(milk.id, USER);
       assert.equal(milkNow.state.type, 'backlog');
       assert.equal(milkNow.project?.id, project.id);
       const flights = await createIssue({ teamKey: shop.key, title: 'Book flights' }, via('mcp'));
-      assert.equal((await getIssue(flights.id)).state.type, 'triage', 'all-of: no match');
+      assert.equal((await getIssue(flights.id, USER)).state.type, 'triage', 'all-of: no match');
 
       // --- Workspace rules route; the destination's rules run on arrival (chaining).
-      const ws = await triage.enableWorkspaceTriage({ key: k('IN') });
+      const ws = await triage.enableWorkspaceTriage({ key: k('IN') }, USER);
       await rules.createRule(
         {
           name: 'Songs to Music',
@@ -220,7 +223,7 @@ test(
         USER,
       );
       const song = await createIssue({ title: 'Song idea: minor bridge' }, via('mcp'));
-      const songNow = await getIssue(song.id);
+      const songNow = await getIssue(song.id, USER);
       assert.equal(songNow.team.id, music.id);
       assert.equal(songNow.state.type, 'triage');
       assert.deepEqual(await labelNames(song.id), ['Idea', 'Lyrics']);
@@ -235,7 +238,7 @@ test(
       );
       // Routed by hand into ENG's triage: ENG's rules run (source = who created it: mcp).
       const unrouted = await createIssue({ title: 'something crashed' }, via('generic'));
-      assert.equal((await getIssue(unrouted.id)).team.kind, 'intake');
+      assert.equal((await getIssue(unrouted.id, USER)).team.kind, 'intake');
       await triage.routeIssue(unrouted.id, { teamKey: eng.key }, USER);
       assert.deepEqual(await labelNames(unrouted.id), ['Bug', 'Crash']);
 
@@ -262,7 +265,7 @@ test(
         { teamKey: shop.key, title: 'Receipt: paint' },
         via('generic'),
       );
-      const receiptNow = await getIssue(receipt.id);
+      const receiptNow = await getIssue(receipt.id, USER);
       assert.equal(receiptNow.team.id, shop.id);
       assert.equal(receiptNow.state.name, 'Todo');
       const [routeRow] = await db
@@ -306,13 +309,16 @@ test(
         USER,
       );
       // Reorder so the deploy route is ENG's first rule.
-      const engRules = (await rules.listRules({ teamKey: eng.key })).rules.map((r) => r.id);
-      await rules.reorderRules({
-        teamKey: eng.key,
-        ids: [engRules.at(-1)!, ...engRules.slice(0, -1)],
-      });
+      const engRules = (await rules.listRules({ teamKey: eng.key }, USER)).rules.map((r) => r.id);
+      await rules.reorderRules(
+        {
+          teamKey: eng.key,
+          ids: [engRules.at(-1)!, ...engRules.slice(0, -1)],
+        },
+        USER,
+      );
       const deploy = await createIssue({ teamKey: eng.key, title: 'Deploy failed' }, via('mcp'));
-      const deployNow = await getIssue(deploy.id);
+      const deployNow = await getIssue(deploy.id, USER);
       assert.equal(deployNow.team.id, ops.id);
       assert.equal(deployNow.state.type, 'triage');
       const [backRow] = await db
@@ -322,24 +328,24 @@ test(
       assert.match(backRow!.lastConflict!.message, /a cycle/);
 
       // --- Rules are kept across off/on.
-      const before = (await rules.listRules({ teamKey: music.key })).rules.map((r) => r.id);
+      const before = (await rules.listRules({ teamKey: music.key }, USER)).rules.map((r) => r.id);
       await triage.disableTriage(music.id, undefined, USER);
       await assert.rejects(rules.updateRule({ id: before[0]!, name: 'x' }, USER), /Turn on triage/);
-      await triage.enableTriage(music.id);
+      await triage.enableTriage(music.id, USER);
       assert.deepEqual(
-        (await rules.listRules({ teamKey: music.key })).rules.map((r) => r.id),
+        (await rules.listRules({ teamKey: music.key }, USER)).rules.map((r) => r.id),
         before,
       );
 
       // --- Delete (web only).
-      await rules.deleteRule(before[0]!);
-      assert.equal((await rules.listRules({ teamKey: music.key })).rules.length, 0);
+      await rules.deleteRule(before[0]!, USER);
+      assert.equal((await rules.listRules({ teamKey: music.key }, USER)).rules.length, 0);
 
       // Off: the workspace's rules stay with the intake row.
       await db.delete(schema.issues).where(and(eq(schema.issues.teamId, ws.team!.id)));
     } finally {
       await triage.disableWorkspaceTriage(USER).catch(() => {});
-      const intake = (await triage.getWorkspaceTriage()).team;
+      const intake = (await triage.getWorkspaceTriage(USER)).team;
       if (intake)
         await db.delete(schema.triageRules).where(eq(schema.triageRules.teamId, intake.id));
       const scope = intake ? [...teamIds, intake.id] : teamIds;

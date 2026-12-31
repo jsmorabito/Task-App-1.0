@@ -21,9 +21,9 @@ test(
     process.env.API_TOKEN = 'machine-token';
     const { runMigrations } = await import('../db/migrate');
     const { db, schema } = await import('../db');
-    const { eq, ne, sql } = await import('drizzle-orm');
+    const { eq, sql } = await import('drizzle-orm');
     const { Hono } = await import('hono');
-    const { clearAttempts, sessionUser } = await import('../auth');
+    const { clearAttempts, requestAuth } = await import('../auth');
     const { authRoutes } = await import('../routes/auth');
     const { agentRoutes } = await import('../routes/agent');
     const { appRouter } = await import('../trpc');
@@ -36,16 +36,16 @@ test(
       users.verifySignIn(await users.signInAccount(email), password);
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
 
     // The scratch database outlives a run: start from the owner alone, as the migration leaves it.
     await db.delete(schema.accountLinks);
     const old = db
       .select({ id: schema.users.id })
       .from(schema.users)
-      .where(ne(schema.users.role, 'owner'));
+      .where(eq(schema.users.isServerOwner, false));
     await db.delete(schema.assignees).where(sql`${schema.assignees.userId} in (${old})`);
-    await db.delete(schema.users).where(ne(schema.users.role, 'owner'));
+    await db.delete(schema.users).where(eq(schema.users.isServerOwner, false));
     await db.update(schema.users).set({ email: null, passwordHash: null, seedHash: null });
     await db
       .update(schema.assignees)
@@ -54,7 +54,7 @@ test(
     await users.applyOwnerPassword(seeded);
 
     const app = new Hono().route('/', authRoutes).route('/', agentRoutes);
-    app.get('/whoami', async (c) => c.json(await sessionUser(c)));
+    app.get('/whoami', async (c) => c.json(await requestAuth(c)));
     let client = 0;
 
     /** A browser: its own cookie jar and address. */
@@ -77,10 +77,8 @@ test(
         post,
         session: () => get('/auth/session'),
         /** The tRPC API as this browser's session sees it. */
-        api: async () => {
-          const user = (await get('/whoami')) as unknown as import('./users').SessionUser | null;
-          return appRouter.createCaller({ authed: !!user, user });
-        },
+        api: async () =>
+          appRouter.createCaller((await get('/whoami')) as import('../auth').RequestAuth),
       };
     };
     const forbidden = (p: Promise<unknown>) =>
@@ -239,12 +237,12 @@ test(
         assert.equal((await guess()).status, 429, email);
       }
       assert.equal((await browser().post('/auth/login', SAM)).status, 200, 'others are not');
-      clearAttempts(`account:${(await users.ownerUser()).id}`);
+      clearAttempts(`account:${(await users.ownerUser(USER)).id}`);
     });
 
     await t.test('a member shares the work but not the admin or owner areas', async () => {
       const api = await sam.api();
-      const ownerId = (await users.ownerUser()).id;
+      const ownerId = (await users.ownerUser(USER)).id;
       assert.ok((await api.team.list()).length > 0);
       const issue = await createIssue({ title: 'shared' }, USER);
       assert.equal((await api.issue.get({ ref: issue.identifier })).title, 'shared');
@@ -281,7 +279,7 @@ test(
     });
 
     await t.test('the API token opens no people or owner procedures', async () => {
-      const token = appRouter.createCaller({ authed: true, user: null });
+      const token = appRouter.createCaller({ auth: 'token', person: await users.ownerUser(USER) });
       assert.ok(await token.team.list());
       await assert.rejects(token.user.list(), /Sign in required/);
       await assert.rejects(token.apiAccess.get(), /Sign in required/);
@@ -290,7 +288,7 @@ test(
 
     await t.test('an admin manages people, but never the owner', async () => {
       const samId = (await sam.session()).user.id as string;
-      const ownerId = (await users.ownerUser()).id;
+      const ownerId = (await users.ownerUser(USER)).id;
       await (await owner.api()).user.setRole({ id: samId, role: 'admin' });
       const api = await sam.api();
       assert.equal((await api.user.list()).length, 2);
@@ -372,17 +370,17 @@ test(
       assert.equal((await browser().post('/auth/link', { token })).status, 404);
       assert.equal((await api.issue.get({ ref: issue.id })).assignee?.name, 'Sam');
       assert.ok(!(await api.assignee.list()).some((a) => a.name === 'Sam'));
-      await assert.rejects(resolveAssignee(db, 'Sam', null), /no longer has access/);
-      await assert.rejects(resolveAssignee(db, issue.assignee!.id, null), /no longer has access/);
-      assert.equal(await assignableId(db, issue.assignee!.id), null);
+      await assert.rejects(resolveAssignee(db, 'Sam', USER), /no longer has access/);
+      await assert.rejects(resolveAssignee(db, issue.assignee!.id, USER), /no longer has access/);
+      assert.equal(await assignableId(db, issue.assignee!.id, USER), null);
       // Still findable, so someone can hand them over.
-      const held = await listIssues({ assignee: 'sam', query: 'for sam' });
+      const held = await listIssues({ assignee: 'sam', query: 'for sam' }, USER);
       assert.ok(held.some((i) => i.id === issue.id));
 
       await api.user.reactivate({ id: samId });
       assert.equal((await sam.session()).authenticated, false, 'old sessions stay ended');
       assert.equal((await sam.post('/auth/login', SAM)).status, 200);
-      assert.equal(await assignableId(db, issue.assignee!.id), issue.assignee!.id);
+      assert.equal(await assignableId(db, issue.assignee!.id, USER), issue.assignee!.id);
       await deleteIssue(issue.id, USER);
     });
 

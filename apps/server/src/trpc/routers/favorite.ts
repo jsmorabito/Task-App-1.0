@@ -15,22 +15,24 @@ import {
 import { procedure, router } from '../trpc';
 
 export const favoriteRouter = router({
-  list: procedure.query(() => listFavorites()),
-  add: procedure.input(favoriteTarget).mutation(({ input }) => addFavorite(input)),
-  remove: procedure.input(favoriteTarget).mutation(({ input }) => removeFavorite(input)),
+  list: procedure.query(({ ctx }) => listFavorites(ctx.actor)),
+  add: procedure.input(favoriteTarget).mutation(({ ctx, input }) => addFavorite(input, ctx.actor)),
+  remove: procedure
+    .input(favoriteTarget)
+    .mutation(({ ctx, input }) => removeFavorite(input, ctx.actor)),
   arrange: procedure
     .input(z.object({ entries: favoriteArrangement }))
-    .mutation(({ input }) => arrangeFavorites(input.entries)),
+    .mutation(({ ctx, input }) => arrangeFavorites(input.entries, ctx.actor)),
   move: procedure
     .input(z.object({ id: z.uuid(), folderId: z.uuid().nullable() }))
-    .mutation(({ input }) => moveFavorite(input.id, input.folderId)),
+    .mutation(({ ctx, input }) => moveFavorite(input.id, input.folderId, ctx.actor)),
   createFolder: procedure
     .input(z.object({ name: folderName }))
-    .mutation(({ input }) => createFolder(input.name)),
+    .mutation(({ ctx, input }) => createFolder(input.name, ctx.actor)),
   renameFolder: procedure
     .input(z.object({ id: z.uuid(), name: folderName }))
-    .mutation(({ input }) => renameFolder(input.id, input.name)),
+    .mutation(({ ctx, input }) => renameFolder(input.id, input.name, ctx.actor)),
   deleteFolder: procedure
     .input(z.object({ id: z.uuid() }))
-    .mutation(({ input }) => deleteFolder(input.id)),
+    .mutation(({ ctx, input }) => deleteFolder(input.id, ctx.actor)),
 });

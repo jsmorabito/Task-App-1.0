@@ -4,6 +4,8 @@ import { NotFoundError } from './errors';
 import { assertDateRange, presentDates, startColumns, targetColumns } from './fuzzy-columns';
 import { liveProject } from './live-projects';
 import { progressPercent } from './project-activity-feed';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import type {
   CreateInitiativeInput,
   InitiativeProjectInput,
@@ -73,27 +75,31 @@ async function progressBy(ex: Executor, by: 'initiative' | 'project', ids: strin
 async function resolveTeamId(
   ex: Executor,
   ref: { teamId?: string | null; teamKey?: string },
+  scope: Scope,
 ): Promise<string | null | undefined> {
   if (ref.teamKey) {
     const [team] = await ex
       .select({ id: teams.id })
       .from(teams)
-      .where(eq(teams.key, ref.teamKey.toUpperCase()));
+      .where(and(eq(teams.key, ref.teamKey.toUpperCase()), inWorkspace(teams, scope)));
     if (!team) throw new NotFoundError(`Team ${ref.teamKey} not found`);
     return team.id;
   }
   if (!ref.teamId) return ref.teamId;
-  const [team] = await ex.select({ id: teams.id }).from(teams).where(eq(teams.id, ref.teamId));
+  const [team] = await ex
+    .select({ id: teams.id })
+    .from(teams)
+    .where(and(eq(teams.id, ref.teamId), inWorkspace(teams, scope)));
   if (!team) throw new NotFoundError(`Team ${ref.teamId} not found`);
   return team.id;
 }
 
-async function assertProjectsExist(ex: Executor, ids: string[]) {
+async function assertProjectsExist(ex: Executor, ids: string[], scope: Scope) {
   if (!ids.length) return;
   const found = await ex
     .select({ id: projects.id })
     .from(projects)
-    .where(and(inArray(projects.id, ids), liveProject));
+    .where(and(inArray(projects.id, ids), liveProject(scope)));
   const known = new Set(found.map((p) => p.id));
   const missing = ids.find((id) => !known.has(id));
   if (missing) throw new NotFoundError(`Project ${missing} not found`);
@@ -104,7 +110,7 @@ async function assertProjectsExist(ex: Executor, ids: string[]) {
  * (a unique index on lower(name)); the insert skips existing names, so concurrent writers can't
  * create a duplicate, and the select then returns whichever row won.
  */
-async function labelIdsFor(ex: Executor, names: string[]) {
+async function labelIdsFor(ex: Executor, names: string[], scope: Scope) {
   const byLower = new Map<string, string>();
   for (const name of names.map((n) => n.trim()).filter(Boolean)) {
     if (!byLower.has(name.toLowerCase())) byLower.set(name.toLowerCase(), name);
@@ -112,18 +118,23 @@ async function labelIdsFor(ex: Executor, names: string[]) {
   if (!byLower.size) return [];
   await ex
     .insert(initiativeLabels)
-    .values([...byLower.values()].map((name) => ({ name })))
+    .values([...byLower.values()].map((name) => ({ workspaceId: scope.workspaceId, name })))
     .onConflictDoNothing();
   const rows = await ex
     .select({ id: initiativeLabels.id })
     .from(initiativeLabels)
-    .where(inArray(sql`lower(${initiativeLabels.name})`, [...byLower.keys()]));
+    .where(
+      and(
+        inWorkspace(initiativeLabels, scope),
+        inArray(sql`lower(${initiativeLabels.name})`, [...byLower.keys()]),
+      ),
+    );
   return rows.map((r) => r.id);
 }
 
-async function setLabels(ex: Executor, initiativeId: string, names: string[]) {
+async function setLabels(ex: Executor, initiativeId: string, names: string[], scope: Scope) {
   await ex.delete(initiativeLabelLinks).where(eq(initiativeLabelLinks.initiativeId, initiativeId));
-  const ids = await labelIdsFor(ex, names);
+  const ids = await labelIdsFor(ex, names, scope);
   if (ids.length) {
     await ex.insert(initiativeLabelLinks).values(ids.map((labelId) => ({ initiativeId, labelId })));
   }
@@ -137,22 +148,22 @@ async function linkProjects(ex: Executor, initiativeId: string, projectIds: stri
     .onConflictDoNothing();
 }
 
-async function assertInitiativeExists(ex: Executor, id: string) {
+async function assertInitiativeExists(ex: Executor, id: string, scope: Scope) {
   const [row] = await ex
     .select({ id: initiatives.id })
     .from(initiatives)
-    .where(eq(initiatives.id, id));
+    .where(and(eq(initiatives.id, id), inWorkspace(initiatives, scope)));
   if (!row) throw new NotFoundError(`Initiative ${id} not found`);
 }
 
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name);
 
-export async function listInitiatives(filter: ListInitiativesInput = {}) {
-  const conditions: (SQL | undefined)[] = [];
+export async function listInitiatives(filter: ListInitiativesInput, scope: Scope) {
+  const conditions: (SQL | undefined)[] = [inWorkspace(initiatives, scope)];
   if (filter.status) conditions.push(eq(initiatives.status, filter.status));
   if (filter.teamId || filter.teamKey) {
     // Like issue lists, a parent team's view includes its sub-teams'.
-    const teamIds = await teamSubtreeIds(db, filter);
+    const teamIds = await teamSubtreeIds(db, filter, scope);
     conditions.push(teamIds.length ? inArray(initiatives.teamId, teamIds) : sql`false`);
   }
   if (filter.projectId) {
@@ -189,9 +200,9 @@ export async function listInitiatives(filter: ListInitiativesInput = {}) {
   }));
 }
 
-export async function getInitiative(id: string) {
+export async function getInitiative(id: string, scope: Scope) {
   const row = await db.query.initiatives.findFirst({
-    where: eq(initiatives.id, id),
+    where: and(eq(initiatives.id, id), inWorkspace(initiatives, scope)),
     with: {
       team: true,
       labels: { with: { label: true } },
@@ -220,15 +231,16 @@ export async function getInitiative(id: string) {
   };
 }
 
-export async function createInitiative(input: CreateInitiativeInput) {
+export async function createInitiative(input: CreateInitiativeInput, scope: Scope) {
   assertDateRange(input.startDate, input.targetDate);
   const id = await db.transaction(async (tx) => {
-    const teamId = await resolveTeamId(tx, input);
+    const teamId = await resolveTeamId(tx, input, scope);
     const projectIds = [...new Set(input.projectIds ?? [])];
-    await assertProjectsExist(tx, projectIds);
+    await assertProjectsExist(tx, projectIds, scope);
     const [initiative] = await tx
       .insert(initiatives)
       .values({
+        workspaceId: scope.workspaceId,
         name: input.name,
         description: input.description,
         status: input.status,
@@ -238,14 +250,14 @@ export async function createInitiative(input: CreateInitiativeInput) {
         teamId,
       })
       .returning({ id: initiatives.id });
-    if (input.labels?.length) await setLabels(tx, initiative!.id, input.labels);
+    if (input.labels?.length) await setLabels(tx, initiative!.id, input.labels, scope);
     await linkProjects(tx, initiative!.id, projectIds);
     return initiative!.id;
   });
-  return getInitiative(id);
+  return getInitiative(id, scope);
 }
 
-export async function updateInitiative(id: string, patch: UpdateInitiativeInput) {
+export async function updateInitiative(id: string, patch: UpdateInitiativeInput, scope: Scope) {
   await db.transaction(async (tx) => {
     const set: Partial<typeof initiatives.$inferInsert> = { updatedAt: new Date() };
     if (patch.name !== undefined) set.name = patch.name;
@@ -254,49 +266,52 @@ export async function updateInitiative(id: string, patch: UpdateInitiativeInput)
     if (patch.priority !== undefined) set.priority = patch.priority;
     if (patch.startDate !== undefined) Object.assign(set, startColumns(patch.startDate));
     if (patch.targetDate !== undefined) Object.assign(set, targetColumns(patch.targetDate));
-    const teamId = await resolveTeamId(tx, patch);
+    const teamId = await resolveTeamId(tx, patch, scope);
     if (teamId !== undefined) set.teamId = teamId;
 
     // Existence check and write in one statement, as updateProject does.
     const [updated] = await tx
       .update(initiatives)
       .set(set)
-      .where(eq(initiatives.id, id))
+      .where(and(eq(initiatives.id, id), inWorkspace(initiatives, scope)))
       .returning();
     if (!updated) throw new NotFoundError(`Initiative ${id} not found`);
     // On the merged row, so a one-sided patch can't invert the range (the throw rolls it back).
     const dates = presentDates(updated);
     assertDateRange(dates.startDate, dates.targetDate);
-    if (patch.labels) await setLabels(tx, id, patch.labels);
+    if (patch.labels) await setLabels(tx, id, patch.labels, scope);
   });
-  return getInitiative(id);
+  return getInitiative(id, scope);
 }
 
 /** Its projects are untouched; only the links (and label links) go with it. */
-export async function deleteInitiative(id: string) {
+export async function deleteInitiative(id: string, scope: Scope) {
   const [deleted] = await db
     .delete(initiatives)
-    .where(eq(initiatives.id, id))
+    .where(and(eq(initiatives.id, id), inWorkspace(initiatives, scope)))
     .returning({ id: initiatives.id });
   if (!deleted) throw new NotFoundError(`Initiative ${id} not found`);
 }
 
 /** Idempotent: adding a project that is already in the initiative changes nothing. */
-export async function addProjectToInitiative({ initiativeId, projectId }: InitiativeProjectInput) {
+export async function addProjectToInitiative(
+  { initiativeId, projectId }: InitiativeProjectInput,
+  scope: Scope,
+) {
   await db.transaction(async (tx) => {
-    await assertInitiativeExists(tx, initiativeId);
-    await assertProjectsExist(tx, [projectId]);
+    await assertInitiativeExists(tx, initiativeId, scope);
+    await assertProjectsExist(tx, [projectId], scope);
     await linkProjects(tx, initiativeId, [projectId]);
   });
-  return getInitiative(initiativeId);
+  return getInitiative(initiativeId, scope);
 }
 
 /** Idempotent: removing a project that isn't in the initiative changes nothing. */
-export async function removeProjectFromInitiative({
-  initiativeId,
-  projectId,
-}: InitiativeProjectInput) {
-  await assertInitiativeExists(db, initiativeId);
+export async function removeProjectFromInitiative(
+  { initiativeId, projectId }: InitiativeProjectInput,
+  scope: Scope,
+) {
+  await assertInitiativeExists(db, initiativeId, scope);
   await db
     .delete(initiativeProjects)
     .where(
@@ -305,11 +320,11 @@ export async function removeProjectFromInitiative({
         eq(initiativeProjects.projectId, projectId),
       ),
     );
-  return getInitiative(initiativeId);
+  return getInitiative(initiativeId, scope);
 }
 
 /** Every initiative label, for pickers. */
-export async function listInitiativeLabels() {
-  const rows = await db.select().from(initiativeLabels);
+export async function listInitiativeLabels(scope: Scope) {
+  const rows = await db.select().from(initiativeLabels).where(inWorkspace(initiativeLabels, scope));
   return rows.toSorted(byName);
 }

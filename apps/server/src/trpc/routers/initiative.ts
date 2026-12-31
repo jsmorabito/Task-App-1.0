@@ -21,23 +21,25 @@ import { adminProcedure, procedure, router } from '../trpc';
 export const initiativeRouter = router({
   list: procedure
     .input(listInitiativesInput.optional())
-    .query(({ input }) => listInitiatives(input)),
+    .query(({ ctx, input }) => listInitiatives(input ?? {}, ctx.actor)),
   get: procedure
     .input(z.object({ id: initiativeRef }))
-    .query(({ input }) => getInitiative(input.id)),
-  create: procedure.input(createInitiativeInput).mutation(({ input }) => createInitiative(input)),
+    .query(({ ctx, input }) => getInitiative(input.id, ctx.actor)),
+  create: procedure
+    .input(createInitiativeInput)
+    .mutation(({ ctx, input }) => createInitiative(input, ctx.actor)),
   update: procedure
     .input(z.object({ id: initiativeRef, patch: updateInitiativeInput }))
-    .mutation(({ input }) => updateInitiative(input.id, input.patch)),
+    .mutation(({ ctx, input }) => updateInitiative(input.id, input.patch, ctx.actor)),
   // Permanent (initiatives have no trash), so an admin's call.
   delete: adminProcedure
     .input(z.object({ id: initiativeRef }))
-    .mutation(({ input }) => deleteInitiative(input.id)),
+    .mutation(({ ctx, input }) => deleteInitiative(input.id, ctx.actor)),
   addProject: procedure
     .input(initiativeProjectInput)
-    .mutation(({ input }) => addProjectToInitiative(input)),
+    .mutation(({ ctx, input }) => addProjectToInitiative(input, ctx.actor)),
   removeProject: procedure
     .input(initiativeProjectInput)
-    .mutation(({ input }) => removeProjectFromInitiative(input)),
-  labels: procedure.query(() => listInitiativeLabels()),
+    .mutation(({ ctx, input }) => removeProjectFromInitiative(input, ctx.actor)),
+  labels: procedure.query(({ ctx }) => listInitiativeLabels(ctx.actor)),
 });

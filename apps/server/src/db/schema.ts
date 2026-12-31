@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -20,6 +21,25 @@ import {
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+/**
+ * Groups of people whose work is kept apart: nothing in one is visible from another. Rows without a
+ * `workspace_id` (statuses, labels, comments, rules, …) belong to the parent they hang off. The
+ * column never gets a default: a forgotten one must fail, not file the row in the wrong workspace.
+ * The first workspace has a fixed id (`FIRST_WORKSPACE`, services/scope.ts).
+ */
+export const workspaces = pgTable('workspaces', {
+  id: id(),
+  // In every address of the workspace, so it never changes.
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+});
+
+const workspaceId = () =>
+  uuid('workspace_id')
+    .notNull()
+    .references(() => workspaces.id);
 
 // Same category model as Linear: every workflow state belongs to one of these types,
 // so "done"/"active" logic never depends on what a team names its states.
@@ -67,8 +87,9 @@ export const teams = pgTable(
   'teams',
   {
     id: id(),
-    // Short prefix for issue identifiers, e.g. "TSK" -> TSK-12.
-    key: text('key').notNull().unique(),
+    workspaceId: workspaceId(),
+    // Short prefix for issue identifiers, e.g. "TSK" -> TSK-12. Unique in its workspace.
+    key: text('key').notNull(),
     name: text('name').notNull(),
     // A lucide icon name ("rocket"); null = the key's first letter on a tile.
     icon: text('icon'),
@@ -78,14 +99,18 @@ export const teams = pgTable(
     parentId: uuid('parent_id').references((): AnyPgColumn => teams.id, { onDelete: 'set null' }),
     // Incremented inside the create-issue transaction to hand out issue numbers.
     issueCounter: integer('issue_counter').notNull().default(0),
-    // 'intake' = the workspace triage's built-in team (at most one; services/triage.ts): unrouted
+    // 'intake' = the workspace triage's built-in team (at most one per
+    // workspace; services/triage.ts): unrouted
     // issues wait in it. It is hidden from team lists and never nested, defaulted to or moved into.
     kind: teamKind('kind').notNull().default('team'),
     createdAt: createdAt(),
   },
   (t) => [
+    unique().on(t.workspaceId, t.key),
+    // What the issues' composite foreign key points at.
+    unique().on(t.id, t.workspaceId),
     uniqueIndex('teams_one_intake_idx')
-      .on(t.kind)
+      .on(t.workspaceId)
       .where(sql`${t.kind} = 'intake'`),
   ],
 );
@@ -107,6 +132,7 @@ export const workflowStates = pgTable(
 
 export const projects = pgTable('projects', {
   id: id(),
+  workspaceId: workspaceId(),
   name: text('name').notNull(),
   description: text('description'),
   // One line: the desired outcome (shown with the project's next action), unlike the Markdown
@@ -118,7 +144,7 @@ export const projects = pgTable('projects', {
   targetDate: date('target_date'),
   targetResolution: dateResolution('target_resolution').notNull().default('day'),
   // In the trash: hidden everywhere but the Trash page and its own URL, restorable until
-  // `purgeDeletedProjects()` removes it for good (services/projects.ts). Trashing detaches its
+  // `purgeDeletedProjectsEverywhere()` removes it for good (services/projects.ts). Trashing detaches its
   // issues and recurring templates; `trashedLinks` remembers them so a restore puts them back.
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   trashedLinks: jsonb('trashed_links').$type<ProjectTrashedLinks>(),
@@ -158,6 +184,7 @@ export const projectMilestones = pgTable(
 // progress is derived from the linked projects' issues (services/initiatives.ts), never stored.
 export const initiatives = pgTable('initiatives', {
   id: id(),
+  workspaceId: workspaceId(),
   name: text('name').notNull(),
   // Markdown, like issue and project descriptions.
   description: text('description'),
@@ -192,16 +219,17 @@ export const initiativeProjects = pgTable(
   ],
 );
 
-// Initiative labels are one app-wide set, apart from the team-scoped issue `labels` (like Linear's).
+// Initiative labels are one set per workspace, apart from the team-scoped issue `labels` (like Linear's).
 // Names are unique regardless of case; `labelIdsForInitiative()` creates them on first use.
 export const initiativeLabels = pgTable(
   'initiative_labels',
   {
     id: id(),
+    workspaceId: workspaceId(),
     name: text('name').notNull(),
     color: text('color').notNull().default('#7c86ff'),
   },
-  (t) => [uniqueIndex('initiative_labels_name_idx').on(sql`lower(${t.name})`)],
+  (t) => [uniqueIndex('initiative_labels_name_idx').on(t.workspaceId, sql`lower(${t.name})`)],
 );
 
 export const initiativeLabelLinks = pgTable(
@@ -251,10 +279,9 @@ export const labels = pgTable(
   (t) => [unique().on(t.teamId, t.name), index('labels_parent_idx').on(t.parentId)],
 );
 
-// People who can sign in (services/users.ts). One workspace, so no tenant column: everyone sees every
-// team. Exactly one `owner`, seeded by the migration; the rest join by invite. A person's name and
-// picture live on their `assignees` row, which is returned to clients — this table never is.
-export const userRole = pgEnum('user_role', ['owner', 'admin', 'member']);
+// People who can sign in (services/users.ts): one account, whatever workspaces it is in (`memberships`).
+// Exactly one is the server owner, seeded by the migration; the rest join by invite. A person's name and
+// picture live on their `assignees` rows, which are returned to clients — this table never is.
 export const users = pgTable(
   'users',
   {
@@ -262,20 +289,46 @@ export const users = pgTable(
     // null only for an owner who hasn't set one yet: they sign in with the password alone.
     email: text('email'),
     passwordHash: text('password_hash'),
-    role: userRole('role').notNull(),
+    // Runs the server: the account OWNER_PASSWORD_HASH controls. Not a role in any workspace.
+    isServerOwner: boolean('is_server_owner').notNull().default(false),
     // Part of every session cookie: raising it signs the person out everywhere.
     sessionVersion: integer('session_version').notNull().default(1),
-    // Owner only: the OWNER_PASSWORD_HASH last applied, so changing the setting resets the password
+    // Server owner only: the OWNER_PASSWORD_HASH last applied, so changing the setting resets the password
     // but restarting with the same one doesn't undo a password changed in the app.
     seedHash: text('seed_hash'),
-    // Access removed. Rows are never deleted, so names on old work keep resolving.
-    deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
+    // Suspended everywhere (one workspace is `memberships.deactivated_at`). Rows are never deleted, so
+    // names on old work keep resolving. The table also has `role` and `deactivated_at` for one release,
+    // for the previous version only (migration 0034).
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('users_email_idx').on(sql`lower(${t.email})`),
-    uniqueIndex('users_one_owner_idx')
-      .on(t.role)
+    uniqueIndex('users_one_server_owner_idx')
+      .on(t.isServerOwner)
+      .where(sql`${t.isServerOwner}`),
+  ],
+);
+
+/** Who is in which workspace, and as what. Every request is checked against it. */
+export const userRole = pgEnum('user_role', ['owner', 'admin', 'member']);
+export const memberships = pgTable(
+  'memberships',
+  {
+    workspaceId: workspaceId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: userRole('role').notNull(),
+    // Removed from this workspace. The row stays, so they can be let back in.
+    deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.userId] }),
+    index('memberships_user_idx').on(t.userId),
+    uniqueIndex('memberships_one_owner_idx')
+      .on(t.workspaceId)
       .where(sql`${t.role} = 'owner'`),
   ],
 );
@@ -286,7 +339,8 @@ export const accountLinks = pgTable('account_links', {
   id: id(),
   kind: accountLinkKind('kind').notNull(),
   tokenHash: text('token_hash').notNull().unique(),
-  // An invite's email and role; a reset has the account instead.
+  // An invite's workspace, email and role; a reset has the account instead.
+  workspaceId: uuid('workspace_id').references(() => workspaces.id),
   email: text('email'),
   role: userRole('role'),
   userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
@@ -298,26 +352,28 @@ export const accountLinks = pgTable('account_links', {
   createdAt: createdAt(),
 });
 
-// Who an issue can be assigned to: a person (one row per account) or an agent — Claude, a local
-// model, anything that works through MCP. Names are unique across both.
+// Who an issue can be assigned to: a person (one row per account
+// and workspace) or an agent — Claude, a local
+// model, anything that works through MCP. Names are unique across both
+// in a workspace.
 export const assigneeKind = pgEnum('assignee_kind', ['person', 'agent']);
 export const assignees = pgTable(
   'assignees',
   {
     id: id(),
+    workspaceId: workspaceId(),
     kind: assigneeKind('kind').notNull(),
     name: text('name').notNull(),
     // The account behind a person; null for an agent.
-    userId: uuid('user_id')
-      .unique()
-      .references(() => users.id),
+    userId: uuid('user_id').references(() => users.id),
     // A small picture (a resized `data:image/...` URL), for agents. Kept out of issue payloads:
     // the web reads it from the assignee list.
     image: text('image'),
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex('assignees_name_idx').on(sql`lower(${t.name})`),
+    uniqueIndex('assignees_name_idx').on(t.workspaceId, sql`lower(${t.name})`),
+    unique().on(t.workspaceId, t.userId),
     check('assignees_person_has_user', sql`(${t.kind} = 'person') = (${t.userId} is not null)`),
   ],
 );
@@ -326,9 +382,9 @@ export const issues = pgTable(
   'issues',
   {
     id: id(),
-    teamId: uuid('team_id')
-      .notNull()
-      .references(() => teams.id, { onDelete: 'cascade' }),
+    // Its team's, copied because most queries start here; the foreign key below keeps them equal.
+    workspaceId: uuid('workspace_id').notNull(),
+    teamId: uuid('team_id').notNull(),
     number: integer('number').notNull(),
     title: text('title').notNull(),
     // Markdown. This is also what syncs to/from Obsidian.
@@ -361,7 +417,7 @@ export const issues = pgTable(
     completedAt: timestamp('completed_at', { withTimezone: true }),
     canceledAt: timestamp('canceled_at', { withTimezone: true }),
     // In the trash (soft-deleted): hidden everywhere but the Trash page and its own URL, restorable
-    // until `purgeDeletedIssues()` removes it for good (services/issues.ts).
+    // until `purgeDeletedIssuesEverywhere()` removes it for good (services/issues.ts).
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     // Snoozed in triage (services/triage.ts): hidden from the queue until `until`, or until a
     // comment/history row newer than `at` — evaluated at read time, no scheduler. Cleared when the
@@ -373,6 +429,12 @@ export const issues = pgTable(
   },
   (t) => [
     unique().on(t.teamId, t.number),
+    foreignKey({
+      name: 'issues_team_workspace_fk',
+      columns: [t.teamId, t.workspaceId],
+      foreignColumns: [teams.id, teams.workspaceId],
+    }).onDelete('cascade'),
+    index('issues_workspace_idx').on(t.workspaceId),
     index('issues_state_idx').on(t.stateId),
     index('issues_assignee_idx').on(t.assigneeId),
     index('issues_project_idx').on(t.projectId),
@@ -694,6 +756,7 @@ export const triageSuggestions = pgTable('triage_suggestions', {
  */
 export const favoriteFolders = pgTable('favorite_folders', {
   id: id(),
+  workspaceId: workspaceId(),
   name: text('name').notNull(),
   sortOrder: real('sort_order').notNull().default(0),
   createdAt: createdAt(),
@@ -707,6 +770,7 @@ export const favorites = pgTable(
   'favorites',
   {
     id: id(),
+    workspaceId: workspaceId(),
     // null = top level. `deleteFolder()` moves a folder's favorites out before deleting it; SET NULL
     // is only the backstop.
     folderId: uuid('folder_id').references(() => favoriteFolders.id, { onDelete: 'set null' }),
@@ -735,11 +799,12 @@ export const favorites = pgTable(
 );
 
 // Ties an issue to the thing it came from (an email thread, a news item, a workout).
-// (source, external_id) is the dedupe key, so re-running a connector never duplicates.
+// (source, external_id) is the dedupe key in a workspace, so re-running a connector never duplicates.
 export const externalLinks = pgTable(
   'external_links',
   {
     id: id(),
+    workspaceId: workspaceId(),
     issueId: uuid('issue_id')
       .notNull()
       .references(() => issues.id, { onDelete: 'cascade' }),
@@ -749,17 +814,25 @@ export const externalLinks = pgTable(
     metadata: jsonb('metadata').$type<Record<string, unknown>>(),
     createdAt: createdAt(),
   },
-  (t) => [unique().on(t.source, t.externalId), index('external_links_issue_idx').on(t.issueId)],
+  (t) => [
+    unique().on(t.workspaceId, t.source, t.externalId),
+    index('external_links_issue_idx').on(t.issueId),
+  ],
 );
 
 // Per-connector config + sync cursor.
-export const connectorState = pgTable('connector_state', {
-  connectorId: text('connector_id').primaryKey(),
-  enabled: boolean('enabled').notNull().default(true),
-  config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
-  cursor: text('cursor'),
-  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
-});
+export const connectorState = pgTable(
+  'connector_state',
+  {
+    workspaceId: workspaceId(),
+    connectorId: text('connector_id').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
+    cursor: text('cursor'),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectorId] })],
+);
 
 /**
  * OAuth 2.1 for remote MCP clients (the claude.ai / Claude app "custom connector"), see
@@ -776,6 +849,7 @@ export const oauthClients = pgTable('oauth_clients', {
 
 export const oauthCodes = pgTable('oauth_codes', {
   codeHash: text('code_hash').primaryKey(),
+  workspaceId: workspaceId(),
   clientId: text('client_id')
     .notNull()
     .references(() => oauthClients.clientId, { onDelete: 'cascade' }),
@@ -793,6 +867,8 @@ export const oauthTokens = pgTable(
   'oauth_tokens',
   {
     id: id(),
+    // The one workspace the connection reads and writes.
+    workspaceId: workspaceId(),
     accessHash: text('access_hash').notNull().unique(),
     refreshHash: text('refresh_hash').notNull().unique(),
     clientId: text('client_id')
@@ -815,6 +891,7 @@ export const oauthTokens = pgTable(
  */
 export const agentChats = pgTable('agent_chats', {
   id: id(),
+  workspaceId: workspaceId(),
   // From the first message until the owner renames it (`titleCustom`).
   title: text('title').notNull(),
   titleCustom: boolean('title_custom').notNull().default(false),
@@ -969,6 +1046,7 @@ export const externalLinksRelations = relations(externalLinks, ({ one }) => ({
 /** The Checklist page's items: plain checkboxes, deliberately not issues. */
 export const checklistItems = pgTable('checklist_items', {
   id: id(),
+  workspaceId: workspaceId(),
   text: text('text').notNull(),
   done: boolean('done').notNull().default(false),
   createdAt: createdAt(),

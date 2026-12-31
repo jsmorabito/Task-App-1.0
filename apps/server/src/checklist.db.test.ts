@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { via } from './test-actors';
+import { USER, via } from './test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -19,20 +19,20 @@ test(
       TOOLS.find((t) => t.name === name)!.run(args, via('mcp'));
 
     const item = (await run('add_checklist_item', { text: 'Buy milk' })) as { id: string };
-    await addChecklistItem({ id: item.id, text: 'Buy milk' });
+    await addChecklistItem({ id: item.id, text: 'Buy milk' }, USER);
     await run('set_checklist_item_done', { id: item.id, done: true });
 
-    const mine = (await listChecklist()).filter((i) => i.id === item.id);
+    const mine = (await listChecklist(USER)).filter((i) => i.id === item.id);
     assert.equal(mine.length, 1);
     assert.equal(mine[0]!.done, true);
 
     await run('update_checklist_item', { id: item.id, text: 'Buy oat milk' });
-    const reworded = (await listChecklist()).find((i) => i.id === item.id)!;
+    const reworded = (await listChecklist(USER)).find((i) => i.id === item.id)!;
     assert.equal(reworded.text, 'Buy oat milk');
     assert.equal(reworded.done, true);
 
     await run('delete_checklist_item', { id: item.id });
-    assert.ok(!(await listChecklist()).some((i) => i.id === item.id));
+    assert.ok(!(await listChecklist(USER)).some((i) => i.id === item.id));
     // Deleting twice is fine, so a retry doesn't fail; changing what's gone is an error.
     await run('delete_checklist_item', { id: item.id });
     await assert.rejects(run('update_checklist_item', { id: item.id, text: 'x' }));

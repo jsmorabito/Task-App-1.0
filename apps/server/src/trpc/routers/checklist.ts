@@ -9,14 +9,14 @@ import {
 import { procedure, router } from '../trpc';
 
 export const checklistRouter = router({
-  list: procedure.query(() => listChecklist()),
+  list: procedure.query(({ ctx }) => listChecklist(ctx.actor)),
   add: procedure
     .input(z.object({ id: z.uuid().optional(), text: checklistText }))
-    .mutation(({ input }) => addChecklistItem(input)),
+    .mutation(({ ctx, input }) => addChecklistItem(input, ctx.actor)),
   setDone: procedure
     .input(z.object({ id: z.uuid(), done: z.boolean() }))
-    .mutation(({ input }) => setChecklistItemDone(input.id, input.done)),
+    .mutation(({ ctx, input }) => setChecklistItemDone(input.id, input.done, ctx.actor)),
   remove: procedure
     .input(z.object({ ids: z.array(z.uuid()).max(1000) }))
-    .mutation(({ input }) => removeChecklistItems(input.ids)),
+    .mutation(({ ctx, input }) => removeChecklistItems(input.ids, ctx.actor)),
 });

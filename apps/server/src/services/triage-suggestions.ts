@@ -5,6 +5,8 @@ import { env } from '../env';
 import { suggestionConfig, suggestionModel } from '../lib/agent-model';
 import { getIssue } from './issues';
 import { listLabelsFor } from './labels';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import { listTeams } from './teams';
 import {
   buildSuggestionPrompt,
@@ -55,11 +57,10 @@ function modelFor(deps: Deps): { model: LanguageModel; name: string } | { reason
 }
 
 /** Open, live issues (not this one) whose words overlap this issue's — the duplicate shortlist. */
-async function duplicateCandidates(issue: {
-  id: string;
-  title: string;
-  description: string | null;
-}) {
+async function duplicateCandidates(
+  issue: { id: string; title: string; description: string | null },
+  scope: Scope,
+) {
   const terms = searchTerms(issue.title, issue.description);
   if (!terms) return [];
   const doc = sql`to_tsvector('simple', ${issues.title} || ' ' || coalesce(${issues.description}, ''))`;
@@ -75,6 +76,7 @@ async function duplicateCandidates(issue: {
     .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
     .where(
       and(
+        inWorkspace(issues, scope),
         sql`${doc} @@ ${query}`,
         ne(issues.id, issue.id),
         isNull(issues.deletedAt),
@@ -86,8 +88,8 @@ async function duplicateCandidates(issue: {
 }
 
 /** Each regular team with a few recent titles, so the model can tell what goes where. */
-async function teamsForPrompt(): Promise<(PromptTeam & { id: string })[]> {
-  const all = await listTeams();
+async function teamsForPrompt(scope: Scope): Promise<(PromptTeam & { id: string })[]> {
+  const all = await listTeams(scope);
   const byId = new Map(all.map((t) => [t.id, t]));
   // Up to 5 per team (a window, not one shared LIMIT: a busy team must not crowd out quiet ones).
   const ranked = db
@@ -131,27 +133,28 @@ async function teamsForPrompt(): Promise<(PromptTeam & { id: string })[]> {
 }
 
 /** Every regular team's applicable labels, for an unrouted issue (with their team's key). */
-async function labelsByTeam() {
+async function labelsByTeam(scope: Scope) {
   return db
     .select({ name: labels.name, description: labels.description, teamKey: teams.key })
     .from(labels)
     .innerJoin(teams, eq(teams.id, labels.teamId))
-    .where(and(eq(teams.kind, 'team'), eq(labels.isGroup, false)));
+    .where(and(inWorkspace(teams, scope), eq(teams.kind, 'team'), eq(labels.isGroup, false)));
 }
 
 async function compute(
   issue: Awaited<ReturnType<typeof getIssue>>,
   hash: string,
   model: { model: LanguageModel; name: string },
+  scope: Scope,
 ) {
   const unrouted = issue.team.kind === 'intake';
-  const teamRows = unrouted ? await teamsForPrompt() : null;
+  const teamRows = unrouted ? await teamsForPrompt(scope) : null;
   const offeredLabels = unrouted
-    ? await labelsByTeam()
-    : (await listLabelsFor(db, issue.team.id))
+    ? await labelsByTeam(scope)
+    : (await listLabelsFor(db, issue.team.id, scope))
         .filter((l) => !l.isGroup)
         .map((l) => ({ name: l.name, description: l.description }));
-  const candidates = await duplicateCandidates(issue);
+  const candidates = await duplicateCandidates(issue, scope);
   const issueLabels = issue.labels.map((l) => l.name);
 
   let row: typeof triageSuggestions.$inferInsert;
@@ -230,10 +233,11 @@ const inFlight = new Map<string, Promise<typeof triageSuggestions.$inferSelect |
  */
 export async function getSuggestions(
   ref: string,
+  scope: Scope,
   { refresh = false }: { refresh?: boolean } = {},
   deps: Deps = {},
 ): Promise<Suggestions> {
-  const issue = await getIssue(ref);
+  const issue = await getIssue(ref, scope);
   if (issue.state.type !== 'triage') {
     return { available: false, reason: `${issue.identifier} is not in triage` };
   }
@@ -257,7 +261,7 @@ export async function getSuggestions(
     const key = `${issue.id}:${hash}`;
     let job = inFlight.get(key);
     if (!job) {
-      job = compute(issue, hash, model).finally(() => inFlight.delete(key));
+      job = compute(issue, hash, model, scope).finally(() => inFlight.delete(key));
       inFlight.set(key, job);
     }
     // This version's own result, not a re-read: a newer version stored meanwhile (an edit in
@@ -268,12 +272,13 @@ export async function getSuggestions(
   if (row.status === 'failed') {
     return { available: true, status: 'failed', error: row.error ?? 'The model failed' };
   }
-  return present(issue, row);
+  return present(issue, row, scope);
 }
 
 async function present(
   issue: Awaited<ReturnType<typeof getIssue>>,
   row: typeof triageSuggestions.$inferSelect,
+  scope: Scope,
 ): Promise<Suggestions> {
   const empty = { available: true as const, status: 'ready' as const };
   if (row.dismissedHash === row.inputHash)
@@ -285,7 +290,7 @@ async function present(
       ? await db
           .select({ id: teams.id, key: teams.key, name: teams.name })
           .from(teams)
-          .where(and(eq(teams.id, row.teamId), eq(teams.kind, 'team')))
+          .where(and(eq(teams.id, row.teamId), inWorkspace(teams, scope), eq(teams.kind, 'team')))
       : [];
   const has = new Set(issue.labels.map((l) => l.name.toLowerCase()));
   const dupIds = row.duplicates.map((d) => d.issueId);
@@ -302,6 +307,7 @@ async function present(
         .where(
           and(
             inArray(issues.id, dupIds),
+            inWorkspace(issues, scope),
             isNull(issues.deletedAt),
             notInArray(workflowStates.type, ['completed', 'canceled']),
           ),
@@ -323,8 +329,8 @@ async function present(
 }
 
 /** Hides the issue's current suggestions until its title, description or team changes. */
-export async function dismissSuggestions(ref: string) {
-  const issue = await getIssue(ref);
+export async function dismissSuggestions(ref: string, scope: Scope) {
+  const issue = await getIssue(ref, scope);
   await db
     .update(triageSuggestions)
     .set({ dismissedHash: sql`${triageSuggestions.inputHash}` })

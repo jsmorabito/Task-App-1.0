@@ -20,16 +20,12 @@ test(
     const { getChat } = await import('./agent-chats');
     const { ownerUser } = await import('./users');
     const { createIssue } = await import('./issues');
-    const { ensureDefaultTeam } = await import('./teams');
+    const { ensureDefaultTeam, listTeams } = await import('./teams');
 
     await runMigrations();
-    await ensureDefaultTeam();
+    await ensureDefaultTeam(USER);
     // A regular team: the intake team (workspace triage) refuses new issues while it is off.
-    const [team] = await db
-      .select()
-      .from(schema.teams)
-      .where(eq(schema.teams.kind, 'team'))
-      .limit(1);
+    const [team] = (await listTeams(USER)).filter((x) => x.kind === 'team');
     const suffix = Date.now().toString(36);
     const page = await createIssue({ title: `page ${suffix}`, teamKey: team!.key }, USER);
 
@@ -82,7 +78,7 @@ test(
         message: { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Make an issue' }] },
         context: { kind: 'issue', id: page.identifier, label: page.identifier },
       },
-      await ownerUser(),
+      await ownerUser(USER),
       new AbortController().signal,
       { model },
     );
@@ -111,7 +107,7 @@ test(
 
     // Both messages are stored; the reply keeps its tool step and metadata.
     await new Promise((r) => setTimeout(r, 50)); // onEnd runs after the last chunk
-    const chat = await getChat(chatId);
+    const chat = await getChat(chatId, USER);
     assert.equal(chat.title, 'Make an issue');
     assert.deepEqual(
       chat.messages.map((m) => m.role),
@@ -157,7 +153,7 @@ test(
         chatId,
         message: { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Slow one' }] },
       },
-      await ownerUser(),
+      await ownerUser(USER),
       controller.signal,
       { model },
     );
@@ -168,7 +164,7 @@ test(
     await reader.cancel().catch(() => {}); // the browser goes away
     await new Promise((r) => setTimeout(r, 200));
 
-    const chat = await getChat(chatId);
+    const chat = await getChat(chatId, USER);
     assert.equal(chat.messages.length, 2, 'the partial reply is stored');
     const reply = chat.messages[1]!;
     assert.equal((reply.metadata as { stopped?: boolean }).stopped, true);

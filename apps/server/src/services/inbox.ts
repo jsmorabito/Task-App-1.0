@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { withPeople } from './people';
 import { getIssuesByIds, resolveIssueRef } from './issues';
+import type { Scope } from './scope';
 import { OWN_SOURCES } from './sources';
 
 const { inboxState } = schema;
@@ -28,7 +29,7 @@ type ActivityRow = {
  * state of its own is `inbox_state` (read / archived marks). Archiving hides the issue until the
  * next event after it; reading marks everything up to now as seen.
  */
-export async function listInbox() {
+export async function listInbox(scope: Scope) {
   const own = sql.join(
     OWN_SOURCES.map((s) => sql`${s}`),
     sql`, `,
@@ -49,6 +50,7 @@ export async function listInbox() {
       select a.*, s.read_at
         from activity a
         join issues i on i.id = a.issue_id and i.deleted_at is null
+                      and i.workspace_id = ${scope.workspaceId}
         left join inbox_state s on s.issue_id = a.issue_id
        where s.archived_at is null or a.created_at > s.archived_at
     )
@@ -65,9 +67,15 @@ export async function listInbox() {
       .map(({ user_id, ...r }) => ({ ...r, userId: user_id, created_at: new Date(r.created_at) }))
       .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
       .slice(0, LIMIT),
+    scope,
   );
   const issuesById = new Map(
-    (await getIssuesByIds(latest.map((r) => r.issue_id))).map((i) => [i.id, i]),
+    (
+      await getIssuesByIds(
+        latest.map((r) => r.issue_id),
+        scope,
+      )
+    ).map((i) => [i.id, i]),
   );
 
   return latest.flatMap((r) => {
@@ -95,12 +103,16 @@ export async function listInbox() {
 }
 
 /** For the badge on the Inbox tab. */
-export async function inboxUnreadCount() {
-  return (await listInbox()).filter((item) => item.unread).length;
+export async function inboxUnreadCount(scope: Scope) {
+  return (await listInbox(scope)).filter((item) => item.unread).length;
 }
 
-async function setMarks(refs: string[], marks: { readAt?: Date | null; archivedAt?: Date | null }) {
-  const ids = await Promise.all(refs.map(resolveIssueRef));
+async function setMarks(
+  refs: string[],
+  marks: { readAt?: Date | null; archivedAt?: Date | null },
+  scope: Scope,
+) {
+  const ids = await Promise.all(refs.map((ref) => resolveIssueRef(ref, scope)));
   if (!ids.length) return;
   await db
     .insert(inboxState)
@@ -114,25 +126,34 @@ async function setMarks(refs: string[], marks: { readAt?: Date | null; archivedA
     });
 }
 
-export const markInboxRead = (refs: string[]) => setMarks(refs, { readAt: new Date() });
+export const markInboxRead = (refs: string[], scope: Scope) =>
+  setMarks(refs, { readAt: new Date() }, scope);
 
-export const markInboxUnread = (refs: string[]) => setMarks(refs, { readAt: null });
+export const markInboxUnread = (refs: string[], scope: Scope) =>
+  setMarks(refs, { readAt: null }, scope);
 
 /** Out of the inbox (and read) until something new happens to the issue. */
-export const archiveInbox = (refs: string[]) => {
+export const archiveInbox = (refs: string[], scope: Scope) => {
   const now = new Date();
-  return setMarks(refs, { readAt: now, archivedAt: now });
+  return setMarks(refs, { readAt: now, archivedAt: now }, scope);
 };
 
 /** Undo of an archive: back in the inbox, with its old events. */
-export const unarchiveInbox = (refs: string[]) => setMarks(refs, { archivedAt: null });
+export const unarchiveInbox = (refs: string[], scope: Scope) =>
+  setMarks(refs, { archivedAt: null }, scope);
 
-export async function markAllInboxRead() {
-  const items = await listInbox();
-  await markInboxRead(items.filter((i) => i.unread).map((i) => i.issue.id));
+export async function markAllInboxRead(scope: Scope) {
+  const items = await listInbox(scope);
+  await markInboxRead(
+    items.filter((i) => i.unread).map((i) => i.issue.id),
+    scope,
+  );
 }
 
-export async function archiveAllInbox({ readOnly }: { readOnly: boolean }) {
-  const items = await listInbox();
-  await archiveInbox(items.filter((i) => !readOnly || !i.unread).map((i) => i.issue.id));
+export async function archiveAllInbox({ readOnly }: { readOnly: boolean }, scope: Scope) {
+  const items = await listInbox(scope);
+  await archiveInbox(
+    items.filter((i) => !readOnly || !i.unread).map((i) => i.issue.id),
+    scope,
+  );
 }

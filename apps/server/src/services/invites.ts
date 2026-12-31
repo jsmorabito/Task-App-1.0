@@ -4,15 +4,17 @@ import { db, schema, type Executor } from '../db';
 import { cleanPersonName } from './assignees';
 import { BadRequestError, ForbiddenError, NotFoundError } from './errors';
 import { generateToken, hashToken } from './oauth-core';
+import type { Scope } from './scope';
 import {
   assertEmailFree,
   checkNewPassword,
   manageable,
+  ownerUser,
   setPassword,
   type SessionUser,
 } from './users';
 
-const { accountLinks, assignees, users } = schema;
+const { accountLinks, assignees, memberships, users } = schema;
 
 /**
  * Single-use links an admin copies and sends however they like: to join (`invite`) or to choose a new
@@ -28,17 +30,15 @@ const GONE = 'This link was already used, revoked or has expired. Ask for a new 
 
 const usable = () => and(isNull(accountLinks.usedAt), gt(accountLinks.expiresAt, sql`now()`));
 
+const invitesTo = ({ workspaceId }: Scope) => eq(accountLinks.workspaceId, workspaceId);
+
 export async function createInvite(
   by: SessionUser,
   { email, role }: { email: string; role: 'admin' | 'member' },
 ) {
-  const [owner] = await db
-    .select({ email: users.email, name: assignees.name })
-    .from(users)
-    .innerJoin(assignees, eq(assignees.userId, users.id))
-    .where(eq(users.role, 'owner'));
+  const owner = await ownerUser(by);
   // With a second account, the password alone no longer says who is signing in, and "Me" is nobody's name.
-  if (!owner?.email) throw new BadRequestError('Set your email first: you will sign in with it');
+  if (!owner.email) throw new BadRequestError('Set your email first: you will sign in with it');
   if (owner.name.toLowerCase() === 'me') {
     throw new BadRequestError('Choose your name first: "Me" would be confusing with two people');
   }
@@ -46,18 +46,20 @@ export async function createInvite(
   const token = generateToken(32);
   const clean = email.trim().toLowerCase();
   await db.transaction(async (tx) => {
-    // Inviting again replaces the earlier link.
+    // Inviting again replaces this workspace's earlier link.
     await tx
       .delete(accountLinks)
       .where(
         and(
           eq(accountLinks.kind, 'invite'),
+          invitesTo(by),
           eq(accountLinks.email, clean),
           isNull(accountLinks.usedAt),
         ),
       );
     await tx.insert(accountLinks).values({
       kind: 'invite',
+      workspaceId: by.workspaceId,
       tokenHash: hashToken(token),
       email: clean,
       role,
@@ -69,7 +71,7 @@ export async function createInvite(
 }
 
 /** Invites nobody has used yet. Never includes the link: only its hash is kept. */
-export async function listInvites() {
+export async function listInvites(scope: Scope) {
   return db
     .select({
       id: accountLinks.id,
@@ -78,15 +80,20 @@ export async function listInvites() {
       expiresAt: accountLinks.expiresAt,
     })
     .from(accountLinks)
-    .where(and(eq(accountLinks.kind, 'invite'), usable()))
+    .where(and(eq(accountLinks.kind, 'invite'), invitesTo(scope), usable()))
     .orderBy(desc(accountLinks.createdAt));
 }
 
-export async function revokeInvite(id: string) {
+export async function revokeInvite(id: string, scope: Scope) {
   await db
     .delete(accountLinks)
     .where(
-      and(eq(accountLinks.id, id), eq(accountLinks.kind, 'invite'), isNull(accountLinks.usedAt)),
+      and(
+        eq(accountLinks.id, id),
+        eq(accountLinks.kind, 'invite'),
+        invitesTo(scope),
+        isNull(accountLinks.usedAt),
+      ),
     );
 }
 
@@ -94,8 +101,13 @@ export async function revokeInvite(id: string) {
 export async function createReset(by: SessionUser, userId: string) {
   const token = generateToken(32);
   await db.transaction(async (tx) => {
-    const user = await manageable(tx, userId);
-    if (user.deactivatedAt) throw new BadRequestError('Reactivate this person first');
+    const member = await manageable(tx, userId, by);
+    const [account] = await tx.select().from(users).where(eq(users.id, userId));
+    // Also where they are only a member: a reset opens the whole account.
+    if (account!.isServerOwner) {
+      throw new ForbiddenError("The server owner's password can't be reset here");
+    }
+    if (member.deactivatedAt) throw new BadRequestError('Reactivate this person first');
     await tx
       .delete(accountLinks)
       .where(and(eq(accountLinks.userId, userId), isNull(accountLinks.usedAt)));
@@ -146,15 +158,15 @@ export async function join(input: { token: string; name: string; password: strin
   const passwordHash = await hashPassword(input.password);
   return db.transaction(async (tx) => {
     const link = await consume(tx, input.token, 'invite');
-    if (!link.email || !link.role || link.role === 'owner') throw new ForbiddenError(GONE);
+    if (!link.email || !link.workspaceId || !link.role || link.role === 'owner')
+      throw new ForbiddenError(GONE);
     await assertEmailFree(tx, link.email);
-    const [user] = await tx
-      .insert(users)
-      .values({ email: link.email, role: link.role, passwordHash })
-      .returning();
+    const [user] = await tx.insert(users).values({ email: link.email, passwordHash }).returning();
+    const { workspaceId, role } = link;
+    await tx.insert(memberships).values({ workspaceId, userId: user!.id, role });
     const [person] = await tx
       .insert(assignees)
-      .values({ kind: 'person', name, userId: user!.id })
+      .values({ workspaceId, kind: 'person', name, userId: user!.id })
       .onConflictDoNothing()
       .returning({ id: assignees.id });
     if (!person) throw new BadRequestError(`The name ${name} is taken. Choose another one.`);

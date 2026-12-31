@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A personal, local-first, open-source Linear alternative. One workspace, which its owner can invite people to. Goals that shape decisions:
+A personal, local-first, open-source Linear alternative. Its owner can invite people to their workspace. Goals that shape decisions:
 Linear-style data model and speed, lots of integrations with the owner's other apps (Mail, Trainer, News),
 local LLMs (Ollama / LM Studio), and Obsidian. The server is meant to run on the owner's Mac (so it can reach
 Ollama and the vault), optionally reached from a phone over Tailscale.
@@ -129,24 +129,48 @@ per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants
 - Unknown properties and YAML comments in a note are preserved (`yaml` Document API).
 - Guarded: refuses a vault path without `.obsidian/`, and a sync folder equal to the vault root.
 
+### Workspaces (`services/scope.ts`, `services/scoped.ts`, `isolation.db.test.ts`)
+
+Data is separated by workspace on the server; the web has one workspace until PR B of `openspec/changes/multiple-workspaces`.
+Today's data is the **first workspace**, which has a fixed id (`FIRST_WORKSPACE`).
+
+- **Every service function on workspace data takes a `Scope`** (`{ workspaceId }`; an `Actor` is one), never defaulted. The few
+  jobs that cover all workspaces say `…Everywhere` in their name and act on each row in its own.
+- **The compiler can't see that a query uses its scope.** Every query carries a filter from `scoped.ts` (`inWorkspace`, or
+  `ofWorkspaceTeam` / `ofWorkspaceProject` for rows reached through a team or project), or works on an id a scoped lookup
+  returned — never on an id straight from a client. That includes ids stored in JSON (triage rules, suggestions). An id from
+  elsewhere gets the same error as one that doesn't exist.
+- **`isolation.db.test.ts` calls every tRPC procedure and tool from one workspace with another's ids.** A new procedure or tool
+  fails it until it has a case: add one per id its input takes. New tables need `workspace_id` or a parent that has it.
+- **Which workspace** (`auth.ts`, `requestAuth`): the `X-Workspace: <slug>` header, else the first; an unknown one and one you
+  aren't in give the same 404. An OAuth token carries its own. Connectors, webhooks, the calendar, the stdio server and `/mcp`
+  with `API_TOKEN` use the first until PR C.
+- **Migration 0034 keeps the previous version working for one release** (rolling deploy, rollback): triggers hold `users.role` /
+  `users.deactivated_at` equal to the first workspace's membership, and `workspace_id` has a default. Don't read or rely on either;
+  they go before a second workspace can exist (task 3.0 of that change). They aren't in `schema.ts`, so `pnpm db:push` drops them.
+- In a test, pick a team with `listTeams(USER)`, not `select().from(teams)`: other tests leave other workspaces behind.
+
 ### Auth and accounts (`apps/server/src/auth.ts`, `auth-core.ts`, `services/users.ts`, `invites.ts`, `routes/auth.ts`, web `AuthGate`, `JoinPage`, `PeopleSettings`)
 
-People have accounts (`users`: email, scrypt hash, role `owner | admin | member`, `session_version`, `deactivated_at`) in
-**one shared workspace**: everyone sees and edits everything; a role only decides who manages people and deletes for good.
-Exactly one owner (partial unique index), who can't be demoted, deactivated or reset. A person's name lives on their
-`assignees` row (`user_id`); **never return a `users` row to a client**. Accounts are deactivated, never deleted.
+People have accounts (`users`: email, scrypt hash, `session_version`, `is_server_owner`) and are in a workspace through a **membership**
+(`memberships`: role `owner | admin | member`, `deactivated_at`). Everyone in a workspace sees and edits everything in it; a
+role only decides who manages people and deletes for good. Exactly one owner per workspace (partial unique index), who can't be
+demoted, deactivated or reset. The **server owner** is the account `OWNER_PASSWORD_HASH` controls. A person's name lives on
+their `assignees` row, one per workspace; **never return a `users` row to a client**. Accounts are deactivated, never deleted
+(`users.suspended_at` = suspended everywhere).
 **Opt-in:** with no `OWNER_PASSWORD_HASH` there is no login and every request is the owner; with `NODE_ENV=production` the
 server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `API_TOKEN` (fail closed — see `env.ts`).
 
-- **Pick the procedure by audience** (`trpc/trpc.ts`): `procedure` (session or API token), `sessionProcedure` (a person:
-  `ctx.user`), `adminProcedure` (people, `purge`, initiative delete), `ownerProcedure` (the owner's areas that aren't
-  per-person yet — agent chats, OAuth approval/connections, the calendar URL — and `apiAccess`). There is no
+- **Pick the procedure by audience** (`trpc/trpc.ts`): `procedure` (session or API token), `sessionProcedure` (a
+  browser session), `adminProcedure` (people, `purge`, initiative delete), `serverOwnerProcedure` (the server owner's areas that
+  aren't per-person yet — agent chats, OAuth approval/connections, the calendar URL — and `apiAccess`). All of them have
+  `ctx.person` (in this workspace) and `ctx.actor`. There is no
   unauthenticated procedure; if one is ever needed, name it `publicProcedure` explicitly and say why. `useRole()`
   (`lib/auth.ts`) hides what the server would refuse; it is never the check.
-- **`API_TOKEN` acts for the owner**, so anything that reveals it must stay `ownerProcedure`, for good.
+- **`API_TOKEN` acts for the server owner**, so anything that reveals it must stay `serverOwnerProcedure`, for good.
 - **Sessions** are a signed cookie `{ uid, v, exp }` (HttpOnly, SameSite=Lax, Secure in production, 30 days), checked against
   the account on every request. Raising `session_version` signs a person out everywhere (password change, reset,
-  deactivation); changing `SESSION_SECRET` signs out everyone.
+  losing their last workspace); changing `SESSION_SECRET` signs out everyone.
 - **`OWNER_PASSWORD_HASH` seeds the owner's password** at boot (`applyOwnerPassword`), once per value (`seed_hash`): a
   password changed in Settings survives restarts, and setting a new hash is the way back in after losing it; it also clears the
   owner's email (never verified, so it may be a typo). While the owner has no email, an address nobody else has signs in as
@@ -154,9 +178,9 @@ server _refuses to start_ without `OWNER_PASSWORD_HASH`, `SESSION_SECRET` and `A
 - **Invites and resets** (`account_links`): single-use `/join#<token>` links an admin sends themselves (no email service),
   7 days / 24 hours, stored as SHA-256 hashes, consumed by a conditional `UPDATE` inside the join transaction (a taken name
   rolls back, so the link still works). Unused ones die with their creator's admin role or access.
-- **Who did it** (`services/actor.ts`): every service that writes takes a required `Actor` (`{ source, userId }`), never
+- **Who did it** (`services/actor.ts`): every service that writes takes a required `Actor` (`{ workspaceId, source, userId }`), never
   defaulted. Routers pass `ctx.actor` (the API token acts for the owner; `ctx.person` is that person), tools their `ctx`;
-  Obsidian, `/mcp` and the stdio server act for the owner (`ownerActor`), webhooks and automations for nobody (`userId: null`).
+  Obsidian, `/mcp` and the stdio server act for the server owner (`ownerActor`), webhooks and automations for nobody (`userId: null`).
 - **Until PR 3 of `openspec/changes/team-workspaces`** the inbox, reminders, favorites and checklist are shared.
 - **Two credentials, two audiences.** Browser → session cookie. Machines → `Authorization: Bearer API_TOKEN` (`/webhooks/*`,
   `/connectors*`, `/mcp`, and plain `procedure`s on `/trpc`). A session doesn't open the webhooks. A third, read-only one:

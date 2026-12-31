@@ -1,6 +1,8 @@
 import { and, desc, eq, gt, isNull, lt, max, or, sql } from 'drizzle-orm';
-import { db, schema } from '../db';
+import { db, schema, type Executor } from '../db';
 import { BadRequestError, NotFoundError } from './errors';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import {
   generateToken,
   hashToken,
@@ -22,7 +24,8 @@ const { oauthClients, oauthCodes, oauthTokens } = schema;
  *    which calls `approve()` over tRPC (session required) and redirects back with a code.
  * 3. The client exchanges the code + PKCE verifier for an access/refresh pair at `/oauth/token`.
  *
- * Single owner, so there is no user id anywhere: a valid token means "the owner said yes".
+ * A connection reads and writes one workspace, the one it was approved in. Only the server owner can
+ * approve one, so there is no user id anywhere: a valid token means they said yes.
  */
 
 export class OAuthError extends Error {
@@ -119,11 +122,12 @@ export async function checkAuthorizeRequest(req: AuthorizeRequest) {
 }
 
 /** The owner clicked Allow (the caller holds a session): mint a single-use code. */
-export async function approve(req: AuthorizeRequest) {
+export async function approve(req: AuthorizeRequest, { workspaceId }: Scope) {
   const { error } = await checkAuthorizeRequest(req);
   if (error) throw new BadRequestError(`Invalid authorization request (${error})`);
   const code = generateToken(32);
   await db.insert(oauthCodes).values({
+    workspaceId,
     codeHash: hashToken(code),
     clientId: req.clientId,
     redirectUri: req.redirectUri,
@@ -136,11 +140,19 @@ export async function approve(req: AuthorizeRequest) {
 
 // ── tokens ──────────────────────────────────────────────────────────────────────
 
-async function issueTokens(clientId: string, scope: string) {
+async function issueTokens(
+  ex: Executor,
+  {
+    workspaceId,
+    clientId,
+    scope,
+  }: Pick<typeof oauthTokens.$inferSelect, 'workspaceId' | 'clientId' | 'scope'>,
+) {
   const accessToken = generateToken(32);
   const refreshToken = generateToken(32);
   const now = Date.now();
-  await db.insert(oauthTokens).values({
+  await ex.insert(oauthTokens).values({
+    workspaceId,
     accessHash: hashToken(accessToken),
     refreshHash: hashToken(refreshToken),
     clientId,
@@ -148,16 +160,6 @@ async function issueTokens(clientId: string, scope: string) {
     accessExpiresAt: new Date(now + ACCESS_TTL_MS),
     refreshExpiresAt: new Date(now + REFRESH_TTL_MS),
   });
-  // Housekeeping: rows that can never be used again.
-  await db
-    .delete(oauthTokens)
-    .where(
-      or(
-        lt(oauthTokens.refreshExpiresAt, sql`now()`),
-        lt(oauthTokens.revokedAt, sql`now() - interval '1 day'`),
-      ),
-    );
-  await db.delete(oauthCodes).where(lt(oauthCodes.expiresAt, sql`now() - interval '1 day'`));
   return {
     access_token: accessToken,
     token_type: 'Bearer',
@@ -167,17 +169,55 @@ async function issueTokens(clientId: string, scope: string) {
   };
 }
 
+/** Housekeeping: rows that can never be used again. */
+async function dropDeadRows() {
+  await db
+    .delete(oauthTokens)
+    .where(
+      or(
+        lt(oauthTokens.refreshExpiresAt, sql`now()`),
+        lt(oauthTokens.revokedAt, sql`now() - interval '1 day'`),
+      ),
+    );
+  await db.delete(oauthCodes).where(lt(oauthCodes.expiresAt, sql`now() - interval '1 day'`));
+}
+
+/**
+ * Held by whatever swaps a client's code or token for a new one, and by `disconnect`, so a disconnect
+ * can't run between the two halves of a swap and miss the token about to be written.
+ */
+const lockClient = (tx: Executor, clientId: string) =>
+  tx
+    .select({ clientId: oauthClients.clientId })
+    .from(oauthClients)
+    .where(eq(oauthClients.clientId, clientId))
+    .for('update');
+
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** `POST /oauth/token`: the authorization_code and refresh_token grants. */
 export async function exchangeToken(body: Record<string, unknown>) {
+  // A refusal is returned, not thrown, inside the transaction: a code or token presented with the
+  // wrong details stays used up.
+  const result = await db.transaction((tx) => swap(tx, body));
+  if (result instanceof OAuthError) throw result;
+  await dropDeadRows();
+  return result;
+}
+
+async function swap(tx: Executor, body: Record<string, unknown>) {
   const grantType = str(body.grant_type);
 
   if (grantType === 'authorization_code') {
     const code = str(body.code);
+    const [found] = await tx
+      .select({ clientId: oauthCodes.clientId })
+      .from(oauthCodes)
+      .where(eq(oauthCodes.codeHash, hashToken(code)));
+    if (found) await lockClient(tx, found.clientId);
     // Consuming the code is the first write, conditional on it being unused, so two concurrent
     // exchanges of one code can't both succeed.
-    const [row] = await db
+    const [row] = await tx
       .update(oauthCodes)
       .set({ consumedAt: sql`now()` })
       .where(
@@ -194,18 +234,23 @@ export async function exchangeToken(body: Record<string, unknown>) {
       row.clientId !== str(body.client_id) ||
       row.redirectUri !== str(body.redirect_uri)
     ) {
-      throw new OAuthError('invalid_grant', 'Authorization code is invalid, expired or used');
+      return new OAuthError('invalid_grant', 'Authorization code is invalid, expired or used');
     }
     if (!verifyPkce(body.code_verifier, row.codeChallenge)) {
-      throw new OAuthError('invalid_grant', 'code_verifier does not match code_challenge');
+      return new OAuthError('invalid_grant', 'code_verifier does not match code_challenge');
     }
-    return issueTokens(row.clientId, row.scope);
+    return issueTokens(tx, row);
   }
 
   if (grantType === 'refresh_token') {
     const refreshToken = str(body.refresh_token);
+    const [found] = await tx
+      .select({ clientId: oauthTokens.clientId })
+      .from(oauthTokens)
+      .where(eq(oauthTokens.refreshHash, hashToken(refreshToken)));
+    if (found) await lockClient(tx, found.clientId);
     // Rotation: the old pair is revoked as the new one is issued.
-    const [row] = await db
+    const [row] = await tx
       .update(oauthTokens)
       .set({ revokedAt: sql`now()` })
       .where(
@@ -218,12 +263,12 @@ export async function exchangeToken(body: Record<string, unknown>) {
       .returning();
     // client_id is optional on refresh for public clients, but if sent it must match.
     if (!refreshToken || !row || (body.client_id && row.clientId !== str(body.client_id))) {
-      throw new OAuthError('invalid_grant', 'Refresh token is invalid, expired or revoked');
+      return new OAuthError('invalid_grant', 'Refresh token is invalid, expired or revoked');
     }
-    return issueTokens(row.clientId, row.scope);
+    return issueTokens(tx, row);
   }
 
-  throw new OAuthError(
+  return new OAuthError(
     'unsupported_grant_type',
     'grant_type must be authorization_code or refresh_token',
   );
@@ -244,10 +289,14 @@ export async function revokeToken(token: unknown) {
     );
 }
 
-/** Is this a live access token? Used by `/mcp`. */
-export async function verifyAccessToken(token: string): Promise<boolean> {
+/** The workspace a live access token is for, or null. Used by `/mcp`. */
+export async function verifyAccessToken(token: string): Promise<Scope | null> {
   const [row] = await db
-    .select({ id: oauthTokens.id, lastUsedAt: oauthTokens.lastUsedAt })
+    .select({
+      id: oauthTokens.id,
+      workspaceId: oauthTokens.workspaceId,
+      lastUsedAt: oauthTokens.lastUsedAt,
+    })
     .from(oauthTokens)
     .where(
       and(
@@ -256,7 +305,7 @@ export async function verifyAccessToken(token: string): Promise<boolean> {
         gt(oauthTokens.accessExpiresAt, sql`now()`),
       ),
     );
-  if (!row) return false;
+  if (!row) return null;
   // For Settings' "last used"; once a minute is plenty, not on every tool call.
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) {
     await db
@@ -264,13 +313,13 @@ export async function verifyAccessToken(token: string): Promise<boolean> {
       .set({ lastUsedAt: sql`now()` })
       .where(eq(oauthTokens.id, row.id));
   }
-  return true;
+  return { workspaceId: row.workspaceId };
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────────
 
 /** Apps holding a usable refresh token, for Settings → Connected apps. */
-export async function listConnections() {
+export async function listConnections(scope: Scope) {
   const rows = await db
     .select({
       clientId: oauthClients.clientId,
@@ -281,6 +330,7 @@ export async function listConnections() {
     })
     .from(oauthClients)
     .innerJoin(oauthTokens, eq(oauthTokens.clientId, oauthClients.clientId))
+    .where(inWorkspace(oauthTokens, scope))
     .groupBy(oauthClients.clientId)
     .having(
       sql`bool_or(${oauthTokens.revokedAt} is null and ${oauthTokens.refreshExpiresAt} > now())`,
@@ -289,7 +339,29 @@ export async function listConnections() {
   return rows;
 }
 
-/** Disconnect: drops the client with its codes and tokens; it must register and ask again. */
-export async function disconnect(clientId: string) {
-  await db.delete(oauthClients).where(eq(oauthClients.clientId, clientId));
+/**
+ * Disconnect: drops the app's codes and tokens for this workspace, and its registration when no other
+ * workspace uses it, so it must ask again.
+ */
+export async function disconnect(clientId: string, scope: Scope) {
+  await db.transaction(async (tx) => {
+    await lockClient(tx, clientId);
+    const dropped = await tx
+      .delete(oauthTokens)
+      .where(and(eq(oauthTokens.clientId, clientId), inWorkspace(oauthTokens, scope)))
+      .returning({ id: oauthTokens.id });
+    await tx
+      .delete(oauthCodes)
+      .where(and(eq(oauthCodes.clientId, clientId), inWorkspace(oauthCodes, scope)));
+    if (!dropped.length) return;
+    await tx
+      .delete(oauthClients)
+      .where(
+        and(
+          eq(oauthClients.clientId, clientId),
+          sql`not exists (select 1 from ${oauthTokens} where ${oauthTokens.clientId} = ${clientId})`,
+          sql`not exists (select 1 from ${oauthCodes} where ${oauthCodes.clientId} = ${clientId})`,
+        ),
+      );
+  });
 }

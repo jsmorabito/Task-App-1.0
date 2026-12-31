@@ -1,6 +1,6 @@
 import { desc, eq } from 'drizzle-orm';
 import { schema, type Executor } from '../db';
-import type { Actor } from './actor';
+import { credit, type Actor } from './actor';
 import {
   diffSnapshots,
   sameValue,
@@ -21,7 +21,7 @@ const { issues, issueHistory } = schema;
 const COALESCE_MS = 5 * 60_000;
 
 /** The same person through the same thing: only then do two changes merge or cancel out. */
-const sameActor = (row: Actor, actor: Actor) =>
+const sameActor = (row: Pick<Actor, 'source' | 'userId'>, actor: Actor) =>
   row.source === actor.source && row.userId === actor.userId;
 
 /** The issue's current values, as the history records them. */
@@ -70,12 +70,14 @@ export async function recordChanges(
 }
 
 export async function recordCreated(ex: Executor, issueId: string, actor: Actor) {
-  await ex.insert(issueHistory).values({ issueId, field: 'created', ...actor });
+  await ex.insert(issueHistory).values({ issueId, field: 'created', ...credit(actor) });
 }
 
 /** Moved to the trash. `at` is the issue's `deletedAt`, so the two match exactly. */
 export async function recordDeleted(ex: Executor, issueId: string, actor: Actor, at: Date) {
-  await ex.insert(issueHistory).values({ issueId, field: 'deleted', ...actor, createdAt: at });
+  await ex
+    .insert(issueHistory)
+    .values({ issueId, field: 'deleted', ...credit(actor), createdAt: at });
 }
 
 /** Out of the trash. Undoing one's own delete within the burst window erases both instead. */
@@ -95,7 +97,9 @@ export async function recordRestored(ex: Executor, issueId: string, actor: Actor
     await ex.delete(issueHistory).where(eq(issueHistory.id, last.id));
     return;
   }
-  await ex.insert(issueHistory).values({ issueId, field: 'restored', ...actor, createdAt: now });
+  await ex
+    .insert(issueHistory)
+    .values({ issueId, field: 'restored', ...credit(actor), createdAt: now });
 }
 
 /** A resource linked (`from` null) or removed (`to` null). Removing a link one just added erases both. */
@@ -124,9 +128,14 @@ export async function recordLink(
       return;
     }
   }
-  await ex
-    .insert(issueHistory)
-    .values({ issueId, field: 'link', from: change.from, to: change.to, ...actor, createdAt: now });
+  await ex.insert(issueHistory).values({
+    issueId,
+    field: 'link',
+    from: change.from,
+    to: change.to,
+    ...credit(actor),
+    createdAt: now,
+  });
 }
 
 /**
@@ -163,7 +172,7 @@ export async function recordRelation(
     field: 'relation',
     from: change.from,
     to: change.to,
-    ...actor,
+    ...credit(actor),
     createdAt: now,
   });
 }
@@ -203,7 +212,7 @@ async function record(ex: Executor, issueId: string, entry: HistoryEntry, actor:
     field: entry.field,
     from: entry.from,
     to: entry.to,
-    ...actor,
+    ...credit(actor),
     createdAt: now,
   });
 }

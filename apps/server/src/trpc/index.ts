@@ -20,7 +20,7 @@ import { triageRouter } from './routers/triage';
 import { triageRuleRouter } from './routers/triage-rules';
 import { labelRouter, stateRouter, teamRouter } from './routers/team';
 import { userRouter } from './routers/user';
-import { ownerProcedure, procedure, router } from './trpc';
+import { serverOwnerProcedure, procedure, router } from './trpc';
 
 export const appRouter = router({
   team: teamRouter,
@@ -45,7 +45,7 @@ export const appRouter = router({
   agent: agentRouter,
   user: userRouter,
   /** Settings shows the subscribe URL. It holds a secret with no person attached, so owner only. */
-  calendar: router({ feed: ownerProcedure.query(() => calendarFeed()) }),
+  calendar: router({ feed: serverOwnerProcedure.query(() => calendarFeed()) }),
   ai: router({
     parseQuickAdd: procedure
       .input(z.object({ text: z.string().trim().min(1) }))

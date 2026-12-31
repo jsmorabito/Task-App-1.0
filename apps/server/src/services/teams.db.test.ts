@@ -23,13 +23,16 @@ test(
     await runMigrations();
     // Unique keys per run, so the test can be re-run against the same scratch database.
     const k = (p: string) => `${p}${Math.floor(Math.random() * 900 + 100)}`.slice(0, 5);
-    const parent = await createTeam({ key: k('P'), name: 'Parent' });
-    const child = await createTeam({ key: k('C'), name: 'Child', parentId: parent.id });
-    const grandchild = await createTeam({ key: k('G'), name: 'Grandchild', parentId: child.id });
+    const parent = await createTeam({ key: k('P'), name: 'Parent' }, USER);
+    const child = await createTeam({ key: k('C'), name: 'Child', parentId: parent.id }, USER);
+    const grandchild = await createTeam(
+      { key: k('G'), name: 'Grandchild', parentId: child.id },
+      USER,
+    );
     const ids = [parent.id, child.id, grandchild.id];
 
     try {
-      const order = (await listTeams()).filter((t) => ids.includes(t.id));
+      const order = (await listTeams(USER)).filter((t) => ids.includes(t.id));
       assert.deepEqual(
         order.map((t) => [t.id, t.depth]),
         [
@@ -76,9 +79,9 @@ test(
       );
 
       // Parent views include sub-teams at any depth, unless asked not to.
-      const inParent = (await listIssues({ teamId: parent.id })).map((i) => i.id);
+      const inParent = (await listIssues({ teamId: parent.id }, USER)).map((i) => i.id);
       assert.ok(inParent.includes(onParent.id) && inParent.includes(onChild.id));
-      const onlyParent = await listIssues({ teamKey: parent.key, includeSubTeams: false });
+      const onlyParent = await listIssues({ teamKey: parent.key, includeSubTeams: false }, USER);
       assert.deepEqual(
         onlyParent.map((i) => i.id),
         [onParent.id],
@@ -88,27 +91,30 @@ test(
       // parent's labels — the one it uses becomes its own copy, the parent's issue keeps the
       // original.
       await updateTeam({ id: child.id, parentId: null }, USER);
-      const after = await getIssue(onChild.id);
+      const after = await getIssue(onChild.id, USER);
       const copy = after.labels.find((l) => l.name === 'shared')!;
       assert.equal(copy.teamId, grandchild.id);
       assert.notEqual(copy.id, shared.id);
       assert.equal(copy.color, shared.color);
-      assert.equal((await getIssue(onParent.id)).labels[0]!.id, shared.id);
+      assert.equal((await getIssue(onParent.id, USER)).labels[0]!.id, shared.id);
       const [templateLabel] = await db
         .select()
         .from(schema.recurringIssueLabels)
         .where(eq(schema.recurringIssueLabels.recurringIssueId, template.id));
       assert.equal(templateLabel!.labelId, copy.id);
-      await deleteRecurringIssue(template.id);
+      await deleteRecurringIssue(template.id, USER);
 
       // Depth cap: five levels. Re-nested, the hierarchy is P > C > G > L4 > L5.
       await updateTeam({ id: child.id, parentId: parent.id }, USER);
-      const l4 = await createTeam({ key: k('D'), name: 'L4', parentId: grandchild.id });
+      const l4 = await createTeam({ key: k('D'), name: 'L4', parentId: grandchild.id }, USER);
       ids.push(l4.id);
-      const l5 = await createTeam({ key: k('E'), name: 'L5', parentId: l4.id });
+      const l5 = await createTeam({ key: k('E'), name: 'L5', parentId: l4.id }, USER);
       ids.push(l5.id);
-      await assert.rejects(createTeam({ key: k('F'), name: 'L6', parentId: l5.id }), /5 levels/);
-      const top = await createTeam({ key: k('T'), name: 'Top' });
+      await assert.rejects(
+        createTeam({ key: k('F'), name: 'L6', parentId: l5.id }, USER),
+        /5 levels/,
+      );
+      const top = await createTeam({ key: k('T'), name: 'Top' }, USER);
       ids.push(top.id);
       await assert.rejects(updateTeam({ id: parent.id, parentId: top.id }, USER), /5 levels/);
       await updateTeam({ id: l4.id, parentId: top.id }, USER); // L4 > L5 under Top: 3 levels, fine
@@ -119,7 +125,7 @@ test(
       const used = (await createIssue({ teamId: parent.id, title: 'e', labels: [name] }, USER))
         .labels[0]!;
       await db.update(schema.labels).set({ color: '#123456' }).where(eq(schema.labels.id, used.id));
-      const offered = await listLabelsFor(db, top.id);
+      const offered = await listLabelsFor(db, top.id, USER);
       assert.deepEqual(
         offered.filter((l) => l.name === name).map((l) => l.id),
         [used.id],

@@ -18,7 +18,7 @@ function addDays(iso: string, days: number) {
 }
 
 // A date far enough in the future that `createRecurringIssue`'s own opportunistic
-// `runDueRecurringIssues()` call never touches it, so tests that care about *scheduling*
+// `runDueRecurringIssuesEverywhere()` call never touches it, so tests that care about *scheduling*
 // (not spawning) can create a template without an immediate spawn racing their assertions.
 const FAR_FUTURE = '2099-01-01';
 
@@ -39,7 +39,7 @@ test(
       updateRecurringIssue,
       deleteRecurringIssue,
       listRecurringIssues,
-      runDueRecurringIssues,
+      runDueRecurringIssuesEverywhere,
     } = await import('./recurring-issues');
 
     // Backdates a template's `nextRunAt` directly (bypassing the service layer, so it never
@@ -49,12 +49,12 @@ test(
       db.update(schema.recurringIssues).set({ nextRunAt }).where(eq(schema.recurringIssues.id, id));
 
     await runMigrations();
-    await ensureDefaultTeam();
-    const [team] = await listTeams();
+    await ensureDefaultTeam(USER);
+    const [team] = await listTeams(USER);
 
-    const project = await createProject({ name: 'Recurring test' });
-    const otherProject = await createProject({ name: 'Other project' });
-    const milestone = await createMilestone({ projectId: project.id, name: 'M1' });
+    const project = await createProject({ name: 'Recurring test' }, USER);
+    const otherProject = await createProject({ name: 'Other project' }, USER);
+    const milestone = await createMilestone({ projectId: project.id, name: 'M1' }, USER);
     // The service's own "today" (local calendar), not toISOString(): that is UTC, a day ahead in the
     // evening west of Greenwich, which made "due today" a future date and nothing spawned.
     const { todayISO } = await import('../lib/dates');
@@ -81,10 +81,10 @@ test(
       assert.equal(minimal.active, true);
       assert.equal(minimal.nextRunAt, FAR_FUTURE);
       assert.equal(minimal.description, null);
-      await deleteRecurringIssue(minimal.id);
+      await deleteRecurringIssue(minimal.id, USER);
 
       // Mismatched project/milestone: rejected, nothing created.
-      const countBefore = (await listRecurringIssues()).length;
+      const countBefore = (await listRecurringIssues(USER)).length;
       await assert.rejects(
         () =>
           createRecurringIssue(
@@ -101,7 +101,7 @@ test(
           ),
         /not in project/,
       );
-      assert.equal((await listRecurringIssues()).length, countBefore);
+      assert.equal((await listRecurringIssues(USER)).length, countBefore);
 
       // Pause/resume doesn't backfill: nextRunAt jumps to today, not left in the past. Created
       // future-dated, then backdated directly so creation itself doesn't spawn anything.
@@ -122,13 +122,13 @@ test(
       // Resuming jumps to today and (since it's now due and active) spawns immediately, advancing
       // past today by one more interval — either way, never left in the past.
       assert.ok(resumed.nextRunAt >= today, `expected ${resumed.nextRunAt} >= ${today}`);
-      await deleteRecurringIssue(stale.id);
+      await deleteRecurringIssue(stale.id, USER);
 
       // Spawning: due, not due, long-overdue (catch up by exactly one interval), and inactive. All
       // created future-dated first — every create/update below performs its own opportunistic
-      // `runDueRecurringIssues()` sweep of the *whole* table, so backdating one row before another
+      // `runDueRecurringIssuesEverywhere()` sweep of the *whole* table, so backdating one row before another
       // template is created would let that other create's sweep process it early. Backdating only
-      // after every create/update is done means only the explicit `runDueRecurringIssues()` call
+      // after every create/update is done means only the explicit `runDueRecurringIssuesEverywhere()` call
       // below triggers the spawns under test.
       const due = await createRecurringIssue(
         {
@@ -182,13 +182,13 @@ test(
       await backdate(longOverdue.id, '2020-01-01');
       await backdate(inactive.id, '2020-01-01');
 
-      await runDueRecurringIssues();
+      await runDueRecurringIssuesEverywhere();
 
-      const templates = await listRecurringIssues();
+      const templates = await listRecurringIssues(USER);
       const afterDue = templates.find((r) => r.id === due.id)!;
       assert.equal(afterDue.nextRunAt, addDays(today, 2));
 
-      const spawned = await listIssues({ query: t('Due template') });
+      const spawned = await listIssues({ query: t('Due template') }, USER);
       assert.equal(spawned.length, 1);
       assert.equal(spawned[0]!.description, 'stamped body');
       assert.equal(spawned[0]!.priority, 2);
@@ -199,7 +199,7 @@ test(
         spawned[0]!.labels.map((l) => l.name),
         ['chore'],
       );
-      const spawnedDetail = await getIssue(spawned[0]!.identifier);
+      const spawnedDetail = await getIssue(spawned[0]!.identifier, USER);
       assert.equal(spawnedDetail.history[0]?.source, 'recurring');
 
       const afterNotYetDue = templates.find((r) => r.id === notYetDue.id)!;
@@ -213,12 +213,12 @@ test(
       assert.equal(afterInactive.nextRunAt, '2020-01-01'); // untouched: still inactive
 
       // Delete: template gone, its spawned issue stays.
-      await deleteRecurringIssue(due.id);
+      await deleteRecurringIssue(due.id, USER);
       assert.equal(
-        (await listRecurringIssues()).some((r) => r.id === due.id),
+        (await listRecurringIssues(USER)).some((r) => r.id === due.id),
         false,
       );
-      const stillThere = await getIssue(spawned[0]!.identifier);
+      const stillThere = await getIssue(spawned[0]!.identifier, USER);
       assert.equal(stillThere.title, t('Due template'));
     } finally {
       // Issues spawned from the templates (they outlive their template), then the templates.
@@ -226,7 +226,7 @@ test(
       await db.delete(schema.recurringIssues).where(like(schema.recurringIssues.title, `% ${run}`));
       for (const p of [project, otherProject]) {
         await deleteProject(p.id, USER);
-        await purgeProject(p.id);
+        await purgeProject(p.id, USER);
       }
     }
     await pool.end();

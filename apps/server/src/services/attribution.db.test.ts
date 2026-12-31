@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { via } from '../test-actors';
+import { USER, via } from '../test-actors';
+import { FIRST_WORKSPACE } from './scope';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -35,24 +36,30 @@ test(
     const join = async (name: string) => {
       const [user] = await db
         .insert(schema.users)
-        .values({ email: `${name}-${suffix}@example.com`, role: 'member' })
+        .values({ email: `${name}-${suffix}@example.com` })
         .returning();
+      await db
+        .insert(schema.memberships)
+        .values({ ...FIRST_WORKSPACE, userId: user!.id, role: 'member' });
       const [assignee] = await db
         .insert(schema.assignees)
-        .values({ kind: 'person', name: `${name} ${suffix}`, userId: user!.id })
+        .values({ ...FIRST_WORKSPACE, kind: 'person', name: `${name} ${suffix}`, userId: user!.id })
         .returning();
       return { id: user!.id, name: assignee!.name, assigneeId: assignee!.id };
     };
     const ana = await join('Ana');
     const sam = await join('Sam');
     const [asAna, asSam] = [via('user', ana.id), via('user', sam.id)];
-    const team = await createTeam({ key: `A${suffix.slice(-4)}`, name: `Attr ${suffix}` });
+    const team = await createTeam({ key: `A${suffix.slice(-4)}`, name: `Attr ${suffix}` }, USER);
     const create = (title: string, actor = asAna) =>
       issues.createIssue({ title: `${title} ${suffix}`, teamId: team.id }, actor);
     const rows = async (id: string, field: string) =>
-      (await issues.getIssue(id)).history.filter((h) => h.field === field);
+      (await issues.getIssue(id, USER)).history.filter((h) => h.field === field);
     const caller = (user: { id: string; name: string }, role: 'member' | 'admin' = 'member') =>
-      appRouter.createCaller({ authed: true, user: { ...user, email: null, role } });
+      appRouter.createCaller({
+        auth: 'session',
+        person: { ...FIRST_WORKSPACE, ...user, email: null, role, isServerOwner: false },
+      });
 
     await t.test(
       'the person and the source are recorded, and only an id and a name shown',
@@ -61,7 +68,7 @@ test(
         await issues.updateIssue(issue.id, { state: 'Todo' }, asAna);
         await issues.addComment(issue.id, 'hi', asSam);
         await issues.updateIssue(issue.id, { title: `renamed ${suffix}` }, via('mcp', sam.id));
-        const got = await issues.getIssue(issue.id);
+        const got = await issues.getIssue(issue.id, USER);
         assert.deepEqual(got.comments[0]!.by, { id: sam.id, name: sam.name });
         const status = (await rows(issue.id, 'status'))[0]!;
         assert.deepEqual([status.source, status.by?.name], ['user', ana.name]);
@@ -71,18 +78,18 @@ test(
     );
 
     await t.test('a webhook is nobody; Obsidian is the owner', async () => {
-      const hook = await createConnectorContext('generic').upsertIssue({
+      const hook = await createConnectorContext('generic', USER).upsertIssue({
         externalId: `h${suffix}`,
         title: 'hook',
         teamKey: team.key,
       });
       const created = (await rows(hook.identifier, 'created'))[0]!;
       assert.deepEqual([created.source, created.by], ['generic', null]);
-      const note = await createConnectorContext('obsidian').issues.create({
+      const note = await createConnectorContext('obsidian', USER).issues.create({
         title: 'note',
         teamKey: team.key,
       });
-      assert.equal((await rows(note.id, 'created'))[0]!.by?.id, (await ownerUser()).id);
+      assert.equal((await rows(note.id, 'created'))[0]!.by?.id, (await ownerUser(USER)).id);
     });
 
     await t.test('one person’s edits merge; another’s never do', async () => {
@@ -139,8 +146,8 @@ test(
     await t.test(
       'rules and recurring issues assign a colleague, or an owner called Me',
       async () => {
-        await enableTriage(team.id);
-        const owner = await ownerActor('user');
+        await enableTriage(team.id, USER);
+        const owner = await ownerActor('user', USER);
         const [ownerRow] = await db
           .select()
           .from(schema.assignees)
@@ -180,7 +187,7 @@ test(
             },
             owner,
           );
-          const [spawned] = await issues.listIssues({ query: title });
+          const [spawned] = await issues.listIssues({ query: title }, USER);
           assert.equal(spawned?.assignee?.id, id);
           assert.equal((await rows(spawned!.id, 'created'))[0]!.by, null);
         }
@@ -192,7 +199,7 @@ test(
     );
 
     await t.test('only the author or an admin deletes a project comment or update', async () => {
-      const project = await createProject({ name: `P ${suffix}` });
+      const project = await createProject({ name: `P ${suffix}` }, USER);
       const comment = await activity.addProjectComment({ projectId: project.id, body: 'a' }, asAna);
       const update = await activity.postProjectUpdate(
         { projectId: project.id, health: 'on_track', body: '' },
@@ -211,7 +218,7 @@ test(
       );
       await caller(ana).projectActivity.deleteComment({ id: comment.id });
       await caller(sam, 'admin').projectActivity.deleteUpdate({ id: update.id });
-      assert.equal((await activity.listProjectActivity(project.id)).length, 0);
+      assert.equal((await activity.listProjectActivity(project.id, USER)).length, 0);
     });
 
     await t.test('a picture is one’s own; a deactivated person keeps their name', async () => {
@@ -225,10 +232,10 @@ test(
       await assert.rejects(caller(sam).assignee.setMyImage({ image: 'javascript:1' }), /small PNG/);
 
       const issue = await create('gone', asSam);
-      await deactivate(sam.id, { id: ana.id });
+      await deactivate(sam.id, { ...FIRST_WORKSPACE, id: ana.id });
       assert.equal((await rows(issue.id, 'created'))[0]!.by?.name, sam.name);
-      assert.equal(await assignableId(db, sam.assigneeId), null);
-      await deactivate(ana.id, { id: sam.id });
+      assert.equal(await assignableId(db, sam.assigneeId, USER), null);
+      await deactivate(ana.id, { ...FIRST_WORKSPACE, id: sam.id });
     });
   },
 );

@@ -20,7 +20,7 @@ import {
 import { procedure, router } from '../trpc';
 
 export const teamRouter = router({
-  list: procedure.query(() => listTeams()),
+  list: procedure.query(({ ctx }) => listTeams(ctx.actor)),
   create: procedure
     .input(
       z.object({
@@ -30,7 +30,7 @@ export const teamRouter = router({
         parentId: z.uuid().nullish(),
       }),
     )
-    .mutation(({ input }) => createTeam(input)),
+    .mutation(({ ctx, input }) => createTeam(input, ctx.actor)),
   update: procedure
     .input(
       z.object({
@@ -47,20 +47,20 @@ export const teamRouter = router({
 export const stateRouter = router({
   list: procedure
     .input(z.object({ teamId: z.uuid() }))
-    .query(({ input }) => listStates(input.teamId)),
+    .query(({ ctx, input }) => listStates(input.teamId, ctx.actor)),
   // Live issues per status, for team settings (kept out of `list`, which every status picker reads).
   issueCounts: procedure
     .input(z.object({ teamId: z.uuid() }))
-    .query(({ input }) => stateIssueCounts(input.teamId)),
+    .query(({ ctx, input }) => stateIssueCounts(input.teamId, ctx.actor)),
   create: procedure
     .input(z.object({ teamId: z.uuid(), name: z.string(), type: z.enum(STATE_TYPES) }))
-    .mutation(({ input }) => createState(input)),
+    .mutation(({ ctx, input }) => createState(input, ctx.actor)),
   update: procedure
     .input(z.object({ id: z.uuid(), name: z.string() }))
-    .mutation(({ input }) => updateState(input)),
+    .mutation(({ ctx, input }) => updateState(input, ctx.actor)),
   reorder: procedure
     .input(z.object({ teamId: z.uuid(), ids: z.array(z.uuid()) }))
-    .mutation(({ input }) => reorderStates(input)),
+    .mutation(({ ctx, input }) => reorderStates(input, ctx.actor)),
   delete: procedure
     .input(z.object({ id: z.uuid(), replacementId: z.uuid() }))
     .mutation(({ ctx, input }) => deleteState(input, ctx.actor)),
@@ -70,11 +70,11 @@ export const labelRouter = router({
   // The labels offered to the team's issues: its own and its ancestors', then other teams'.
   list: procedure
     .input(z.object({ teamId: z.uuid() }))
-    .query(({ input }) => listLabelsFor(db, input.teamId)),
+    .query(({ ctx, input }) => listLabelsFor(db, input.teamId, ctx.actor)),
   // Team settings: the team's own labels and groups, with issue counts.
   forTeam: procedure
     .input(z.object({ teamId: z.uuid() }))
-    .query(({ input }) => listTeamLabels(input.teamId)),
+    .query(({ ctx, input }) => listTeamLabels(input.teamId, ctx.actor)),
   create: procedure
     .input(
       z.object({
@@ -86,7 +86,7 @@ export const labelRouter = router({
         parentId: z.uuid().nullish(),
       }),
     )
-    .mutation(({ input }) => createLabel(input)),
+    .mutation(({ ctx, input }) => createLabel(input, ctx.actor)),
   update: procedure
     .input(
       z.object({
@@ -97,7 +97,7 @@ export const labelRouter = router({
         parentId: z.uuid().nullable().optional(),
       }),
     )
-    .mutation(({ input }) => updateLabel(input)),
+    .mutation(({ ctx, input }) => updateLabel(input, ctx.actor)),
   delete: procedure
     .input(z.object({ id: z.uuid() }))
     .mutation(({ ctx, input }) => deleteLabel(input.id, ctx.actor)),

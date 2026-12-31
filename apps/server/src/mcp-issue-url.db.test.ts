@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { via } from './test-actors';
+import { USER, via } from './test-actors';
 
 // Opt-in, like the other *.db.test.ts files: TEST_DATABASE_URL must name a test/scratch database.
 const url = process.env.TEST_DATABASE_URL;
@@ -19,15 +19,11 @@ test(
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
     const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
     const { createMcpServer } = await import('./mcp-tools');
-    const { ensureDefaultTeam } = await import('./services/teams');
+    const { ensureDefaultTeam, listTeams } = await import('./services/teams');
 
     await runMigrations();
-    await ensureDefaultTeam();
-    const [team] = await db
-      .select()
-      .from(schema.teams)
-      .where(eq(schema.teams.kind, 'team'))
-      .limit(1);
+    await ensureDefaultTeam(USER);
+    const [team] = (await listTeams(USER)).filter((x) => x.kind === 'team');
     if (!team) throw new Error('no team');
 
     const [a, b] = InMemoryTransport.createLinkedPair();

@@ -4,13 +4,18 @@ import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
+import type { Scope } from './scope';
+import { inWorkspace, ofWorkspaceTeam } from './scoped';
 import { ancestry } from './team-tree';
 
 const { labels, teams, issues, issueLabels, recurringIssues, recurringIssueLabels } = schema;
 
 /** The teams whose labels `teamId`'s issues can use: itself, then its ancestors (nearest first). */
-export async function labelTeamIds(ex: Executor, teamId: string) {
-  const all = await ex.select({ id: teams.id, parentId: teams.parentId }).from(teams);
+export async function labelTeamIds(ex: Executor, teamId: string, scope: Scope) {
+  const all = await ex
+    .select({ id: teams.id, parentId: teams.parentId })
+    .from(teams)
+    .where(inWorkspace(teams, scope));
   return ancestry(all, teamId).map((t) => t.id);
 }
 
@@ -20,11 +25,15 @@ export async function labelTeamIds(ex: Executor, teamId: string) {
  * used elsewhere can be picked here too (picking one gives the team its own copy). One label per
  * name, ignoring case; sorted by name.
  */
-export async function listLabelsFor(ex: Executor, teamId: string) {
-  const chain = await labelTeamIds(ex, teamId);
+export async function listLabelsFor(ex: Executor, teamId: string, scope: Scope) {
+  const chain = await labelTeamIds(ex, teamId, scope);
   const rank = (t: string) => (chain.includes(t) ? chain.indexOf(t) : chain.length);
   // Ordered by id so ties (other teams' labels) resolve the same way `labelIdsFor` copies them.
-  const all = await ex.select().from(labels).orderBy(asc(labels.id));
+  const all = await ex
+    .select()
+    .from(labels)
+    .where(ofWorkspaceTeam(labels.teamId, scope))
+    .orderBy(asc(labels.id));
   const byName = new Map<string, (typeof all)[number]>();
   for (const label of all.toSorted((a, b) => rank(a.teamId) - rank(b.teamId))) {
     const key = label.name.toLowerCase();
@@ -81,11 +90,12 @@ export async function labelIdsFor(
   ex: Executor,
   teamId: string,
   names: string[],
+  scope: Scope,
   { groups = 'refuse' }: { groups?: 'refuse' | 'skip' } = {},
 ) {
   const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
   if (!unique.length) return [];
-  const chain = await labelTeamIds(ex, teamId);
+  const chain = await labelTeamIds(ex, teamId, scope);
   const found = await ex
     .select()
     .from(labels)
@@ -101,7 +111,13 @@ export async function labelIdsFor(
     const elsewhere = await ex
       .select()
       .from(labels)
-      .where(and(inArray(labels.name, missing), eq(labels.isGroup, false)))
+      .where(
+        and(
+          inArray(labels.name, missing),
+          eq(labels.isGroup, false),
+          ofWorkspaceTeam(labels.teamId, scope),
+        ),
+      )
       .orderBy(asc(labels.id));
     const source = new Map<string, Label>();
     for (const l of elsewhere) if (!source.has(l.name)) source.set(l.name, l);
@@ -140,9 +156,9 @@ export function keepOnePerGroup<T extends { parentId: string | null }>(resolved:
  * swapped for a copy owned by the team itself (same name and color), so no issue loses a label.
  * Labels nobody uses simply stop being offered. Names don't change, so there's no history entry.
  */
-export async function detachInheritedLabels(ex: Executor, teamIds: string[]) {
+export async function detachInheritedLabels(ex: Executor, teamIds: string[], scope: Scope) {
   for (const teamId of teamIds) {
-    const chain = await labelTeamIds(ex, teamId);
+    const chain = await labelTeamIds(ex, teamId, scope);
     const onIssues = await ex
       .select({ ownerId: issueLabels.issueId, label: labels })
       .from(issueLabels)
@@ -195,11 +211,11 @@ export async function detachInheritedLabels(ex: Executor, teamIds: string[]) {
  * name, each with the number of live issues using it — any team's, since sub-teams use their
  * ancestors' labels — and when it was last applied to one of them. A group's are its labels'.
  */
-export async function listTeamLabels(teamId: string) {
+export async function listTeamLabels(teamId: string, scope: Scope) {
   const own = await db
     .select()
     .from(labels)
-    .where(eq(labels.teamId, teamId))
+    .where(and(eq(labels.teamId, teamId), ofWorkspaceTeam(labels.teamId, scope)))
     .orderBy(asc(sql`lower(${labels.name})`));
   const counts = own.length
     ? await db
@@ -273,24 +289,33 @@ function assertGroup(team: Label[], parentId: string) {
   return group;
 }
 
-async function labelById(ex: Executor, id: string) {
-  const [label] = await ex.select().from(labels).where(eq(labels.id, id));
+async function labelById(ex: Executor, id: string, scope: Scope) {
+  const [label] = await ex
+    .select()
+    .from(labels)
+    .where(and(eq(labels.id, id), ofWorkspaceTeam(labels.teamId, scope)));
   if (!label) throw new NotFoundError('Unknown label');
   return label;
 }
 
 /** A label (in `parentId`'s group, if given) or, with `isGroup`, an empty label group. */
-export async function createLabel(input: {
-  teamId: string;
-  name: string;
-  color?: string;
-  description?: string | null;
-  isGroup?: boolean;
-  parentId?: string | null;
-}) {
+export async function createLabel(
+  input: {
+    teamId: string;
+    name: string;
+    color?: string;
+    description?: string | null;
+    isGroup?: boolean;
+    parentId?: string | null;
+  },
+  scope: Scope,
+) {
   const name = cleanLabelName(input.name);
   return db.transaction(async (tx) => {
-    const [team] = await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, input.teamId));
+    const [team] = await tx
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(eq(teams.id, input.teamId), inWorkspace(teams, scope)));
     if (!team) throw new BadRequestError('Unknown team');
     const own = await lockedLabels(tx, input.teamId);
     assertLabelNameFree(own, name);
@@ -319,15 +344,18 @@ export async function createLabel(input: {
  * announces the label's live issues, so Obsidian rewrites their notes' `labels:`; issues refer to
  * labels by id and history by name snapshots, so nothing else changes.
  */
-export async function updateLabel(input: {
-  id: string;
-  name?: string;
-  color?: string;
-  description?: string | null;
-  parentId?: string | null;
-}) {
+export async function updateLabel(
+  input: {
+    id: string;
+    name?: string;
+    color?: string;
+    description?: string | null;
+    parentId?: string | null;
+  },
+  scope: Scope,
+) {
   return db.transaction(async (tx) => {
-    const current = await labelById(tx, input.id);
+    const current = await labelById(tx, input.id, scope);
     const own = await lockedLabels(tx, current.teamId);
     const set: Partial<Label> = {};
     if (input.name !== undefined) {
@@ -369,7 +397,7 @@ export async function updateLabel(input: {
         .from(issueLabels)
         .innerJoin(issues, eq(issues.id, issueLabels.issueId))
         .where(and(eq(issueLabels.labelId, current.id), isNull(issues.deletedAt)));
-      for (const { id } of affected) await notifyIssue(tx, { type: 'upsert', id });
+      for (const { id } of affected) await notifyIssue(tx, { type: 'upsert', id }, scope);
     }
     return updated!;
   });
@@ -381,7 +409,7 @@ export async function updateLabel(input: {
  */
 export async function deleteLabel(id: string, actor: Actor) {
   await db.transaction(async (tx) => {
-    const current = await labelById(tx, id);
+    const current = await labelById(tx, id, actor);
     await lockedLabels(tx, current.teamId);
     if (current.isGroup) {
       await tx.update(labels).set({ parentId: null }).where(eq(labels.parentId, current.id));
@@ -398,7 +426,7 @@ export async function deleteLabel(id: string, actor: Actor) {
           .where(and(eq(issueLabels.issueId, issue.id), eq(issueLabels.labelId, current.id)));
         await tx.update(issues).set({ updatedAt: new Date() }).where(eq(issues.id, issue.id));
         await recordChanges(tx, issue.id, before, actor);
-        if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
+        if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id }, actor);
       }
     }
     await tx.delete(labels).where(eq(labels.id, current.id));

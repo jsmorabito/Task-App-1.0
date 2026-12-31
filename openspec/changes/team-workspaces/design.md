@@ -20,7 +20,7 @@ See `proposal.md` for motivation. What in the code shapes the approach:
 
 **Non-Goals:**
 
-- Tenant isolation. There is one workspace, so no `workspace_id`.
+- Tenant isolation. PRs 1 and 2 assume one workspace. `multiple-workspaces` adds `workspace_id` before PR 3.
 - A general permission system. There are three roles and a short list of admin-only operations.
 
 ## Decisions
@@ -129,18 +129,18 @@ _Alternative:_ everyone hears about everything. Simple, but unusable beyond two 
 | `favorites`                                                             | `user_id` not null; each unique constraint becomes `(user_id, target)` |
 | `oauth_codes`, `oauth_tokens`                                           | `user_id` not null                                                     |
 
-All existing rows go to the owner. Every query filters by user, including those that already have an id. Two need particular care:
+These tables already have a `workspace_id` from `multiple-workspaces`. A person has a separate inbox, favorites, checklist and chats in each workspace, so every query filters by both. All existing rows go to the owner of their workspace (chats and connected apps: the server owner). Existing issues are subscribed to by their workspace's owner. Every query filters by user, including those that already have an id. Two need particular care:
 
 - **`createChat`** returns the existing row when an id is taken. The web picks chat ids, so without an ownership check it would return someone else's chat. `/agent/chat` must answer 404 for a chat that isn't the caller's.
 - **OAuth clients** can be shared by two people, so Disconnect deletes the caller's tokens and codes, not the client row.
 
 ### 11. The owner's Claude plan stays the owner's
 
-`AGENT_PROVIDER=claude-code` runs on one person's Claude login. With that provider, the agent chat and new triage suggestions run only for the owner; others see that the agent isn't available to them. With `anthropic` or `openai-compatible`, everyone uses the server's model at the host's cost. The host's raw model errors go to admins only, since they can contain endpoint details.
+`AGENT_PROVIDER=claude-code` runs on one person's Claude login. With that provider, the agent chat and new triage suggestions run only for the server owner; others see that the agent isn't available to them. With `anthropic` or `openai-compatible`, everyone uses the server's model at the host's cost. The host's raw model errors go to admins only, since they can contain endpoint details.
 
 ### 12. Calendar URLs
 
-The token becomes `<userId>.<HMAC(SESSION_SECRET, 'calendar-feed:' + userId)>`, checked against an active account. The owner's existing URL (`CALENDAR_TOKEN` or the old derived token) keeps working. The feed's content doesn't change.
+The token becomes `<userId>.<HMAC(SESSION_SECRET, 'calendar-feed:' + workspaceId + ':' + userId)>`, checked against an active membership. The owner's existing URL (`CALENDAR_TOKEN` or the old derived token) keeps working. The feed's content doesn't change.
 
 ## Risks / Trade-offs
 

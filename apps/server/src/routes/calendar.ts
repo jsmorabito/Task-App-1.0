@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { publicOrigin } from '../lib/public-origin';
+import { FIRST_WORKSPACE } from '../services/scope';
 import { CALENDAR_PATH, checkCalendarToken, renderCalendarFeed } from '../services/calendar';
 
 export const calendarRoutes = new Hono();
@@ -12,7 +13,7 @@ calendarRoutes.get(CALENDAR_PATH, async (c) => {
   }
 
   // Issue links point back at the app.
-  return c.body(await renderCalendarFeed(publicOrigin(c)), 200, {
+  return c.body(await renderCalendarFeed(publicOrigin(c), FIRST_WORKSPACE), 200, {
     'Content-Type': 'text/calendar; charset=utf-8',
     'Content-Disposition': 'inline; filename="task-app.ics"',
     'Cache-Control': 'no-store',

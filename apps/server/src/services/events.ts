@@ -2,8 +2,10 @@ import { EventEmitter } from 'node:events';
 import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import { pgConfig, type Executor } from '../db';
+import type { Scope } from './scope';
 
-export type IssueEvent = { type: 'upsert' | 'deleted'; id: string };
+/** Carries its workspace: a listener acts for one, and must not hear of another's issues. */
+export type IssueEvent = Scope & { type: 'upsert' | 'deleted'; id: string };
 
 const CHANNEL = 'issue_changed';
 
@@ -12,7 +14,12 @@ const CHANNEL = 'issue_changed';
  * come from several processes: the API, the MCP server (Claude), scripts. Postgres delivers a
  * NOTIFY sent inside a transaction only if that transaction commits.
  */
-export async function notifyIssue(ex: Executor, event: IssueEvent) {
+export async function notifyIssue(
+  ex: Executor,
+  { type, id }: Omit<IssueEvent, 'workspaceId'>,
+  { workspaceId }: Scope,
+) {
+  const event: IssueEvent = { type, id, workspaceId };
   await ex.execute(sql`select pg_notify(${CHANNEL}, ${JSON.stringify(event)})`);
 }
 

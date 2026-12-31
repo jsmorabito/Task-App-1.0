@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Role } from '../../services/users';
+import { FIRST_WORKSPACE } from '../../services/scope';
 
-test('agent tRPC router: only the owner opens it, not the API token or anyone else', async () => {
+test('agent tRPC router: only the server owner opens it, not the API token or anyone else', async () => {
   const { agentRouter } = await import('./agent');
-  const as = (role: Role) =>
-    agentRouter.createCaller({ authed: true, user: { id: 'u', name: 'N', email: null, role } });
-  const asToken = agentRouter.createCaller({ authed: true, user: null });
+  const person = (role: 'owner' | 'member', isServerOwner: boolean) => ({
+    ...FIRST_WORKSPACE,
+    id: 'u',
+    name: 'N',
+    email: null,
+    role,
+    isServerOwner,
+  });
+  const as = (...who: Parameters<typeof person>) =>
+    agentRouter.createCaller({ auth: 'session', person: person(...who) });
+  const asToken = agentRouter.createCaller({ auth: 'token', person: person('owner', true) });
   await assert.rejects(() => asToken.status(), /Sign in required/);
-  await assert.rejects(() => as('member').status(), /owner/);
-  await assert.rejects(() => as('admin').list(), /owner/);
-  assert.equal(typeof (await as('owner').status()).configured, 'boolean');
+  await assert.rejects(() => as('member', false).status(), /server owner/);
+  await assert.rejects(() => as('owner', false).list(), /server owner/);
+  assert.equal(typeof (await as('member', true).status()).configured, 'boolean');
 });

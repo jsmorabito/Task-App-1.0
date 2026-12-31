@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, schema, type Executor } from '../db';
-import type { Actor } from './actor';
+import { credit, type Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { getIssuesByIds, resolveIssueRef, updateIssueTx } from './issues';
+import type { Scope } from './scope';
+import { inWorkspace, ofWorkspaceTeam } from './scoped';
 import { activeIntakeTeam, createIntakeTeam, listTeams, resolveState, resolveTeam } from './teams';
 import { createState, deleteStateTx } from './workflow-states';
 
@@ -27,8 +29,11 @@ const triageStateOf = async (ex: Executor, teamId: string) => {
   return state ?? null;
 };
 
-async function regularTeam(ex: Executor, teamId: string) {
-  const [team] = await ex.select().from(teams).where(eq(teams.id, teamId));
+async function regularTeam(ex: Executor, teamId: string, scope: Scope) {
+  const [team] = await ex
+    .select()
+    .from(teams)
+    .where(and(eq(teams.id, teamId), inWorkspace(teams, scope)));
   if (!team) throw new NotFoundError('Unknown team');
   if (team.kind === 'intake') {
     throw new BadRequestError('Turn the workspace triage on or off in Settings');
@@ -39,10 +44,11 @@ async function regularTeam(ex: Executor, teamId: string) {
 // --- Team triage on/off -------------------------------------------------------------------------
 
 /** Turns the team's triage on (a "Triage" status); a no-op when it is already on. */
-export async function enableTriage(teamId: string) {
-  await regularTeam(db, teamId);
+export async function enableTriage(teamId: string, scope: Scope) {
+  await regularTeam(db, teamId, scope);
   return (
-    (await triageStateOf(db, teamId)) ?? createState({ teamId, name: 'Triage', type: 'triage' })
+    (await triageStateOf(db, teamId)) ??
+    createState({ teamId, name: 'Triage', type: 'triage' }, scope)
   );
 }
 
@@ -57,7 +63,7 @@ export async function disableTriage(
   actor: Actor,
 ) {
   await db.transaction(async (tx) => {
-    await regularTeam(tx, teamId);
+    await regularTeam(tx, teamId, actor);
     const triage = await triageStateOf(tx, teamId);
     if (!triage) return;
     const replacementId = replacementStateId ?? (await resolveState(tx, teamId, {})).id;
@@ -68,8 +74,11 @@ export async function disableTriage(
 // --- Workspace triage on/off --------------------------------------------------------------------
 
 /** The intake team (on or off) and whether workspace triage is on. */
-export async function getWorkspaceTriage() {
-  const [team] = await db.select().from(teams).where(eq(teams.kind, 'intake'));
+export async function getWorkspaceTriage(scope: Scope) {
+  const [team] = await db
+    .select()
+    .from(teams)
+    .where(and(inWorkspace(teams, scope), eq(teams.kind, 'intake')));
   return { enabled: !!team && !!(await triageStateOf(db, team.id)), team: team ?? null };
 }
 
@@ -77,13 +86,18 @@ export async function getWorkspaceTriage() {
  * Turns workspace triage on: creates the intake team with `key` the first time, else reuses it
  * (its key and numbering carry over) and gives it back its Triage status.
  */
-export async function enableWorkspaceTriage(input: { key?: string }) {
+export async function enableWorkspaceTriage(input: { key?: string }, scope: Scope) {
   await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('workspace-triage'))`);
-    const [team] = await tx.select().from(teams).where(eq(teams.kind, 'intake'));
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`workspace-triage:${scope.workspaceId}`}))`,
+    );
+    const [team] = await tx
+      .select()
+      .from(teams)
+      .where(and(inWorkspace(teams, scope), eq(teams.kind, 'intake')));
     if (!team) {
       if (!input.key) throw new BadRequestError('Choose an identifier for the workspace triage');
-      await createIntakeTeam(tx, { key: input.key });
+      await createIntakeTeam(tx, { key: input.key }, scope);
       return;
     }
     if (await triageStateOf(tx, team.id)) return;
@@ -99,7 +113,7 @@ export async function enableWorkspaceTriage(input: { key?: string }) {
       position: 0,
     });
   });
-  return getWorkspaceTriage();
+  return getWorkspaceTriage(scope);
 }
 
 /**
@@ -108,7 +122,7 @@ export async function enableWorkspaceTriage(input: { key?: string }) {
  */
 export async function disableWorkspaceTriage(actor: Actor) {
   await db.transaction(async (tx) => {
-    const team = await activeIntakeTeam(tx);
+    const team = await activeIntakeTeam(tx, actor);
     if (!team) return;
     const triage = (await triageStateOf(tx, team.id))!;
     const [waiting] = await tx
@@ -129,14 +143,14 @@ export async function disableWorkspaceTriage(actor: Actor) {
     });
     await deleteStateTx(tx, { id: triage.id, replacementId: canceled.id }, actor);
   });
-  return getWorkspaceTriage();
+  return getWorkspaceTriage(actor);
 }
 
 // --- Actions ------------------------------------------------------------------------------------
 
 /** The issue `ref`, which must be in its team's triage. */
-async function triageIssue(ex: Executor, ref: string) {
-  const id = await resolveIssueRef(ref);
+async function triageIssue(ex: Executor, ref: string, scope: Scope) {
+  const id = await resolveIssueRef(ref, scope);
   const [row] = await ex
     .select({ issue: issues, state: workflowStates, team: teams })
     .from(issues)
@@ -152,7 +166,7 @@ async function triageIssue(ex: Executor, ref: string) {
 
 async function comment(ex: Executor, issueId: string, body: string | undefined, actor: Actor) {
   const text = body?.trim();
-  if (text) await ex.insert(comments).values({ issueId, body: text, ...actor });
+  if (text) await ex.insert(comments).values({ issueId, body: text, ...credit(actor) });
 }
 
 /**
@@ -166,7 +180,7 @@ export async function acceptIssue(
   actor: Actor,
 ) {
   const id = await db.transaction(async (tx) => {
-    const { issue, team } = await triageIssue(tx, ref);
+    const { issue, team } = await triageIssue(tx, ref, actor);
     if (team.kind === 'intake' || (input.teamKey && input.teamKey.toUpperCase() !== team.key)) {
       if (!input.teamKey) throw new BadRequestError('Choose the team to accept it into');
       return routeTx(tx, issue.id, { teamKey: input.teamKey, accept: true }, input.comment, actor);
@@ -176,13 +190,13 @@ export async function acceptIssue(
     await comment(tx, issue.id, input.comment, actor);
     return issue.id;
   });
-  return (await getIssuesByIds([id]))[0]!;
+  return (await getIssuesByIds([id], actor))[0]!;
 }
 
 /** Declines a triage issue: its team's first canceled status, with an optional comment. */
 export async function declineIssue(ref: string, input: { comment?: string } = {}, actor: Actor) {
   const id = await db.transaction(async (tx) => {
-    const { issue, team } = await triageIssue(tx, ref);
+    const { issue, team } = await triageIssue(tx, ref, actor);
     const [canceled] = await tx
       .select()
       .from(workflowStates)
@@ -193,7 +207,7 @@ export async function declineIssue(ref: string, input: { comment?: string } = {}
     await comment(tx, issue.id, input.comment, actor);
     return issue.id;
   });
-  return (await getIssuesByIds([id]))[0]!;
+  return (await getIssuesByIds([id], actor))[0]!;
 }
 
 /**
@@ -207,7 +221,7 @@ export async function routeIssue(
   actor: Actor,
 ) {
   const id = await db.transaction(async (tx) => {
-    const { issue } = await triageIssue(tx, ref);
+    const { issue } = await triageIssue(tx, ref, actor);
     return routeTx(
       tx,
       issue.id,
@@ -216,7 +230,7 @@ export async function routeIssue(
       actor,
     );
   });
-  return (await getIssuesByIds([id]))[0]!;
+  return (await getIssuesByIds([id], actor))[0]!;
 }
 
 async function routeTx(
@@ -226,7 +240,7 @@ async function routeTx(
   body: string | undefined,
   actor: Actor,
 ) {
-  const target = await resolveTeam(tx, { teamKey: input.teamKey });
+  const target = await resolveTeam(tx, { teamKey: input.teamKey }, actor);
   if (target.kind === 'intake') throw new BadRequestError('Route it to a team');
   const triage = await triageStateOf(tx, target.id);
   const state = !input.accept && triage ? triage : await resolveState(tx, target.id, {});
@@ -236,29 +250,29 @@ async function routeTx(
 }
 
 /** Hides a triage issue from the queue until `until`, or until something newer happens to it. */
-export async function snoozeIssue(ref: string, until: Date) {
+export async function snoozeIssue(ref: string, until: Date, scope: Scope) {
   if (!(until.getTime() > Date.now()))
     throw new BadRequestError('Snooze until a time in the future');
   await db.transaction(async (tx) => {
-    const { issue } = await triageIssue(tx, ref);
+    const { issue } = await triageIssue(tx, ref, scope);
     await tx
       .update(issues)
       .set({ triageSnoozedUntil: until, triageSnoozedAt: new Date() })
       .where(eq(issues.id, issue.id));
     // No history row (that would wake it), but listeners still hear of the change.
-    await notifyIssue(tx, { type: 'upsert', id: issue.id });
+    await notifyIssue(tx, { type: 'upsert', id: issue.id }, scope);
   });
 }
 
-export async function unsnoozeIssue(ref: string) {
+export async function unsnoozeIssue(ref: string, scope: Scope) {
   await db.transaction(async (tx) => {
-    const { issue } = await triageIssue(tx, ref);
+    const { issue } = await triageIssue(tx, ref, scope);
     await tx
       .update(issues)
       .set({ triageSnoozedUntil: null, triageSnoozedAt: null })
       .where(eq(issues.id, issue.id));
     // No history row (that would wake it), but listeners still hear of the change.
-    await notifyIssue(tx, { type: 'upsert', id: issue.id });
+    await notifyIssue(tx, { type: 'upsert', id: issue.id }, scope);
   });
 }
 
@@ -281,13 +295,14 @@ const stillSnoozed = sql<boolean>`(
   )
 )`;
 
-async function triageRows(filter: { teamId?: string; includeSnoozed?: boolean }) {
+async function triageRows(filter: { teamId?: string; includeSnoozed?: boolean }, scope: Scope) {
   return db
     .select({ id: issues.id, teamId: issues.teamId, snoozed: stillSnoozed })
     .from(issues)
     .innerJoin(workflowStates, eq(workflowStates.id, issues.stateId))
     .where(
       and(
+        inWorkspace(issues, scope),
         eq(workflowStates.type, 'triage'),
         isNull(issues.deletedAt),
         filter.teamId ? eq(issues.teamId, filter.teamId) : undefined,
@@ -302,10 +317,20 @@ async function triageRows(filter: { teamId?: string; includeSnoozed?: boolean })
  * The triage queues, newest first: one group per team with triage on — the workspace triage's
  * (unrouted) first, then the teams in hierarchy order, empty ones included — or just `teamKey`'s.
  */
-export async function listTriage(filter: { teamKey?: string; includeSnoozed?: boolean } = {}) {
-  const team = filter.teamKey ? await resolveTeam(db, { teamKey: filter.teamKey }) : null;
-  const rows = await triageRows({ teamId: team?.id, includeSnoozed: filter.includeSnoozed });
-  const presented = new Map((await getIssuesByIds(rows.map((r) => r.id))).map((i) => [i.id, i]));
+export async function listTriage(
+  filter: { teamKey?: string; includeSnoozed?: boolean },
+  scope: Scope,
+) {
+  const team = filter.teamKey ? await resolveTeam(db, { teamKey: filter.teamKey }, scope) : null;
+  const rows = await triageRows({ teamId: team?.id, includeSnoozed: filter.includeSnoozed }, scope);
+  const presented = new Map(
+    (
+      await getIssuesByIds(
+        rows.map((r) => r.id),
+        scope,
+      )
+    ).map((i) => [i.id, i]),
+  );
   const snoozed = new Map(rows.map((r) => [r.id, r.snoozed]));
 
   const triageTeams = new Set(
@@ -313,13 +338,15 @@ export async function listTriage(filter: { teamKey?: string; includeSnoozed?: bo
       await db
         .select({ teamId: workflowStates.teamId })
         .from(workflowStates)
-        .where(eq(workflowStates.type, 'triage'))
+        .where(
+          and(eq(workflowStates.type, 'triage'), ofWorkspaceTeam(workflowStates.teamId, scope)),
+        )
     ).map((s) => s.teamId),
   );
-  const intake = await activeIntakeTeam(db);
+  const intake = await activeIntakeTeam(db, scope);
   const order = [
     ...(intake ? [{ ...intake, depth: 0 }] : []),
-    ...(await listTeams()).filter((t) => triageTeams.has(t.id)),
+    ...(await listTeams(scope)).filter((t) => triageTeams.has(t.id)),
   ].filter((t) => !team || t.id === team.id);
 
   return order.map((t) => ({
@@ -331,21 +358,24 @@ export async function listTriage(filter: { teamKey?: string; includeSnoozed?: bo
 }
 
 /** Waiting (not snoozed) triage issues per team and in all, for the sidebar. */
-export async function triageCounts() {
-  const rows = await triageRows({});
+export async function triageCounts(scope: Scope) {
+  const rows = await triageRows({}, scope);
   const byTeam: Record<string, number> = {};
   for (const r of rows) byTeam[r.teamId] = (byTeam[r.teamId] ?? 0) + 1;
-  const { enabled, team } = await getWorkspaceTriage();
+  const { enabled, team } = await getWorkspaceTriage(scope);
   const teamsWithTriage = await db
     .select({ id: teams.id, key: teams.key })
     .from(teams)
     .where(
-      inArray(
-        teams.id,
-        db
-          .select({ id: workflowStates.teamId })
-          .from(workflowStates)
-          .where(eq(workflowStates.type, 'triage')),
+      and(
+        inWorkspace(teams, scope),
+        inArray(
+          teams.id,
+          db
+            .select({ id: workflowStates.teamId })
+            .from(workflowStates)
+            .where(eq(workflowStates.type, 'triage')),
+        ),
       ),
     );
   return {

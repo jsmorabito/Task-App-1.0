@@ -5,6 +5,8 @@ import { BadRequestError, NotFoundError } from './errors';
 import { recordLink } from './history';
 import { resolveIssueRef } from './issues';
 import { fetchPreview, normalizeUrl } from './link-preview';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import type { AddIssueResourceInput, UpdateIssueResourceInput } from './schemas';
 
 const { issueResources, issues } = schema;
@@ -17,7 +19,7 @@ const { issueResources, issues } = schema;
 export async function addIssueResource(input: AddIssueResourceInput, actor: Actor) {
   const url = normalizeUrl(input.url);
   if (!url) throw new BadRequestError(`Not a link: ${input.url}`);
-  const issueId = await resolveIssueRef(input.ref);
+  const issueId = await resolveIssueRef(input.ref, actor);
   const typed = input.title?.trim() || null;
 
   const [existing] = await db
@@ -26,7 +28,7 @@ export async function addIssueResource(input: AddIssueResourceInput, actor: Acto
     .where(and(eq(issueResources.issueId, issueId), eq(issueResources.url, url)));
   if (existing) {
     if (!typed || typed === existing.title) return existing;
-    return updateIssueResource({ id: existing.id, title: typed });
+    return updateIssueResource({ id: existing.id, title: typed }, actor);
   }
 
   // Read before the transaction: the page can take seconds, and holds no lock meanwhile.
@@ -64,8 +66,8 @@ export async function addIssueResource(input: AddIssueResourceInput, actor: Acto
 }
 
 /** Renames a link; an empty title goes back to showing the URL. */
-export async function updateIssueResource(input: UpdateIssueResourceInput) {
-  await findResource(db, input.id);
+export async function updateIssueResource(input: UpdateIssueResourceInput, scope: Scope) {
+  await findResource(db, input.id, scope);
   const [row] = await db
     .update(issueResources)
     .set({ title: input.title?.trim() || null })
@@ -76,7 +78,7 @@ export async function updateIssueResource(input: UpdateIssueResourceInput) {
 
 export async function removeIssueResource(id: string, actor: Actor) {
   return db.transaction(async (tx) => {
-    const resource = await findResource(tx, id);
+    const resource = await findResource(tx, id, actor);
     await tx.delete(issueResources).where(eq(issueResources.id, id));
     await recordLink(
       tx,
@@ -91,12 +93,12 @@ export async function removeIssueResource(id: string, actor: Actor) {
 }
 
 /** A link, refusing one whose issue is in the trash (it can't be edited there). */
-async function findResource(ex: Executor, id: string) {
+async function findResource(ex: Executor, id: string, scope: Scope) {
   const [row] = await ex
     .select({ resource: issueResources, deletedAt: issues.deletedAt })
     .from(issueResources)
     .innerJoin(issues, eq(issues.id, issueResources.issueId))
-    .where(eq(issueResources.id, id));
+    .where(and(eq(issueResources.id, id), inWorkspace(issues, scope)));
   if (!row) throw new NotFoundError(`Link ${id} not found`);
   if (row.deletedAt) throw new NotFoundError('The issue is in the trash');
   return row.resource;

@@ -1,24 +1,22 @@
-import type {
-  ConnectorContext,
-  ConnectorIssue,
-  ConnectorStatus,
-  IssueChange,
-} from '@task-app/connectors';
-import { eq } from 'drizzle-orm';
+import type { ConnectorContext, ConnectorIssue, ConnectorStatus } from '@task-app/connectors';
+import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { ownerActor, type Actor } from './actor';
 import { NotFoundError } from './errors';
-import { issueEvents } from './events';
+import { issueEvents, type IssueEvent } from './events';
 import { createIssue, getIssue, listAllIssues, updateIssue, upsertFromExternal } from './issues';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 import { createIssueInput, updateIssueInput } from './schemas';
 
 const { connectorState } = schema;
 
 const statuses = new Map<string, ConnectorStatus>();
+const statusKey = (id: string, scope: Scope) => `${scope.workspaceId}:${id}`;
 
 /** Connectors without a long-running part (webhooks) are simply "active". */
-export const getConnectorStatus = (id: string): ConnectorStatus =>
-  statuses.get(id) ?? { state: 'active' };
+export const getConnectorStatus = (id: string, scope: Scope): ConnectorStatus =>
+  statuses.get(statusKey(id, scope)) ?? { state: 'active' };
 
 type IssueLike = {
   id: string;
@@ -49,10 +47,17 @@ const toConnectorIssue = (i: IssueLike): ConnectorIssue => ({
   updatedAt: i.updatedAt,
 });
 
-export function createConnectorContext(connectorId: string): ConnectorContext {
+/** What a connector works with, for one workspace: it only reads, writes and hears of its issues. */
+export function createConnectorContext(
+  connectorId: string,
+  { workspaceId }: Scope,
+): ConnectorContext {
+  const scope: Scope = { workspaceId };
   // Obsidian is the owner editing a note; any other connector acts for nobody.
   const actor = async (): Promise<Actor> =>
-    connectorId === 'obsidian' ? ownerActor(connectorId) : { source: connectorId, userId: null };
+    connectorId === 'obsidian'
+      ? ownerActor(connectorId, scope)
+      : { ...scope, source: connectorId, userId: null };
 
   return {
     upsertIssue: async (input) => upsertFromExternal(input, await actor()),
@@ -61,7 +66,9 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
       const [row] = await db
         .select()
         .from(connectorState)
-        .where(eq(connectorState.connectorId, connectorId));
+        .where(
+          and(inWorkspace(connectorState, scope), eq(connectorState.connectorId, connectorId)),
+        );
       return { config: row?.config ?? {}, cursor: row?.cursor ?? null };
     },
 
@@ -69,13 +76,14 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
       await db
         .insert(connectorState)
         .values({
+          workspaceId,
           connectorId,
           config: patch.config ?? {},
           cursor: patch.cursor ?? null,
           lastSyncedAt: new Date(),
         })
         .onConflictDoUpdate({
-          target: connectorState.connectorId,
+          target: [connectorState.workspaceId, connectorState.connectorId],
           set: {
             ...(patch.config && { config: patch.config }),
             ...(patch.cursor !== undefined && { cursor: patch.cursor }),
@@ -87,16 +95,16 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
     log: (message, meta) => console.log(`[connector:${connectorId}]`, message, meta ?? ''),
 
     env: { ...process.env },
-    setStatus: (status) => void statuses.set(connectorId, status),
+    setStatus: (status) => void statuses.set(statusKey(connectorId, scope), status),
 
     issues: {
       async list(opts) {
-        return (await listAllIssues(opts)).map(toConnectorIssue);
+        return (await listAllIssues(scope, opts)).map(toConnectorIssue);
       },
 
       async get(ref) {
         try {
-          return toConnectorIssue(await getIssue(ref));
+          return toConnectorIssue(await getIssue(ref, scope));
         } catch (err) {
           if (err instanceof NotFoundError) return null;
           throw err;
@@ -118,7 +126,9 @@ export function createConnectorContext(connectorId: string): ConnectorContext {
       },
 
       onChange(handler) {
-        const listener = (change: IssueChange) => handler(change);
+        const listener = ({ type, id, ...event }: IssueEvent) => {
+          if (event.workspaceId === workspaceId) handler({ type, id });
+        };
         issueEvents.on('change', listener);
         return () => void issueEvents.off('change', listener);
       },

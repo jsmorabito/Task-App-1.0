@@ -1,0 +1,54 @@
+# Tasks
+
+## 1. PR A: Scope through the services
+
+No behavior change; its own commit.
+
+- [x] 1.1 Add `Scope`, make `Actor` extend it, and require one of them in every service function that touches workspace data. Give the cross-workspace jobs explicit names. Verify `pnpm typecheck` passes with no default anywhere and all existing tests pass.
+- [x] 1.2 Add one scoped lookup helper per table and use it for every id and identifier that comes from input, nested ones included. Verify by searching for lookups by bare id outside the helpers.
+- [x] 1.3 Carry the workspace on change events, and create connector contexts for one workspace. Verify the Obsidian and generic connector tests pass.
+
+## 2. PR A: Schema and filters
+
+- [x] 2.1 Add `workspaces`, `memberships`, `users.is_server_owner` and `workspace_id` as in design decision 1, run `pnpm db:generate`, and write the backfill by hand. Verify on a copy of a real database that row counts match, no `workspace_id` is null, and each person keeps their role and access.
+- [x] 2.2 Filter every read and write by scope, including raw SQL, identifier history, full-text duplicates, counts, inbox, favorites, checklist and agent chats. Verify with 2.4.
+- [x] 2.3 Read role and access from the membership, split `ownerProcedure` as in decision 5, and make workspace resolution (header, else first) part of the tRPC and `/agent/chat` context. Verify the existing access tests pass, and that an unknown workspace and one you aren't in give the same 404.
+- [x] 2.4 Add the isolation database test: two workspaces with the same team key, names and labels; every tRPC procedure and tool called from one with the other's ids. Verify it fails when a procedure or tool has no case, and when any one filter is removed (six that only narrow already-scoped ids excepted: design decision 2).
+- [x] 2.5 Run recurring issues, trash purge and triage rules with two workspaces in a database test. Verify each row is handled in its own workspace.
+- [x] 2.6 Update CLAUDE.md, then run `pnpm typecheck`, `pnpm test` and the database tests. Check in the browser and over `/mcp` that a one-workspace server is unchanged, signed in with a session from before the migration.
+
+## 3. PR B: Workspaces on the server
+
+- [ ] 3.0 Remove what migration 0034 kept for the previous version, once PR A has run for a while: the `legacy_*` triggers, functions and index, `users.role`, `users.deactivated_at` and every `workspace_id` default. It must ship before a second workspace can be created. Delete `workspaces-migration.db.test.ts`. Verify that an insert without a workspace fails.
+- [ ] 3.1 Create and rename a workspace, with its first team and the creator's name and picture. Verify with a database test, including a taken address and two simultaneous creates.
+- [ ] 3.2 Return a person's workspaces from the session endpoint. Verify a removed membership is missing from it.
+- [ ] 3.3 Make invites belong to a workspace and let an existing account accept with a session or its password. Verify with tests for every "Invite to a workspace" scenario, and that wrong passwords count towards the limits.
+- [ ] 3.4 Remove and restore per workspace, ending sessions only with the last one. Verify both scenarios with a router test.
+- [ ] 3.5 Restrict reset links as in decision 8, when created and when used. Verify with a test for each scenario.
+- [ ] 3.6 Add the server owner's list, suspend and restore. Verify that others are refused, that the response has no content, and that the server owner can't be suspended.
+- [ ] 3.7 Keep `claude-code` out of workspaces the server owner isn't in. Verify with the mock model that no call is made.
+
+## 4. PR B: Workspaces on the web
+
+- [ ] 4.1 Serve the app under `/w/<slug>`, redirect old links and `/`, and add the "no access" page. Verify each "Addresses" scenario in the browser, and that `/join` and `/connect` still open.
+- [ ] 4.2 Build full links with `appUrl()`, and make the tab strip handle the base path. Verify copy link, open in new tab and tab restore from the issue, project, initiative and sidebar menus, and search for remaining `location.origin` uses.
+- [ ] 4.3 Send the workspace on every request, `triage.suggestions` and the agent chat included, and key per-workspace browser storage. Verify the "Two tabs" scenario.
+- [ ] 4.4 Add the switcher and the create dialog on desktop and phone, in both appearances and in Console and Humongous. Verify the switch scenario on both layouts.
+- [ ] 4.5 Add the palette commands. Verify with one workspace and with two.
+- [ ] 4.6 Update the join page, People settings and Profile (what belongs to the workspace, what to the account). Verify by joining with and without an account, and signed in as someone else.
+- [ ] 4.7 Add Settings → Server for the server owner. Verify it is missing for an owner of another workspace.
+- [ ] 4.8 Update the `accounts` delta in `team-workspaces` to match (sign-in, invites, roles, resets, deactivation), and CLAUDE.md. Verify with `openspec validate --all --strict`.
+- [ ] 4.9 Run `pnpm typecheck`, `pnpm test`, the database tests and the web build. Then check in the browser as two people: create a workspace, invite the other, switch, remove them.
+
+## 5. PR C: Webhooks, Obsidian, calendar
+
+- [ ] 5.1 Accept `?workspace=` on webhooks and connector pull, and refuse an unknown one. Verify the webhook scenarios, including one external id in two workspaces.
+- [ ] 5.2 Add `OBSIDIAN_WORKSPACE`. Verify against a scratch vault that another workspace's issue writes no note, and that a wrong value shows an error in Settings and syncs nothing.
+- [ ] 5.3 Give each workspace a calendar address. Verify the old one still works and that tokens don't cross.
+
+## 6. PR C: Claude
+
+- [ ] 6.1 Tie OAuth codes and tokens to a workspace, add the choice to the consent page and the workspace to Settings' list. Verify that a connection from before the upgrade still works without approving again.
+- [ ] 6.2 Serve `/mcp/<slug>` with its own metadata. Verify with a scripted OAuth client, then try two connectors in Claude; if Claude refuses, record it and keep the choice on `/mcp`.
+- [ ] 6.3 Add `WORKSPACE` for the local MCP server and the workspace to issue URLs. Verify a returned `url` opens the right issue.
+- [ ] 6.4 Update CLAUDE.md, the README and `.env.example`, then run `pnpm typecheck`, `pnpm test` and the database tests. Verify Claude, a webhook and a calendar app against two workspaces.

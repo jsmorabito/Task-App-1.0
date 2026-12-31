@@ -4,6 +4,8 @@ import type { Actor } from './actor';
 import { BadRequestError, NotFoundError } from './errors';
 import { notifyIssue } from './events';
 import { recordChanges, snapshotIssue } from './history';
+import type { Scope } from './scope';
+import { inWorkspace, ofWorkspaceTeam } from './scoped';
 
 const { issues, teams, workflowStates } = schema;
 
@@ -25,30 +27,30 @@ export const STATE_TYPES = [
 ] as const;
 const typeRank = (type: StateType) => STATE_TYPES.indexOf(type);
 
-export async function listStates(teamId: string) {
+export async function listStates(teamId: string, scope: Scope) {
   return db
     .select()
     .from(workflowStates)
-    .where(eq(workflowStates.teamId, teamId))
+    .where(and(eq(workflowStates.teamId, teamId), ofWorkspaceTeam(workflowStates.teamId, scope)))
     .orderBy(asc(workflowStates.position));
 }
 
 /** Live (not trashed) issues per status of the team, for team settings. */
-export async function stateIssueCounts(teamId: string) {
+export async function stateIssueCounts(teamId: string, scope: Scope) {
   const rows = await db
     .select({ stateId: issues.stateId, count: sql<number>`count(*)`.mapWith(Number) })
     .from(issues)
-    .where(and(eq(issues.teamId, teamId), isNull(issues.deletedAt)))
+    .where(and(eq(issues.teamId, teamId), inWorkspace(issues, scope), isNull(issues.deletedAt)))
     .groupBy(issues.stateId);
   return Object.fromEntries(rows.map((r) => [r.stateId, r.count])) as Record<string, number>;
 }
 
 /** The team's statuses, locked, so concurrent edits of one team's workflow apply one at a time. */
-const lockedStates = (tx: Executor, teamId: string) =>
+const lockedStates = (tx: Executor, teamId: string, scope: Scope) =>
   tx
     .select()
     .from(workflowStates)
-    .where(eq(workflowStates.teamId, teamId))
+    .where(and(eq(workflowStates.teamId, teamId), ofWorkspaceTeam(workflowStates.teamId, scope)))
     .orderBy(asc(workflowStates.position))
     .for('update');
 
@@ -84,17 +86,23 @@ async function assertEditable(ex: Executor, teamId: string) {
   }
 }
 
-async function stateById(ex: Executor, id: string) {
-  const [state] = await ex.select().from(workflowStates).where(eq(workflowStates.id, id));
+async function stateById(ex: Executor, id: string, scope: Scope) {
+  const [state] = await ex
+    .select()
+    .from(workflowStates)
+    .where(and(eq(workflowStates.id, id), ofWorkspaceTeam(workflowStates.teamId, scope)));
   if (!state) throw new NotFoundError('Unknown status');
   return state;
 }
 
 /** A new status at the end of its type's group. */
-export async function createState(input: { teamId: string; name: string; type: StateType }) {
+export async function createState(
+  input: { teamId: string; name: string; type: StateType },
+  scope: Scope,
+) {
   const name = cleanName(input.name);
   return db.transaction(async (tx) => {
-    const states = await lockedStates(tx, input.teamId);
+    const states = await lockedStates(tx, input.teamId, scope);
     if (states.length === 0) throw new BadRequestError('Unknown team');
     await assertEditable(tx, input.teamId);
     assertNameFree(states, name);
@@ -115,11 +123,11 @@ export async function createState(input: { teamId: string; name: string; type: S
  * Renames a status. Issues and history refer to it by id or by a name snapshot, so nothing else
  * changes; its live issues are announced so Obsidian rewrites their notes' `status:`.
  */
-export async function updateState(input: { id: string; name: string }) {
+export async function updateState(input: { id: string; name: string }, scope: Scope) {
   const name = cleanName(input.name);
   return db.transaction(async (tx) => {
-    const current = await stateById(tx, input.id);
-    const states = await lockedStates(tx, current.teamId);
+    const current = await stateById(tx, input.id, scope);
+    const states = await lockedStates(tx, current.teamId, scope);
     await assertEditable(tx, current.teamId);
     assertNameFree(states, name, current.id);
     const [updated] = await tx
@@ -132,7 +140,7 @@ export async function updateState(input: { id: string; name: string }) {
         .select({ id: issues.id })
         .from(issues)
         .where(and(eq(issues.stateId, input.id), isNull(issues.deletedAt)));
-      for (const { id } of affected) await notifyIssue(tx, { type: 'upsert', id });
+      for (const { id } of affected) await notifyIssue(tx, { type: 'upsert', id }, scope);
     }
     return updated!;
   });
@@ -142,9 +150,9 @@ export async function updateState(input: { id: string; name: string }) {
  * Reorders the team's statuses: `ids` lists each of them once. A status can't leave its type's
  * group — the order is re-sorted by type, keeping `ids`' order within each group.
  */
-export async function reorderStates(input: { teamId: string; ids: string[] }) {
+export async function reorderStates(input: { teamId: string; ids: string[] }, scope: Scope) {
   await db.transaction(async (tx) => {
-    const states = await lockedStates(tx, input.teamId);
+    const states = await lockedStates(tx, input.teamId, scope);
     await assertEditable(tx, input.teamId);
     const byId = new Map(states.map((s) => [s.id, s]));
     if (new Set(input.ids).size !== input.ids.length || input.ids.length !== states.length) {
@@ -167,7 +175,7 @@ export async function reorderStates(input: { teamId: string; ids: string[] }) {
  */
 export async function deleteState(input: { id: string; replacementId: string }, actor: Actor) {
   await db.transaction(async (tx) => {
-    const current = await stateById(tx, input.id);
+    const current = await stateById(tx, input.id, actor);
     await assertEditable(tx, current.teamId);
     await deleteStateTx(tx, input, actor);
   });
@@ -180,8 +188,8 @@ export async function deleteStateTx(
   actor: Actor,
 ) {
   {
-    const current = await stateById(tx, input.id);
-    const states = await lockedStates(tx, current.teamId);
+    const current = await stateById(tx, input.id, actor);
+    const states = await lockedStates(tx, current.teamId, actor);
     if (
       current.type !== 'triage' &&
       !states.some((s) => s.type === current.type && s.id !== current.id)
@@ -218,7 +226,7 @@ export async function deleteStateTx(
         })
         .where(eq(issues.id, issue.id));
       await recordChanges(tx, issue.id, before, actor);
-      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id });
+      if (!issue.deletedAt) await notifyIssue(tx, { type: 'upsert', id: issue.id }, actor);
     }
 
     await tx.delete(workflowStates).where(eq(workflowStates.id, current.id));

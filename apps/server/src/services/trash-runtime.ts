@@ -1,5 +1,5 @@
-import { purgeDeletedIssues, TRASH_RETENTION_DAYS } from './issues';
-import { purgeDeletedProjects } from './projects';
+import { purgeDeletedIssuesEverywhere, TRASH_RETENTION_DAYS } from './issues';
+import { purgeDeletedProjectsEverywhere } from './projects';
 
 // Retention is counted in days, so an hourly check is plenty (and it runs once at boot, so a
 // server that was off for weeks catches up immediately).
@@ -8,18 +8,18 @@ const INTERVAL_MS = 60 * 60_000;
 let timer: ReturnType<typeof setInterval> | undefined;
 
 function run() {
-  purgeDeletedIssues()
+  purgeDeletedIssuesEverywhere()
     .then((n) => {
       if (n)
         console.log(`Deleted ${n} issue(s) in the trash for over ${TRASH_RETENTION_DAYS} days`);
     })
-    .catch((err) => console.error('purgeDeletedIssues failed', err));
-  purgeDeletedProjects()
+    .catch((err) => console.error('purgeDeletedIssuesEverywhere failed', err));
+  purgeDeletedProjectsEverywhere()
     .then((n) => {
       if (n)
         console.log(`Deleted ${n} project(s) in the trash for over ${TRASH_RETENTION_DAYS} days`);
     })
-    .catch((err) => console.error('purgeDeletedProjects failed', err));
+    .catch((err) => console.error('purgeDeletedProjectsEverywhere failed', err));
 }
 
 export function startTrashRuntime() {

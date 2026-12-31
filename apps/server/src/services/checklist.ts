@@ -1,7 +1,9 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema } from '../db';
-import { NotFoundError } from './errors';
+import { BadRequestError, NotFoundError } from './errors';
+import type { Scope } from './scope';
+import { inWorkspace } from './scoped';
 
 const { checklistItems } = schema;
 
@@ -12,43 +14,58 @@ const { checklistItems } = schema;
 
 export const checklistText = z.string().trim().min(1).max(500);
 
-export async function listChecklist() {
+/** What the API returns: not the workspace, which the caller is in already. */
+const { workspaceId: _workspaceId, ...columns } = getTableColumns(checklistItems);
+
+export async function listChecklist(scope: Scope) {
   return db
-    .select()
+    .select(columns)
     .from(checklistItems)
+    .where(inWorkspace(checklistItems, scope))
     .orderBy(asc(checklistItems.createdAt), asc(checklistItems.id));
 }
 
 /** The id may be chosen by the caller, so the web can show the item before the server answers. */
-export async function addChecklistItem(input: { id?: string; text: string }) {
-  const [item] = await db.insert(checklistItems).values(input).onConflictDoNothing().returning();
+export async function addChecklistItem(input: { id?: string; text: string }, scope: Scope) {
+  const [item] = await db
+    .insert(checklistItems)
+    .values({ ...input, workspaceId: scope.workspaceId })
+    .onConflictDoNothing()
+    .returning(columns);
   // Nothing inserted: a retry of an add that already landed.
   if (item) return item;
-  const [existing] = await db.select().from(checklistItems).where(eq(checklistItems.id, input.id!));
+  const [existing] = await db
+    .select(columns)
+    .from(checklistItems)
+    .where(and(eq(checklistItems.id, input.id!), inWorkspace(checklistItems, scope)));
+  if (!existing) throw new BadRequestError('That id is taken');
   return existing;
 }
 
-export async function setChecklistItemDone(id: string, done: boolean) {
+export async function setChecklistItemDone(id: string, done: boolean, scope: Scope) {
   const [item] = await db
     .update(checklistItems)
     .set({ done })
-    .where(eq(checklistItems.id, id))
-    .returning();
+    .where(and(eq(checklistItems.id, id), inWorkspace(checklistItems, scope)))
+    .returning(columns);
   if (!item) throw new NotFoundError('That item no longer exists');
   return item;
 }
 
-export async function updateChecklistItem(id: string, text: string) {
+export async function updateChecklistItem(id: string, text: string, scope: Scope) {
   const [item] = await db
     .update(checklistItems)
     .set({ text })
-    .where(eq(checklistItems.id, id))
-    .returning();
+    .where(and(eq(checklistItems.id, id), inWorkspace(checklistItems, scope)))
+    .returning(columns);
   if (!item) throw new NotFoundError('That item no longer exists');
   return item;
 }
 
 /** Ids rather than "everything done", so only what the owner could see is removed. */
-export async function removeChecklistItems(ids: string[]) {
-  if (ids.length) await db.delete(checklistItems).where(inArray(checklistItems.id, ids));
+export async function removeChecklistItems(ids: string[], scope: Scope) {
+  if (ids.length)
+    await db
+      .delete(checklistItems)
+      .where(and(inArray(checklistItems.id, ids), inWorkspace(checklistItems, scope)));
 }

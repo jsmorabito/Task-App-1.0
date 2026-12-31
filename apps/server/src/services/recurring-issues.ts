@@ -7,6 +7,8 @@ import { NotFoundError } from './errors';
 import { presentDates } from './fuzzy-columns';
 import { createIssueTx, projectFor, projectForMilestone } from './issues';
 import { labelIdsFor } from './labels';
+import type { Scope } from './scope';
+import { ofWorkspaceTeam } from './scoped';
 import {
   createIssueInput,
   type CreateRecurringIssueInput,
@@ -15,7 +17,7 @@ import {
 } from './schemas';
 import { resolveTeam } from './teams';
 
-const { recurringIssues, recurringIssueLabels, labels, assignees } = schema;
+const { recurringIssues, recurringIssueLabels, labels, assignees, teams } = schema;
 
 const listWith = {
   team: true,
@@ -45,11 +47,12 @@ async function setRecurringIssueLabels(
   recurringIssueId: string,
   teamId: string,
   names: string[],
+  scope: Scope,
 ) {
   await ex
     .delete(recurringIssueLabels)
     .where(eq(recurringIssueLabels.recurringIssueId, recurringIssueId));
-  const ids = await labelIdsFor(ex, teamId, names);
+  const ids = await labelIdsFor(ex, teamId, names, scope);
   if (ids.length) {
     await ex
       .insert(recurringIssueLabels)
@@ -57,17 +60,20 @@ async function setRecurringIssueLabels(
   }
 }
 
-async function getRecurringIssue(id: string) {
+async function getRecurringIssue(id: string, scope: Scope) {
   const row = await db.query.recurringIssues.findFirst({
-    where: eq(recurringIssues.id, id),
+    where: and(eq(recurringIssues.id, id), ofWorkspaceTeam(recurringIssues.teamId, scope)),
     with: listWith,
   });
   if (!row) throw new NotFoundError(`Recurring issue ${id} not found`);
   return present(row);
 }
 
-export async function listRecurringIssues() {
-  const rows = await db.query.recurringIssues.findMany({ with: listWith });
+export async function listRecurringIssues(scope: Scope) {
+  const rows = await db.query.recurringIssues.findMany({
+    where: ofWorkspaceTeam(recurringIssues.teamId, scope),
+    with: listWith,
+  });
   return rows.map(present).toSorted((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
 }
 
@@ -76,8 +82,8 @@ async function createRecurringIssueTx(
   input: CreateRecurringIssueInput,
   actor: Actor,
 ) {
-  const team = await resolveTeam(ex, input);
-  const projectId = await projectFor(ex, input);
+  const team = await resolveTeam(ex, input, actor);
+  const projectId = await projectFor(ex, input, actor);
 
   const [row] = await ex
     .insert(recurringIssues)
@@ -86,7 +92,7 @@ async function createRecurringIssueTx(
       title: input.title,
       description: input.description,
       priority: input.priority ?? 0,
-      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee, actor.userId) : null,
+      assigneeId: input.assignee ? await resolveAssignee(ex, input.assignee, actor) : null,
       projectId,
       milestoneId: input.milestoneId,
       intervalCount: input.intervalCount,
@@ -95,7 +101,8 @@ async function createRecurringIssueTx(
     })
     .returning();
 
-  if (input.labels?.length) await setRecurringIssueLabels(ex, row!.id, team.id, input.labels);
+  if (input.labels?.length)
+    await setRecurringIssueLabels(ex, row!.id, team.id, input.labels, actor);
   return row!;
 }
 
@@ -105,8 +112,10 @@ export async function createRecurringIssue(input: CreateRecurringIssueInput, act
   // timer tick, up to INTERVAL_MS away. Awaited (not fire-and-forget) so callers — including a
   // rapid follow-up like pausing right after create — see settled state; a failure here is
   // swallowed so it never fails the create, since the timer will pick it up on its next pass anyway.
-  await runDueRecurringIssues().catch((err) => console.error('runDueRecurringIssues failed', err));
-  return getRecurringIssue(row.id);
+  await runDueRecurringIssuesEverywhere().catch((err) =>
+    console.error('runDueRecurringIssues failed', err),
+  );
+  return getRecurringIssue(row.id, actor);
 }
 
 export async function updateRecurringIssue(
@@ -115,7 +124,10 @@ export async function updateRecurringIssue(
   actor: Actor,
 ) {
   await db.transaction(async (tx) => {
-    const [current] = await tx.select().from(recurringIssues).where(eq(recurringIssues.id, id));
+    const [current] = await tx
+      .select()
+      .from(recurringIssues)
+      .where(and(eq(recurringIssues.id, id), ofWorkspaceTeam(recurringIssues.teamId, actor)));
     if (!current) throw new NotFoundError(`Recurring issue ${id} not found`);
 
     const set: Partial<typeof recurringIssues.$inferInsert> = { updatedAt: new Date() };
@@ -123,12 +135,12 @@ export async function updateRecurringIssue(
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.priority !== undefined) set.priority = patch.priority;
     if (patch.assignee !== undefined)
-      set.assigneeId = await resolveAssignee(tx, patch.assignee, actor.userId);
+      set.assigneeId = await resolveAssignee(tx, patch.assignee, actor);
     if (patch.projectId !== undefined) {
-      set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined });
+      set.projectId = await projectFor(tx, { ...patch, milestoneId: undefined }, actor);
     }
     if (patch.milestoneId) {
-      set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId);
+      set.projectId = await projectForMilestone(tx, patch.milestoneId, patch.projectId, actor);
       set.milestoneId = patch.milestoneId;
     } else if (patch.milestoneId === null) {
       set.milestoneId = null;
@@ -147,22 +159,22 @@ export async function updateRecurringIssue(
     }
 
     await tx.update(recurringIssues).set(set).where(eq(recurringIssues.id, id));
-    if (patch.labels) await setRecurringIssueLabels(tx, id, current.teamId, patch.labels);
+    if (patch.labels) await setRecurringIssueLabels(tx, id, current.teamId, patch.labels, actor);
   });
   // Resuming a template that's now due today shouldn't wait for the next timer tick either. Same
   // awaited, error-swallowing best-effort as createRecurringIssue.
   if (patch.active) {
-    await runDueRecurringIssues().catch((err) =>
+    await runDueRecurringIssuesEverywhere().catch((err) =>
       console.error('runDueRecurringIssues failed', err),
     );
   }
-  return getRecurringIssue(id);
+  return getRecurringIssue(id, actor);
 }
 
-export async function deleteRecurringIssue(id: string) {
+export async function deleteRecurringIssue(id: string, scope: Scope) {
   const deleted = await db
     .delete(recurringIssues)
-    .where(eq(recurringIssues.id, id))
+    .where(and(eq(recurringIssues.id, id), ofWorkspaceTeam(recurringIssues.teamId, scope)))
     .returning({ id: recurringIssues.id });
   if (!deleted.length) throw new NotFoundError(`Recurring issue ${id} not found`);
 }
@@ -181,7 +193,7 @@ function advance(nextRunAt: string, count: number, unit: RecurrenceUnit): string
 }
 
 /**
- * Spawns one issue per active template whose `nextRunAt` has passed, then advances `nextRunAt` by
+ * Spawns, in every workspace, one issue per active template whose `nextRunAt` has passed, then advances `nextRunAt` by
  * one interval from its previous value — a single catch-up step per template per call, not a loop
  * back to today, so a long outage produces exactly one issue, not a backlog (the next call catches
  * up the next occurrence, if still due). Called by `services/recurring-runtime.ts`'s timer, and
@@ -194,14 +206,17 @@ function advance(nextRunAt: string, count: number, unit: RecurrenceUnit): string
  * spawning a duplicate. One throwing template is logged and skipped rather than aborting the whole
  * batch, so it can never permanently block every other template's schedule.
  */
-export async function runDueRecurringIssues() {
+export async function runDueRecurringIssuesEverywhere() {
   const today = todayISO();
   const due = await db
-    .select({ id: recurringIssues.id })
+    .select({ id: recurringIssues.id, workspaceId: teams.workspaceId })
     .from(recurringIssues)
+    .innerJoin(teams, eq(teams.id, recurringIssues.teamId))
     .where(and(eq(recurringIssues.active, true), lte(recurringIssues.nextRunAt, today)));
 
-  for (const { id } of due) {
+  for (const { id, workspaceId } of due) {
+    // Everything a template spawns stays in its own team's workspace.
+    const scope = { workspaceId };
     try {
       await db.transaction(async (tx) => {
         const [template] = await tx
@@ -220,7 +235,8 @@ export async function runDueRecurringIssues() {
           .where(eq(recurringIssueLabels.recurringIssueId, template.id));
 
         // Someone who lost access isn't given new work: the issue is spawned unassigned.
-        const assignee = template.assigneeId && (await assignableId(tx, template.assigneeId));
+        const assignee =
+          template.assigneeId && (await assignableId(tx, template.assigneeId, scope));
 
         // Re-validate against the same schema every other issue-creation path goes through
         // (createIssueTx itself doesn't), so a future tightening of createIssueInput still covers
@@ -236,7 +252,7 @@ export async function runDueRecurringIssues() {
           dueDate: template.nextRunAt,
           labels: templateLabels.map((l) => l.name),
         });
-        await createIssueTx(tx, spawn, { source: 'recurring', userId: null });
+        await createIssueTx(tx, spawn, { ...scope, source: 'recurring', userId: null });
 
         const nextRunAt = advance(
           template.nextRunAt,

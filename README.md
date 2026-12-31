@@ -67,7 +67,12 @@ links resolve through the alias. Your own properties and comments in the frontma
 Safety: deleting a note never deletes the issue, deleting an issue moves its note to the vault's `.trash`, and a note
 with invalid frontmatter is never touched.
 
-## Deploy (hosted)
+## Self-host for a team
+
+On your own server, with Docker: `cd selfhost && ./taskapp setup` starts the app, its database and HTTPS, and `./taskapp backup`,
+`restore` and `update` look after it. See [docs/self-hosting.md](docs/self-hosting.md).
+
+## Deploy (Render + Supabase)
 
 The app ships as one Docker image (the API also serves the web app). `render.yaml` runs it on
 [Render](https://render.com), and the database is a **Supabase** project — the same split Trainer uses (compute on
@@ -140,8 +145,7 @@ owner's only (it runs on their Claude plan); with the other providers everyone c
 with the new password (if an email is asked for, yours will do) and set it again in Settings. Restarting with the same value
 doesn't undo a password you changed in Settings.
 
-**Sign everyone out:** change `SESSION_SECRET`. **Run the image yourself:** `docker build -t task-app .`, then run it
-with the variables from `.env.example` (`NODE_ENV=production` needs `OWNER_PASSWORD_HASH`, `SESSION_SECRET`, `API_TOKEN`).
+**Sign everyone out:** change `SESSION_SECRET`.
 
 **New connectors** live in `packages/connectors/src/connectors/` — implement `webhook()` and/or `pull()`, register it in
 `packages/connectors/src/index.ts`. See `CLAUDE.md` for the architecture.

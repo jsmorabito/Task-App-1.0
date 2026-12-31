@@ -3,8 +3,9 @@
 .git
 .turbo
 .claude
-.env
-.env.*
+**/.env
+**/.env.*
 !.env.example
+selfhost/
 *.log
 .DS_Store

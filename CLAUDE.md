@@ -228,6 +228,10 @@ stateless, only mounted when `API_TOKEN` is set). The agent chat works hosted wi
 linux native binary (an optional dependency) in the image — untested. `scripts/push-db-to-cloud.sh` copies the local DB (schema + data +
 migration history) to the hosted one.
 
+- **Self-hosting** (`selfhost/`, guide `docs/self-hosting.md`): the same image with Postgres and, by the `https` profile, Caddy, on
+  one server. `selfhost/taskapp` is the only entry point (setup, backup, restore, update, password; the rest goes to
+  Docker Compose). It must run on bash 3.2 and need nothing but Docker, git and openssl. A restore goes into a new database that is then
+  renamed, so a bad file changes nothing. Its project and volumes are `taskapp-selfhost`, apart from development's.
 - **Claude connector (OAuth)** (`services/oauth.ts`, `oauth-core.ts`, `routes/oauth.ts`, web `routes/ConnectPage.tsx`):
   claude.ai custom connectors can't send a fixed header, so `/mcp` also accepts OAuth access tokens. Discovery at
   `/.well-known/oauth-protected-resource[/mcp]` and `/.well-known/oauth-authorization-server` (URLs built from the

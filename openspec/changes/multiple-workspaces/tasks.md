@@ -69,3 +69,11 @@ PR C is on `main` as `9c2e440` (2026-12-30). None of these has been checked live
 - [ ] 7.8 A webhook with `?workspace=<slug>` creates its issue there; an unknown one answers 404.
 - [ ] 7.9 On the Mac with the vault, after updating and restarting: Settings → Integrations shows Obsidian as active for the first workspace, and `Tasks` was not refused.
 - [ ] 7.10 Optional, on the Mac: `OBSIDIAN_WORKSPACE=<slug>` with a folder of its own syncs only that workspace.
+
+The per-person features (`team-workspaces`, group 5 and 6) are on `main` as `950d2e4`:
+
+- [ ] 7.11 That deploy finished, and your inbox, favorites, reminders, checklist and agent chats are as they were.
+- [ ] 7.12 Claude and the calendar still work without reconnecting.
+- [ ] 7.13 A second person who is only in a newer workspace connects their own Claude, and what it does shows as theirs.
+- [ ] 7.14 Assign that person an issue: it is in their inbox, and their reply is in yours.
+- [ ] 7.15 The agent chat gives a real reply, and says it isn't available to them if it runs on your Claude plan.

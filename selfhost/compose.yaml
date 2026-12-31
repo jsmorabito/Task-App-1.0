@@ -1,0 +1,61 @@
+# Task App on your own server: the app, its database and (optionally) HTTPS. `./taskapp setup` writes the
+# .env it reads and starts it. Guide: docs/self-hosting.md. (The docker-compose.yaml at the root is for development only.)
+name: taskapp-selfhost
+
+services:
+  app:
+    build: ..
+    image: taskapp-selfhost
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 10000
+      DATABASE_URL: postgres://taskapp:${POSTGRES_PASSWORD:?run ./taskapp setup first}@db:5432/taskapp
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?run ./taskapp setup first}
+    ports:
+      # This machine only: a reverse proxy (Caddy below, or your own) is what the internet reaches.
+      - '127.0.0.1:${APP_PORT:-10000}:10000'
+    extra_hosts:
+      # An Ollama on this server is http://host.docker.internal:11434/v1.
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: taskapp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./taskapp setup first}
+      POSTGRES_DB: taskapp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while a new database is being prepared it only answers on the local socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U taskapp -d taskapp']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Gets and renews the certificate by itself. On with COMPOSE_PROFILES=https in .env.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${PUBLIC_BASE_URL}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  caddy-data:

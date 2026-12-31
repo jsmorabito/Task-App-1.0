@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Runs Task App on your own server. Guide: docs/self-hosting.md
+#
+#   ./taskapp setup             ask for the address and a password, write .env, start
+#   ./taskapp backup            save the database to backups/ (keeps the newest KEEP_BACKUPS, 14)
+#   ./taskapp restore <file>    go back to a backup
+#   ./taskapp update            back up, fetch the new version, rebuild, restart
+#   ./taskapp password          set a new password for the server owner
+#   ./taskapp <anything else>   passed on to docker compose: logs -f app, ps, stop, up -d
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077 # .env and the backups are for this user only
+
+die() { echo "$*" >&2; exit 1; }
+compose() { docker compose "$@"; }
+sql() { compose exec -T db psql -v ON_ERROR_STOP=1 -qAt -U taskapp -d "$1" -c "$2"; }
+start() { compose up -d --wait "$@"; }
+
+ask_password() {
+  local password again
+  if [ -n "${OWNER_PASSWORD:-}" ]; then
+    password="$OWNER_PASSWORD"
+  else
+    read -r -s -p "Password for the owner (you): " password; echo >&2
+    read -r -s -p "Repeat it: " again; echo >&2
+    [ "$password" = "$again" ] || die "Those do not match."
+  fi
+  # Hashed inside the image, so nothing but Docker is needed here. The password goes in on stdin.
+  printf '%s\n' "$password" |
+    docker run --rm -i taskapp-selfhost node --import tsx scripts/hash-password.ts
+}
+
+setup() {
+  [ ! -e .env ] || die ".env exists already, so this is set up. To start it: ./taskapp up -d"
+  command -v openssl >/dev/null || die "openssl is needed to make the secrets."
+
+  local domain="${DOMAIN:-}" https="${HTTPS:-}" profile="" hash
+  [ -n "$domain" ] || read -r -p "Address people will use, without https:// (tasks.example.com): " domain
+  domain="${domain#http://}"; domain="${domain#https://}"; domain="${domain%%/*}"
+  case "$domain" in '' | *[!A-Za-z0-9.:-]*) die "That is not an address." ;; esac
+  [ -n "$https" ] || read -r -p "Set up HTTPS here? Say n if you run your own reverse proxy. [Y/n] " https
+  case "$https" in [nN]*) ;; *) profile=https ;; esac
+
+  echo "Building the app. The first time takes a few minutes."
+  docker build -t taskapp-selfhost .. # not with compose, which wants the .env that isn't there yet
+  hash="$(ask_password)"
+
+  # Written in one go at the end: a setup that stops halfway can simply be run again.
+  cat > .env.new <<ENV
+# Written by ./taskapp setup. Keep a copy somewhere safe, apart from the backups: it holds the secrets.
+# Every other setting of .env.example in the repository works here too. After a change: ./taskapp up -d
+
+PUBLIC_BASE_URL=https://$domain
+# "https" runs Caddy, which gets the certificate. Empty: your own proxy sends the address to 127.0.0.1:APP_PORT.
+COMPOSE_PROFILES=$profile
+APP_PORT=${APP_PORT:-10000}
+
+# Set only when the database is first created; changing it here later locks the app out.
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+# Changing it signs everyone out.
+SESSION_SECRET=$(openssl rand -hex 32)
+# For webhooks and scripts. It acts as the server owner.
+API_TOKEN=$(openssl rand -hex 32)
+$hash
+
+# Optional: a model for the agent chat and suggestions, see .env.example. An Ollama on this server is
+# http://host.docker.internal:11434/v1 (it has to listen on more than 127.0.0.1).
+#LLM_BASE_URL=
+#LLM_MODEL=
+ENV
+  mv .env.new .env
+  start
+  echo
+  echo "Running. Open https://$domain and sign in with that password."
+  [ -n "$profile" ] || echo "Your proxy should send it to http://127.0.0.1:${APP_PORT:-10000}."
+}
+
+backup() {
+  mkdir -p backups
+  local file="backups/taskapp-$(date +%Y-%m-%d-%H%M%S).dump"
+  # Under another name until it is whole, so a failed one is never taken for a backup.
+  compose exec -T db pg_dump -U taskapp -Fc taskapp > "$file.part" || { rm -f "$file.part"; die "The backup failed."; }
+  mv "$file.part" "$file"
+  ls -1 backups/taskapp-*.dump | sort -r | tail -n "+$((${KEEP_BACKUPS:-14} + 1))" |
+    while read -r old; do rm -f "$old"; done
+  echo "Saved selfhost/$file"
+}
+
+restore() {
+  local file="${1:-}" answer
+  [ -f "$file" ] || die "Which one? ./taskapp restore backups/<file>"
+  if [ "${CONFIRM:-}" != "restore" ]; then
+    read -r -p "This replaces everything in the app with $file. Type restore to go on: " answer
+    [ "$answer" = "restore" ] || die "Nothing was changed."
+  fi
+  compose up -d --wait db
+  # Into a database of its own first: a damaged file is found out before anything is replaced.
+  sql postgres 'drop database if exists taskapp_new with (force)'
+  sql postgres 'create database taskapp_new'
+  compose exec -T db pg_restore -U taskapp -d taskapp_new --no-owner --exit-on-error < "$file" ||
+    { sql postgres 'drop database taskapp_new with (force)'; die "That file could not be restored. Nothing was changed."; }
+  [ "$(sql taskapp_new "select to_regclass('drizzle.__drizzle_migrations') is not null")" = "t" ] ||
+    { sql postgres 'drop database taskapp_new with (force)'; die "That is not a Task App backup. Nothing was changed."; }
+  compose stop app
+  # The replaced data stays as taskapp_before_restore until the next restore.
+  sql postgres 'drop database if exists taskapp_before_restore with (force)'
+  sql postgres 'alter database taskapp rename to taskapp_before_restore'
+  sql postgres 'alter database taskapp_new rename to taskapp'
+  start
+  echo "Restored $file. What was there before is kept in the database taskapp_before_restore."
+}
+
+update() {
+  backup
+  git pull --ff-only
+  start --build
+  echo "Updated."
+}
+
+password() {
+  [ -e .env ] || die "Run ./taskapp setup first."
+  local hash
+  hash="$(ask_password)"
+  { grep -v '^OWNER_PASSWORD_HASH=' .env; echo "$hash"; } > .env.new
+  mv .env.new .env
+  start
+  echo "Changed. It also cleared your email: set it again in Settings after signing in."
+}
+
+command="${1:-}"
+[ -n "$command" ] || { sed -n '2,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0; }
+shift
+case "$command" in
+  setup | backup | restore | update | password) "$command" "$@" ;;
+  *) compose "$command" "$@" ;;
+esac

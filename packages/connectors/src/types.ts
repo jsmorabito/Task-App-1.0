@@ -90,6 +90,14 @@ export interface ConnectorContext {
   env: Record<string, string | undefined>;
   setStatus(status: ConnectorStatus): void;
 
+  /** The images in issue texts, where one is `![alt](/files/<id>)`. */
+  images: {
+    /** Null when it doesn't exist in this workspace. */
+    read(id: string): Promise<ConnectorImage | null>;
+    /** Stores one and returns its id, or null for a file that isn't an image the app takes. */
+    create(bytes: Uint8Array): Promise<string | null>;
+  };
+
   /** Direct access to issues, for connectors that mirror the whole task list (two-way sync). */
   issues: {
     /** Every live issue, except those in triage unless `includeTriage`. */
@@ -106,6 +114,9 @@ export interface ConnectorContext {
     onChange(handler: (change: IssueChange) => void): () => void;
   };
 }
+
+/** An image as it is stored: PNG, JPEG, WebP or GIF. */
+export type ConnectorImage = { bytes: Uint8Array; mime: string };
 
 export type WebhookRequest = {
   headers: Headers;

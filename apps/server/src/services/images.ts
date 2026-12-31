@@ -155,6 +155,29 @@ const imageMarkdown = (id: string, alt = '') =>
   `![${alt.replace(/[[\]\\`*_<>\s]+/g, ' ').trim() || 'image'}](/files/${id})`;
 
 /**
+ * `createImage` for a file the web hasn't been through: one that is cut off is refused (a model's
+ * base64 often is), and a photo loses what the web drops by re-encoding it, such as where it was taken.
+ */
+export async function createWholeImage(bytes: Buffer, actor: Actor) {
+  const mime = sniffImage(bytes);
+  if (mime && !imageSize(bytes, mime)) {
+    throw new BadRequestError(
+      'That image is cut off or damaged. Send the whole file, or its `url` if it has a public one.',
+    );
+  }
+  return createImage(mime === 'image/jpeg' ? stripJpeg(bytes) : bytes, actor);
+}
+
+/** An image of this workspace, or null. */
+export async function readImage(id: string, scope: Scope) {
+  const [image] = await db
+    .select({ mime: issueImages.mime, bytes: issueImages.bytes })
+    .from(issueImages)
+    .where(and(eq(issueImages.id, id), inWorkspace(issueImages, scope)));
+  return image ?? null;
+}
+
+/**
  * Stores an image from base64 or a public address and returns the Markdown that shows it. With `ref`
  * it also goes at the end of that issue's description.
  */
@@ -173,16 +196,7 @@ export async function addImage(input: AddImageInput, actor: Actor) {
     if (!address) throw new BadRequestError('That is not a web address');
     bytes = await fetchPublicFile(address, MAX_IMAGE_BYTES, 'image/*');
   }
-  // A model that writes base64 often cuts it short, and it reads a success as done.
-  const mime = sniffImage(bytes);
-  if (mime && !imageSize(bytes, mime)) {
-    throw new BadRequestError(
-      'That image is cut off or damaged. Send the whole file, or its `url` if it has a public one.',
-    );
-  }
-  // The web drops this by re-encoding: a photo says where it was taken.
-  if (mime === 'image/jpeg') bytes = stripJpeg(bytes);
-  const { id } = await createImage(bytes, actor);
+  const { id } = await createWholeImage(bytes, actor);
   const markdown = imageMarkdown(id, alt);
   if (issueId) {
     await db.transaction(async (tx) => {

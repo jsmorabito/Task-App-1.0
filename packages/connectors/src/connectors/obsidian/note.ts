@@ -1,6 +1,7 @@
 import { fuzzyResolution, isFuzzyToken } from '@task-app/shared/fuzzy-date';
 import { Document, parseDocument } from 'yaml';
 import type { ConnectorIssue } from '../../types';
+import { toIssueImages, toNoteImages } from './images';
 
 /** The synced fields of an issue. The unit the merge compares. */
 export type Snapshot = {
@@ -18,6 +19,13 @@ export type Snapshot = {
 
 /** What a note actually specifies. A missing field means "no opinion" (the app's value stands). */
 export type NoteFields = Partial<Snapshot>;
+
+/** Which file in the vault is which image of the app, both ways. */
+export type ImageFiles = {
+  idOf(file: string): string | undefined;
+  fileOf(id: string): string | undefined;
+};
+const NO_IMAGES: ImageFiles = { idOf: () => undefined, fileOf: () => undefined };
 
 export const PRIORITY_NAMES = ['none', 'urgent', 'high', 'medium', 'low'] as const;
 
@@ -157,8 +165,11 @@ export function noteFields(
   fileStem: string,
   identifier: string | null,
   knownTitle?: string,
+  images = NO_IMAGES,
 ): NoteFields {
-  const fields: NoteFields = { description: normalizeBody(note.body) };
+  const fields: NoteFields = {
+    description: toIssueImages(normalizeBody(note.body), images.idOf),
+  };
 
   const noteId = typeof note.data.id === 'string' ? note.data.id.trim() : '';
   const ids = identifier && noteId && noteId !== identifier ? [identifier, noteId] : identifier;
@@ -194,8 +205,9 @@ export function renderNote(
   note: ParsedNote,
   identifier: string,
   snapshot: Snapshot,
+  images = NO_IMAGES,
 ): string {
-  const f = noteFields(note, '', null);
+  const f = noteFields(note, '', null, undefined, images);
   // A `target` the app can't read (a day, a typo) is left as the user wrote it — never "repaired"
   // into the app's value — until they fix it.
   const targetOk =
@@ -209,8 +221,11 @@ export function renderNote(
     (f.dueDate ?? '') === snapshot.dueDate &&
     targetOk &&
     sameList(f.labels ?? [], snapshot.labels);
-  const bodyOk = normalizeBody(note.body) === snapshot.description;
-  if (frontmatterOk && bodyOk) return raw;
+  // Compared as the app has it: how the note embeds an image (a path, a name) is the user's choice.
+  const bodyOk = f.description === snapshot.description;
+  // Changes nothing but a reference that isn't an embed yet.
+  const sameBody = toNoteImages(note.body, images.fileOf);
+  if (frontmatterOk && bodyOk && sameBody === note.body) return raw;
 
   const doc = note.doc ?? new Document({});
   if (!frontmatterOk) {
@@ -241,6 +256,7 @@ export function renderNote(
   }
 
   const yaml = doc.toString({ lineWidth: 0 }).trimEnd();
-  const body = bodyOk ? note.body : snapshot.description ? `\n${snapshot.description}\n` : '';
+  const description = toNoteImages(snapshot.description, images.fileOf);
+  const body = bodyOk ? sameBody : description ? `\n${description}\n` : '';
   return `---\n${yaml}\n---\n${body}`;
 }

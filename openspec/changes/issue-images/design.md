@@ -102,17 +102,19 @@ one unused for 24 hours is deleted.
 
 Per the connector's invariants (idempotent writes, never destroy user data, merge don't overwrite):
 
-- `ConnectorContext` gains `images: { read(id): Promise<{ bytes, mime, name } | null>; create(bytes, name, source): Promise<{ id }> }`
+- `ConnectorContext` gains `images: { read(id): Promise<{ bytes, mime } | null>; create(bytes): Promise<string | null> }`
   (a thin wrapper of the service; connectors never touch the DB).
 - **Render (issue → note):** `renderNote` receives a resolver; `![alt](/files/<id>)` becomes `![[<name>]]` where `name` is
   `<identifier> <short-id>.<ext>` (stable, so re-renders are byte-identical). The file is written to
-  `<vault>/<folder>/attachments/` only if absent or different (an id's bytes never change), atomically, and never deleted by the sync.
-- **Parse (note → issue):** an `![[x.ext]]` whose file exists in `attachments/` (or elsewhere in the vault by name) and is a
+  `<vault>/<folder>/attachments/` only if absent (an id's bytes never change), atomically, and never deleted by the sync.
+- **Parse (note → issue):** an `![[x.ext]]` whose file is in the vault (by path, else by name; hidden folders excluded) and is a
   supported image ≤ 10 MB is uploaded **once** and mapped back to `/files/<id>`; the name↔id map is kept in
   `connector_state` so the same file is not re-uploaded and the round trip is a fixed point.
-  Anything else (missing, wrong type, too big) stays text.
+  Anything else (missing, wrong type, too big) stays text. A file whose contents changed is another image.
+- **Only an embed written in the note is uploaded.** One that arrived in the issue's text (a webhook, a colleague, Claude) stays
+  text, or it could name a private file in the vault and have it published to the workspace.
 - `base` snapshots store the **issue-side** (`/files/<id>`) form, so the three-way merge compares like with like and
-  the embed rewriting cannot register as a user edit. Pure functions in `note.ts` (rewrite both ways) are unit-tested.
+  the embed rewriting cannot register as a user edit. Pure functions in `images.ts` (rewrite both ways) are unit-tested.
 - Deleting a note/attachment never deletes an image or issue (the existing rule).
 
 ### 8. MCP

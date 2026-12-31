@@ -2,8 +2,9 @@ import type { ConnectorContext, ConnectorIssue, ConnectorStatus } from '@task-ap
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { ownerActor, type Actor } from './actor';
-import { NotFoundError } from './errors';
+import { BadRequestError, NotFoundError } from './errors';
 import { issueEvents, type IssueEvent } from './events';
+import { createWholeImage, readImage } from './images';
 import { createIssue, getIssue, listAllIssues, updateIssue, upsertFromExternal } from './issues';
 import { FIRST_WORKSPACE, type Scope } from './scope';
 import { inWorkspace } from './scoped';
@@ -101,6 +102,22 @@ export function createConnectorContext(
 
     env: { ...process.env },
     setStatus: (status) => void statuses.set(statusKey(connectorId, scope), status),
+
+    images: {
+      async read(id) {
+        await actor();
+        return readImage(id, scope);
+      },
+
+      async create(bytes) {
+        try {
+          return (await createWholeImage(Buffer.from(bytes), await actor())).id;
+        } catch (err) {
+          if (err instanceof BadRequestError) return null;
+          throw err;
+        }
+      },
+    },
 
     issues: {
       // Reading also takes the actor: one who lost access to the workspace may not go on copying it.

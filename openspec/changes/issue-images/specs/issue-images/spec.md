@@ -195,6 +195,11 @@ the image or the issue.
 - **WHEN** an embed names a file that is missing, not a supported image, or over the size limit
 - **THEN** the embed is left as text in the issue and nothing else is affected
 
+#### Scenario: Embed that came from outside the vault
+
+- **WHEN** an issue's text, written in the app or by a webhook, contains `![[private.png]]` naming a file in the vault
+- **THEN** the note shows it as written and the file is not uploaded
+
 ### Requirement: Images over MCP
 
 Claude SHALL be able to see images: reading an issue over MCP returns the images of its description and comments, as far as they

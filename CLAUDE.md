@@ -132,6 +132,12 @@ per-field merge, pure), `index.ts` (fs + chokidar + the sync engine). Invariants
 - **One folder, one workspace** (`OBSIDIAN_WORKSPACE`): `.task-app-workspace` in the sync folder holds the workspace's id, and a folder with
   another's notes is refused, because both can have a TSK-12. Subfolders marked for another are skipped (scan and watcher). An unmarked
   folder with issue notes is only the first workspace's, and only if its saved state tracks most of them (`claimFolder`).
+- **Images** (`images.ts`, pure): an issue's `![alt](/files/<id>)` is `![[file|alt]]` in its note. `base` and every comparison use the
+  issue's form, so an embed is never an edit; what can't go there and back exactly stays as it is. The app's images are written to
+  `<folder>/attachments/` (copies: never read back, never deleted); a file the user embeds is uploaded once, and again when its contents change. Which file is
+  which image is in `connector_state`, saved before a note or issue mentions it.
+- **An embed that came with the issue's text uploads nothing** (`theirs`, also inside code): a webhook or a colleague could otherwise name a
+  private file of the vault and get it. The user's own that aren't uploaded yet are remembered (`missing`) before the issue has them.
 - Guarded: refuses a vault path without `.obsidian/`, and a sync folder equal to the vault root.
 
 ### Workspaces (`services/scope.ts`, `scoped.ts`, `workspaces.ts`, `server-admin.ts`, `isolation.db.test.ts`, web `lib/workspace.ts`, `WorkspaceSwitcher`)
@@ -654,7 +660,7 @@ Pasted, dropped or picked images in issue descriptions and comments. The bytes a
   first five, `get_image` one from any text, never more than Claude takes (1 MB an answer, 8000px a side). Only the connection's workspace's (`viewImages`); the in-app agent gets text alone. `add_image`
   takes base64 or a public URL (`fetchPublicFile`, the link previews' SSRF guard) and returns Markdown, or appends it to issue `ref`;
   it refuses a damaged file and strips a JPEG's metadata (`image-file.ts`).
-- Not built yet: Obsidian (a note shows the bare reference). Plan: the OpenSpec change `issue-images`.
+- **Obsidian** notes show them as embeds: see the connector's invariants. Plan: the OpenSpec change `issue-images`.
 
 ### Relations (`services/relations.ts`, `relations-group.ts`, web `components/IssueRelations.tsx`)
 

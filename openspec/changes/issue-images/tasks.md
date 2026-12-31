@@ -22,11 +22,11 @@
 
 ## 4. Phase 3 — Obsidian
 
-- [ ] 4.1 Add `ctx.images` (`read(id)`, `create(bytes, name, source)`) to `ConnectorContext` in `packages/connectors/src/types.ts` and implement it in `apps/server/src/services/connector-context.ts` via `services/images.ts`; verify typecheck and a connector-context test for round trip
-- [ ] 4.2 Add pure rewrite functions in `obsidian/note.ts` (issue-form `/files/<id>` ⇄ note-form `![[name]]` given a resolver; unknown/unsupported embeds left as text) and verify `obsidian.test.ts` covers both directions, the fixed point (render→parse→render is byte-identical) and non-image embeds
-- [ ] 4.3 In `obsidian/index.ts`, write referenced images to `<folder>/attachments/` atomically and only when absent, keep the name↔id map in `connector_state`, upload vault images once, and keep the `base` snapshot in issue-form; verify on a scratch vault: issue with image → note + file; add `![[x.png]]` in Obsidian → issue shows it; second sync writes nothing
-- [ ] 4.3b Verify the never-destroy rules on the scratch vault: deleting a note or an attachment does not delete the issue or image (file reappears on next issue change); an oversized or missing embed stays text; the watcher does not loop
-- [ ] 4.4 Update the Obsidian section of `CLAUDE.md` with the attachments invariants and verify it matches the code
+- [x] 4.1 Add `ctx.images` (`read(id)`, `create(bytes)`) to `ConnectorContext` in `packages/connectors/src/types.ts` and implement it in `apps/server/src/services/connector-context.ts` via `services/images.ts`; verify typecheck and a connector-context test for round trip
+- [x] 4.2 Add pure rewrite functions in `obsidian/images.ts` (issue-form `/files/<id>` ⇄ note-form `![[name]]` given a resolver; unknown/unsupported embeds left as text) and verify `images.test.ts` covers both directions, the fixed point (render→parse→render is byte-identical) and non-image embeds
+- [x] 4.3 In `obsidian/index.ts`, write referenced images to `<folder>/attachments/` atomically and only when absent, keep the name↔id map in `connector_state`, upload vault images once, and keep the `base` snapshot in issue-form; verify on a scratch vault: issue with image → note + file; add `![[x.png]]` in Obsidian → issue shows it; second sync writes nothing
+- [x] 4.3b Verify the never-destroy rules on the scratch vault: deleting a note or an attachment does not delete the issue or image (file reappears on next issue change); an oversized or missing embed stays text; the watcher does not loop
+- [x] 4.4 Update the Obsidian section of `CLAUDE.md` with the attachments invariants and verify it matches the code
 
 ## 5. Phase 4 — MCP
 

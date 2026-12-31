@@ -11,6 +11,11 @@ What changed in each release, newest first. To get one on your own server: `./ta
   sidebar and in the list of workspaces.
 - **Help menu.** The Tasker logo at the bottom of the sidebar opens keyboard shortcuts, settings and log out.
 
+**Changed**
+
+- **Open tabs** float above the page as separate rounded tabs, and the one you are on stands out more. The Cartoon theme
+  keeps its folder tabs.
+
 ## 0.2.0 (2026-12-31)
 
 The first numbered release, and the first one made for teams.

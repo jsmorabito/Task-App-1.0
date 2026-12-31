@@ -149,3 +149,7 @@ doesn't undo a password you changed in Settings.
 
 **New connectors** live in `packages/connectors/src/connectors/` — implement `webhook()` and/or `pull()`, register it in
 `packages/connectors/src/index.ts`. See `CLAUDE.md` for the architecture.
+
+## License
+
+[MIT](LICENSE). The Claude icon is a trademark of Anthropic and is not covered by it.

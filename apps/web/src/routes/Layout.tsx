@@ -575,7 +575,9 @@ export function Layout() {
         </>
       )}
 
-      <div data-main-panel className="flex min-w-0 flex-1 flex-col">
+      {/* `isolate` keeps the page's own z-indexes (sticky headers) in here, so none of them rises
+          above the floating sidebar's dimming layer. */}
+      <div data-main-panel className="flex min-w-0 flex-1 flex-col desk:isolate">
         <div className="hidden desk:contents">
           <TabBar
             sidebarCollapsed={collapsed}

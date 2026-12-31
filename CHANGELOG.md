@@ -17,6 +17,11 @@ What changed in each release, newest first. To get one on your own server: `./ta
   keeps its folder tabs.
 - **The Tasker logo** at the bottom of the sidebar is now a quiet one-color icon that colors in when you point at it.
 
+**Fixed**
+
+- With the sidebar collapsed, pointing at the edge to open it dims the whole page. The bar at the top of the page used to stay
+  bright.
+
 ## 0.2.0 (2026-12-31)
 
 The first numbered release, and the first one made for teams.

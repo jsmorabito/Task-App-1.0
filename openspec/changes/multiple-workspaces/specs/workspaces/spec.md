@@ -58,6 +58,20 @@ The sidebar and the phone menu SHALL show the current workspace and let a person
 - **WHEN** Sam has Acme in one browser tab and "Tasks" in another, and creates an issue in each
 - **THEN** each issue is in the workspace of the tab it was created in
 
+### Requirement: Workspace picture
+
+A workspace's owner and admins SHALL be able to set, change and remove its picture; nobody else SHALL. Everyone in the workspace SHALL see it wherever the switcher shows the workspace, and the first letter of its name while it has none. A picture that can't be read or comes out blank SHALL be refused, keeping the one before.
+
+#### Scenario: Set a logo
+
+- **WHEN** an admin of Acme chooses a logo in Settings → General
+- **THEN** Acme shows it in the switcher, and their other workspaces are unchanged
+
+#### Scenario: Blank picture
+
+- **WHEN** an admin chooses a picture with nothing visible in it
+- **THEN** they are told it can't be used, and the workspace keeps its picture
+
 ### Requirement: Addresses
 
 Every page's address SHALL contain its workspace, and copied links SHALL too. An address without one SHALL open the first workspace. Opening the app itself SHALL show the workspace last used in that browser.

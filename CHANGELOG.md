@@ -3,6 +3,14 @@
 What changed in each release, newest first. To get one on your own server: `./taskapp update` in `selfhost/`
 ([how](docs/self-hosting.md#update)).
 
+## Unreleased
+
+**New**
+
+- **Workspace pictures.** Admins can give a workspace a logo or photo in Settings → General. It shows at the top of the
+  sidebar and in the list of workspaces.
+- **Help menu.** The Tasker logo at the bottom of the sidebar opens keyboard shortcuts, settings and log out.
+
 ## 0.2.0 (2026-12-31)
 
 The first numbered release, and the first one made for teams.

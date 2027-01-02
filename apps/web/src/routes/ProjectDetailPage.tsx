@@ -713,7 +713,7 @@ function IssueRow({ issue, phone }: { issue: IssueListItem; phone?: boolean }) {
         <span
           className={cn(
             'shrink-0 font-mono text-muted-foreground',
-            phone ? 'text-sm' : 'w-14 text-xs',
+            phone ? 'text-sm' : 'min-w-14 text-xs',
           )}
         >
           {issue.identifier}

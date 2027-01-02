@@ -77,7 +77,7 @@ export function IssueRow({
         />
         <Link
           to={to}
-          className="flex h-full w-14 shrink-0 items-center pl-1 font-mono text-xs text-muted-foreground"
+          className="flex h-full min-w-14 shrink-0 items-center pl-1 whitespace-nowrap font-mono text-xs text-muted-foreground"
         >
           {issue.identifier}
         </Link>

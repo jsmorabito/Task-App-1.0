@@ -851,7 +851,7 @@ function DeleteWorkspaceSection() {
                   Cancel
                 </Button>
               </DialogClose>
-              <Button type="submit" variant="destructive" disabled={!matches || busy}>
+              <Button type="submit" variant="destructive-solid" disabled={!matches || busy}>
                 Delete workspace
               </Button>
             </div>

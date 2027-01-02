@@ -40,6 +40,7 @@
   --accent: #eceef2;
   --accent-foreground: #1d2025;
   --destructive: #c2261a;
+  --destructive-foreground: #ffffff;
   --border: #e6e8ec;
   --input: #dfe2e7;
   --control: #878e9c;
@@ -75,6 +76,7 @@
   --accent: #1b1e24;
   --accent-foreground: #e6e8eb;
   --destructive: #f87171;
+  --destructive-foreground: #0e0f12;
   --border: #202329;
   --input: #292d35;
   --control: #62656c;
@@ -182,6 +184,7 @@
   --completed: var(--crt-fg);
   --urgent: var(--crt-fg);
   --destructive: var(--crt-fg);
+  --destructive-foreground: var(--crt-bg);
 }
 
 :root[data-crt][data-crt-accent] {
@@ -244,6 +247,7 @@
   --accent: #f3e4ef;
   --accent-foreground: #1e1430;
   --destructive: #b81c1c;
+  --destructive-foreground: #fffcf5;
   --border: #eadbe7;
   --input: #cfb7cc;
   --control: #98849c;
@@ -279,6 +283,7 @@
   --accent: #2a2249;
   --accent-foreground: #f3ecdc;
   --destructive: #ff6b60;
+  --destructive-foreground: #151029;
   --border: #2b2446;
   --input: #40366a;
   --control: #6d6486;
@@ -422,6 +427,7 @@
   --secondary: #433e36;
   --foreground: #f1ead8;
   --muted-foreground: #b6ab94;
+  --destructive: #ffa49b;
   --border: #4d473c;
   --input: #655d4c;
   --control: #88806f;
@@ -458,6 +464,7 @@
   --secondary: #554b25;
   --foreground: #fbf3cf;
   --muted-foreground: #d2c58e;
+  --destructive: #ffc8c2;
   --border: #5c5229;
   --input: #776a36;
   --control: #998e5e;
@@ -607,10 +614,6 @@
   border-image: var(--sprite-cloud) 0 3 0 7 fill / 0 21px 0 49px stretch;
   image-rendering: pixelated;
 }
-/* The cloud marks the page here; it needs no second marker. */
-:root[data-skin='cartoon'] [data-sidebar] a[aria-current='page']::after {
-  display: none;
-}
 
 /* Settings' Default theme card previews that theme whatever theme is on, so its colors are literal
    (the Default light and dark backgrounds and brand color). */
@@ -653,6 +656,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --border-color-input: var(--control);
@@ -718,6 +722,21 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+}
+
+/* Less motion, when the system asks for it: everything jumps to its end state. Not `none`: Radix
+   waits for `animationend` before it unmounts a closed dialog. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
   }
 }
 

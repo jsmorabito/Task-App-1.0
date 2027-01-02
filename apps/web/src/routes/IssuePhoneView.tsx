@@ -224,7 +224,9 @@ export function IssuePhoneView({
                   className="flex h-11 items-center gap-2.5 text-base active:bg-accent"
                 >
                   <StatusIcon type={c.state.type} />
-                  <span className="font-mono text-sm text-muted-foreground">{c.identifier}</span>
+                  <span className="shrink-0 font-mono text-sm text-muted-foreground">
+                    {c.identifier}
+                  </span>
                   <span className="min-w-0 truncate">{c.title}</span>
                 </Link>
               ))}

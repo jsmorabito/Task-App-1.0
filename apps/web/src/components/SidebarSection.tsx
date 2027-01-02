@@ -3,11 +3,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 
-/** A sidebar row (NavLink `className`): 28px, the current page tinted and marked, so it isn't mistaken for the hovered one. */
+/** A sidebar row (NavLink `className`): 28px, the current page tinted, so it isn't mistaken for the hovered one. */
 export const sidebarRowCls = ({ isActive }: { isActive: boolean }) =>
   `flex h-7 items-center justify-between gap-2 rounded-md px-2 text-sm ${
     isActive
-      ? 'relative bg-primary/8 text-foreground after:absolute after:inset-y-1.5 after:left-0 after:w-0.5 after:rounded-full after:bg-primary'
+      ? 'bg-primary/8 text-foreground'
       : 'text-muted-foreground hover:bg-raised hover:text-foreground'
   }`;
 

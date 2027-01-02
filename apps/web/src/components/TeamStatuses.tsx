@@ -403,7 +403,7 @@ function DeleteStatusDialog({
             <Button variant="outline">Cancel</Button>
           </DialogClose>
           <Button
-            variant="destructive"
+            variant="destructive-solid"
             disabled={pending || !replacementId}
             onClick={() => onConfirm(replacementId)}
           >

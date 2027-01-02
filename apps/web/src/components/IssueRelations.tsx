@@ -263,7 +263,9 @@ function RelationSearch({ issue, kind, announce }: Target) {
           {matches.map((i) => (
             <CommandItem key={i.id} value={i.id} onSelect={() => pick(i.id, i.identifier)}>
               <StatusIcon type={i.state.type} />
-              <span className="w-16 shrink-0 text-xs text-muted-foreground">{i.identifier}</span>
+              <span className="min-w-16 shrink-0 text-xs text-muted-foreground">
+                {i.identifier}
+              </span>
               <span className="min-w-0 flex-1 truncate">{i.title}</span>
             </CommandItem>
           ))}

@@ -473,7 +473,7 @@ export function CommandPalette({
       onSelect={() => go(`/issue/${issue.identifier}`)}
     >
       <StatusIcon type={issue.state.type} />
-      <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
+      <span className="min-w-16 shrink-0 font-mono text-xs text-muted-foreground">
         {issue.identifier}
       </span>
       <span className="min-w-0 flex-1 truncate">{issue.title}</span>

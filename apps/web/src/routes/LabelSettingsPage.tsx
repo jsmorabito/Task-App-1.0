@@ -70,8 +70,13 @@ const compare: Record<SortKey, (a: Label, b: Label) => number> = {
   created: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
-/** Desktop columns: name, description, issues, last applied, created, actions. */
-const COLUMNS = 'desk:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_4.5rem_7.5rem_5.5rem_3.5rem]';
+/**
+ * Desktop columns: name, description, issues, last applied, created, actions. Without room for the
+ * description (the page's width, not the window's: the sidebar takes some) its column is left out.
+ */
+const COLUMNS =
+  'desk:grid-cols-[minmax(10rem,1fr)_4.5rem_7.5rem_5.5rem_3.5rem] desk:@3xl:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_4.5rem_7.5rem_5.5rem_3.5rem]';
+const DESCRIPTION = '@max-3xl:hidden';
 
 /**
  * `/settings/labels?team=KEY`: one team's own labels
@@ -213,7 +218,7 @@ export function LabelSettingsPage() {
   return (
     <div>
       {phone && <PhoneHeader fallback="/settings" />}
-      <div className="mx-auto max-w-5xl px-4 pt-4 pb-12 desk:px-6 desk:pt-12">
+      <div className="@container mx-auto max-w-5xl px-4 pt-4 pb-12 desk:px-6 desk:pt-12">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-tight">Issue labels</h1>
           <div className="flex items-center gap-2">
@@ -272,7 +277,7 @@ export function LabelSettingsPage() {
             className={cn('grid h-8 items-center gap-3 border-b border-border px-2', COLUMNS)}
           >
             <span className="pl-7">{heading('name', 'Name')}</span>
-            <span className="text-xs text-muted-foreground">Description</span>
+            <span className={cn('text-xs text-muted-foreground', DESCRIPTION)}>Description</span>
             {heading('issues', 'Issues')}
             {heading('lastApplied', 'Last applied')}
             {heading('created', 'Created')}
@@ -447,7 +452,10 @@ function LabelRow({
             if (next !== (label.description ?? '')) onChange({ description: next || null });
           }}
           onKeyDown={blurOnEnter(label.description ?? '')}
-          className="h-7 min-w-0 text-sm text-muted-foreground placeholder:opacity-0 group-hover:placeholder:opacity-100 focus:placeholder:opacity-100"
+          className={cn(
+            'h-7 min-w-0 text-sm text-muted-foreground placeholder:opacity-0 group-hover:placeholder:opacity-100 focus:placeholder:opacity-100',
+            DESCRIPTION,
+          )}
         />
       )}
       <span className="shrink-0 text-sm tabular-nums">

@@ -8,6 +8,12 @@ type Ordered = Pick<IssueListItem, 'sortOrder' | 'priority' | 'number'> & {
   state: Pick<IssueListItem['state'], 'type'>;
 };
 
+/** An open issue whose due date has passed (due today isn't overdue). */
+export const isPastDue = (
+  issue: { dueDate: string | null; state: Pick<IssueListItem['state'], 'type'> },
+  today: string,
+) => !!issue.dueDate && issue.dueDate < today && isOpen(issue);
+
 export const isOpen = (issue: { state: Pick<IssueListItem['state'], 'type'> }) =>
   issue.state.type !== 'completed' && issue.state.type !== 'canceled';
 

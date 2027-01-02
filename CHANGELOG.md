@@ -14,6 +14,9 @@ What changed in each release, newest first. To get one on your own server: `./ta
 
 - **Easier to read.** Stronger colors in every theme: dimmed text, status icons, Delete buttons, and the edges of fields,
   checkboxes and switches. Main buttons in the dark Default theme now have dark text.
+- **Overdue dates** are red and marked as overdue, in lists and on the issue page.
+- **The page you are on** stands out in the sidebar, and no longer looks the same as a row you point at.
+- **Planned** projects have the same icon as planned initiatives.
 
 ## 0.3.0 (2026-12-31)
 

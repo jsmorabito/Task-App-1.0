@@ -50,6 +50,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { FavoriteButton } from '../components/FavoriteButton';
+import { DueLabel } from '../components/DueLabel';
 import { IssueContextMenu } from '../components/IssueContextMenu';
 import { MilestoneIcon, PriorityIcon, StatusIcon } from '../components/Icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -80,7 +81,8 @@ import {
   type MilestoneListItem,
   type ProjectDetail,
 } from '../lib/trpc';
-import { formatMonthDay } from '../lib/dates';
+import { formatMonthDay, todayISO } from '../lib/dates';
+import { isPastDue } from '../lib/issueOrder';
 import { useIsPhone } from '../lib/useViewport';
 import { appUrl } from '../lib/workspace';
 
@@ -718,15 +720,13 @@ function IssueRow({ issue, phone }: { issue: IssueListItem; phone?: boolean }) {
         </span>
         <span className="min-w-0 flex-1 truncate">{issue.title}</span>
         {issue.dueDate && (
-          <span
-            className={cn(
-              'shrink-0 tabular-nums text-muted-foreground',
-              phone ? 'text-sm' : 'text-xs',
-            )}
+          <DueLabel
+            overdue={isPastDue(issue, todayISO())}
+            className={phone ? 'text-sm' : undefined}
             title={issue.dueDate}
           >
             {formatMonthDay(issue.dueDate)}
-          </span>
+          </DueLabel>
         )}
       </Link>
     </IssueContextMenu>

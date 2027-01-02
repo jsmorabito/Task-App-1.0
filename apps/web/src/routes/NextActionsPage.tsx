@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AssigneePicker, PriorityPicker, StatusPicker } from '../components/IssuePickers';
+import { DueLabel } from '../components/DueLabel';
 import { EmptyState } from '../components/EmptyState';
 import { Loading } from '../components/Loading';
 import { ProjectGoal } from '../components/ProjectGoal';
 import { ProjectsSwitch } from '../components/ViewSwitch';
-import { formatMonthDay } from '../lib/dates';
+import { formatMonthDay, todayISO } from '../lib/dates';
 import { useTabTitle } from '../lib/tabs';
 import { toast } from '../lib/toast';
 import { useTRPC, type NextActionRow } from '../lib/trpc';
@@ -258,12 +259,13 @@ function NextActionLine({
           </span>
         )}
         {issue.dueDate && (
-          <span
-            className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground"
+          <DueLabel
+            overdue={!done && issue.dueDate < todayISO()}
+            className="min-w-16"
             title={issue.dueDate}
           >
             {formatMonthDay(issue.dueDate)}
-          </span>
+          </DueLabel>
         )}
       </Link>
       {!phone && (

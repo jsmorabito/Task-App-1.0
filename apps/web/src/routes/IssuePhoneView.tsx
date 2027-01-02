@@ -37,6 +37,8 @@ import { FuzzyDateChip } from '../components/FuzzyDateFields';
 import { ISSUE_TARGET_RESOLUTIONS } from '../components/FuzzyDatePicker';
 import { StatusIcon } from '../components/Icons';
 import { IssueActivity } from '../components/IssueActivity';
+import { todayISO } from '../lib/dates';
+import { isPastDue } from '../lib/issueOrder';
 import { useSubscription } from '../components/SubscribeControl';
 import { InlineMarkdownEditor, SavedInput } from '../components/InlineField';
 import {
@@ -156,6 +158,7 @@ export function IssuePhoneView({
           />
           <DateChip
             variant="secondary"
+            overdue={isPastDue(issue, todayISO())}
             value={issue.dueDate ?? ''}
             onChange={(dueDate) => patch({ dueDate: dueDate || null })}
           />

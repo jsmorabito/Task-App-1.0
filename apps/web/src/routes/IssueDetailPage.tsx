@@ -67,6 +67,8 @@ import { TrashedBanner, useTrashActions } from '../components/TrashedBanner';
 import { TriageBanner } from '../components/Triage';
 import { recordRecentIssue } from '../lib/recentIssues';
 import { useTabTitle } from '../lib/tabs';
+import { todayISO } from '../lib/dates';
+import { isPastDue } from '../lib/issueOrder';
 import { isGone } from '../lib/liveQueries';
 import { useTRPC, type IssueDetail, type RouterInputs } from '../lib/trpc';
 import { useMoveToTeam } from '../lib/useMoveToTeam';
@@ -135,6 +137,7 @@ function IssueView({ issue }: { issue: IssueDetail }) {
     }),
   );
   const trashed = !!issue.deletedAt;
+  const pastDue = isPastDue(issue, todayISO());
   const addComment = useMutation(
     trpc.issue.addComment.mutationOptions({
       onSuccess: () => {
@@ -434,11 +437,12 @@ function IssueView({ issue }: { issue: IssueDetail }) {
             />
           </Field>
 
-          <Field label="Due date">
+          <Field label="Due date" alert={pastDue && 'Overdue'}>
             <div className="flex gap-2">
               <Input
                 ref={dueRef}
                 type="date"
+                aria-label={pastDue ? 'Due date (overdue)' : 'Due date'}
                 autoComplete="off"
                 value={issue.dueDate ?? ''}
                 onChange={(e) =>
@@ -447,7 +451,9 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                     e.target.value ? { dueDate: e.target.value } : { dueDate: null, dueTime: null },
                   )
                 }
-                className="min-w-0 flex-1"
+                // The variable, not `text-destructive`: that is reverse video in one-color Console,
+                // which would hide the native calendar button.
+                className={cn('min-w-0 flex-1', pastDue && 'text-(--destructive)')}
               />
               {issue.dueDate && (
                 <TimeInput

@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { CalendarDays, Clock, X } from 'lucide-react';
+import { CalendarDays, CalendarX2, Clock, X } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatMonthDay, formatTime } from '../lib/dates';
@@ -40,12 +40,14 @@ export function DateChip({
   onChange,
   variant,
   label = 'Due date',
+  overdue = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   variant?: ComponentProps<typeof Button>['variant'];
   /** Names the property: shown while it's unset, and the input's accessible name. */
   label?: string;
+  overdue?: boolean;
 }) {
   return (
     <div className="relative shrink-0">
@@ -54,14 +56,14 @@ export function DateChip({
         variant={variant}
         tabIndex={-1}
         aria-hidden
-        className={value ? 'pr-7' : undefined}
+        className={cn(value && 'pr-7', overdue && 'text-destructive')}
       >
-        <CalendarDays /> {value ? formatMonthDay(value) : label}
+        {overdue ? <CalendarX2 /> : <CalendarDays />} {value ? formatMonthDay(value) : label}
       </Chip>
       <input
         type="date"
         autoComplete="off"
-        aria-label={label}
+        aria-label={overdue ? `${label} (overdue)` : label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="absolute inset-0 size-full cursor-pointer text-base opacity-0"

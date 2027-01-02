@@ -91,8 +91,8 @@ function SidebarMenuLink({
           to={to}
           aria-current={isActive ? 'page' : undefined}
           className={cn(
-            sidebarRowCls({ isActive: isActive || dropTarget || highlight }),
-            dropTarget && 'ring-1 ring-primary ring-inset',
+            sidebarRowCls({ isActive: isActive || highlight }),
+            dropTarget && 'bg-raised text-foreground ring-1 ring-primary ring-inset',
             className,
           )}
         >

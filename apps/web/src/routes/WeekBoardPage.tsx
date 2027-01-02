@@ -29,7 +29,7 @@ import { Loading } from '../components/Loading';
 import { UpcomingSwitch, ViewSwitch } from '../components/ViewSwitch';
 import { addDays, formatMonthDay, formatWeekday, isWeekend, todayISO } from '../lib/dates';
 import { useTabs } from '../lib/tabs';
-import { byDueDate, byManualOrder, isOpen } from '../lib/issueOrder';
+import { byDueDate, byManualOrder, isOpen, isPastDue } from '../lib/issueOrder';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 import { usePlaceIssues } from '../lib/usePlaceIssues';
 import { useIssueShortcuts } from '../lib/useIssueShortcuts';
@@ -143,7 +143,7 @@ function WeekBoard({ memoryKey, upcoming }: { memoryKey: string; upcoming: boole
     ];
 
     // Open work whose day has passed would otherwise fall off the board once you page forward.
-    const overdue = all.filter((i) => i.dueDate && i.dueDate < today && isOpen(i));
+    const overdue = all.filter((i) => isPastDue(i, today));
     if (overdue.length) {
       cols.push({
         key: 'overdue',

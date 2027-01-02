@@ -94,12 +94,17 @@ export function StatusIcon({ type }: { type: StateType }) {
   }
 }
 
-/** A project's own status — distinct set from an issue's workflow state type. */
+/** A project's own status — distinct set from an issue's workflow state type. "Planned" is the same
+ * ring as an initiative's (and a to-do's); the dashed one means proposed or backlog. */
 export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
   const pixel = usePixelArt();
   if (pixel) {
     const sprite =
-      status === 'planned' ? STATUS.backlog : status === 'paused' ? PROJECT_PAUSED : STATUS[status];
+      status === 'planned'
+        ? STATUS.unstarted
+        : status === 'paused'
+          ? PROJECT_PAUSED
+          : STATUS[status];
     return <PixelSprite sprite={sprite} />;
   }
   const common = { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true };
@@ -107,14 +112,7 @@ export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
     case 'planned':
       return (
         <svg {...common}>
-          <circle
-            cx="7"
-            cy="7"
-            r="5.5"
-            className="stroke-muted-foreground"
-            strokeWidth="1.5"
-            strokeDasharray="2 2"
-          />
+          <circle cx="7" cy="7" r="5.5" className="stroke-muted-foreground" strokeWidth="1.5" />
         </svg>
       );
     case 'started':

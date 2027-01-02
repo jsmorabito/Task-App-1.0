@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { upcomingGroups } from './issueOrder';
+import { isPastDue, upcomingGroups } from './issueOrder';
 import type { StateType } from './meta';
 
 let n = 0;
@@ -67,4 +67,13 @@ test('finished and canceled issues are left out', () => {
     '2026-10-03',
   );
   assert.deepEqual(groups, []);
+});
+
+test('only an open issue with a date before today is past due', () => {
+  const today = '2026-10-03';
+  assert.equal(isPastDue(issue({ dueDate: '2026-10-02' }), today), true);
+  assert.equal(isPastDue(issue({ dueDate: '2026-10-03' }), today), false);
+  assert.equal(isPastDue(issue({}), today), false);
+  assert.equal(isPastDue(issue({ dueDate: '2026-10-02', type: 'completed' }), today), false);
+  assert.equal(isPastDue(issue({ dueDate: '2026-10-02', type: 'canceled' }), today), false);
 });

@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { formatFuzzy } from '@task-app/shared/fuzzy-date';
+import { formatFuzzy, isOverdue } from '@task-app/shared/fuzzy-date';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { formatMonthDay, formatTime, todayISO } from '../lib/dates';
 import { endIssueDrag, startIssueDrag } from '../lib/issueDrag';
+import { isOpen, isPastDue } from '../lib/issueOrder';
 import { useTRPC, type IssueListItem } from '../lib/trpc';
 import type { useListNavigation } from '../lib/useListNavigation';
 import { useIsPhone } from '../lib/useViewport';
+import { DueLabel } from './DueLabel';
 import { IssueContextMenu, queueLabels } from './IssueContextMenu';
 import { LabelDot, LabelPicker } from './Labels';
 import { AssigneePicker, PriorityPicker, StatusPicker } from './IssuePickers';
@@ -41,11 +43,18 @@ export function IssueRow({
   // title gets the width.
   const phone = useIsPhone();
   const to = `/issue/${issue.identifier}`;
+  const today = todayISO();
   const due = showTime
     ? issue.dueTime && formatTime(issue.dueTime)
     : issue.dueDate
       ? formatMonthDay(issue.dueDate)
-      : showTarget && issue.targetDate && formatFuzzy(issue.targetDate, todayISO());
+      : showTarget && issue.targetDate && formatFuzzy(issue.targetDate, today);
+  // Under a day's heading (`showTime`) only the time shows, so there is no date to flag.
+  const overdue =
+    !showTime &&
+    (issue.dueDate
+      ? isPastDue(issue, today)
+      : !!issue.targetDate && isOpen(issue) && isOverdue(issue.targetDate, today));
   return (
     <IssueContextMenu issue={issue}>
       <div
@@ -89,8 +98,9 @@ export function IssueRow({
         {!phone && <RowAssignee issue={issue} {...nav.pickerProps(issue.id, 'assignee')} />}
         {due && (
           <Link to={to} className="flex h-full shrink-0 items-center pl-3">
-            <span
-              className={`${showTime ? 'w-16' : 'w-12'} shrink-0 text-right text-xs tabular-nums text-muted-foreground`}
+            <DueLabel
+              overdue={overdue}
+              className="min-w-16"
               title={
                 issue.dueDate
                   ? issue.dueTime
@@ -100,7 +110,7 @@ export function IssueRow({
               }
             >
               {due}
-            </span>
+            </DueLabel>
           </Link>
         )}
       </div>

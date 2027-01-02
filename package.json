@@ -23,6 +23,7 @@
     "db:studio": "pnpm --filter @task-app/server db:studio",
     "mcp": "pnpm --silent --filter @task-app/server mcp",
     "auth:hash": "pnpm --silent --filter @task-app/server auth:hash",
+    "penpot:tokens": "pnpm --silent --filter @task-app/web penpot:tokens",
     "test": "pnpm -r --if-present test"
   },
   "devDependencies": {

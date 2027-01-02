@@ -33,6 +33,7 @@ pnpm test            # unit tests: Obsidian merge/frontmatter (connectors) + aut
                      # (server files run one at a time: the opt-in *.db.test.ts files share one scratch DB)
 pnpm auth:hash       # prompt for a password → the OWNER_PASSWORD_HASH setting (the owner's password)
 docker build -t task-app .   # the production image (see Deploy below)
+pnpm penpot:tokens [file]    # the Penpot design system's colors, from index.css (see Theming)
 pnpm mcp             # run the MCP server on stdio (for MCP clients, not for humans)
 ```
 
@@ -305,6 +306,11 @@ component** — use a token, or add one for both themes. `data-theme` is set by 
 so choices carried over), `theme-name` = the theme ("default" = absent). A theme other than Default also sets `data-skin` on
 `<html>`. Both `theme.ts` and the inline script migrate the old `theme: crt` (Retro used to be an appearance) to Console.
 Status icons are colored by state _type_ via tokens; `workflow_states.color` is currently unused by the UI.
+
+**Penpot** (`src/design/`): the design system's color tokens are worked out from `index.css`, which is the source; change a color there, never
+only in Penpot. `pnpm penpot:tokens` prints them; given a file of Penpot's tokens (Tokens → Export, as one JSON file) it lists what differs. It never writes to Penpot,
+and **don't import its output there**: an import replaces every token, sizes and fonts included. Tints made with classes (`bg-destructive/8`) are in `RECIPES`, and
+a test fails when a class named there is gone from its component: update the recipe, then Penpot.
 
 **Console** (`console`; internally still `crt`, and formerly the "Retro display" appearance): an always-dark theme built from one
 phosphor color — Settings disables Appearance while it's on. It is `data-theme='dark'`

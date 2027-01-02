@@ -343,7 +343,7 @@ function Avatar({ actor }: { actor: ActorInfo }) {
   return (
     <span
       aria-hidden
-      className="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-medium text-secondary-foreground uppercase"
+      className="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-2xs font-medium text-secondary-foreground uppercase"
     >
       {name.charAt(0)}
     </span>

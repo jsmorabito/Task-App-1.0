@@ -214,7 +214,7 @@ function WeekBoard({ memoryKey, upcoming }: { memoryKey: string; upcoming: boole
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-10 items-center gap-3 border-b border-border bg-background px-4">
-        <h1 className="text-sm font-medium">
+        <h1 className="text-title font-semibold">
           {upcoming ? 'Upcoming' : teamKey ? `${teamKey} issues` : 'All issues'}
         </h1>
         {upcoming ? <UpcomingSwitch /> : <ViewSwitch teamKey={teamKey} />}
@@ -370,7 +370,7 @@ function DayColumn({
           {column.title}
         </span>
         {column.subtitle && <span className="text-muted-foreground">{column.subtitle}</span>}
-        {column.isToday && <Badge className="h-4 px-1.5 py-0 text-[10px]">Today</Badge>}
+        {column.isToday && <Badge className="h-4 px-1.5 py-0 text-2xs">Today</Badge>}
         <span className="ml-auto text-muted-foreground">{column.issues.length}</span>
         {column.droppable && (
           <Tooltip>

@@ -254,7 +254,7 @@ export function LabelSettingsPage() {
                   label: t.name,
                   keywords: [t.key],
                   indent: t.depth,
-                  icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[8px]" />,
+                  icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-4 text-2xs" />,
                 }))}
                 onChange={(id) => {
                   const key = teams.find((t) => t.id === id)?.key;

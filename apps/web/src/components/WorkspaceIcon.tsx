@@ -12,14 +12,14 @@ export function WorkspaceIcon({
 }) {
   if (image) {
     return (
-      <img src={image} alt="" className={cn('shrink-0 rounded-[5px] object-contain', className)} />
+      <img src={image} alt="" className={cn('shrink-0 rounded-sm object-contain', className)} />
     );
   }
   return (
     <span
       aria-hidden
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-[5px] bg-primary font-semibold text-primary-foreground uppercase',
+        'flex shrink-0 items-center justify-center rounded-sm bg-primary font-semibold text-primary-foreground uppercase',
         className,
       )}
     >

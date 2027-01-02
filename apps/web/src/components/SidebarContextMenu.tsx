@@ -221,7 +221,7 @@ export function SidebarTeamLink({
       >
         <span className="flex min-w-0 items-center gap-2">
           <TeamIndent depth={team.depth} />
-          <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
+          <TeamIcon icon={team.icon} teamKey={team.key} className="size-4 text-2xs" />
           <span className="truncate">{team.name}</span>
         </span>
       </SidebarMenuLink>

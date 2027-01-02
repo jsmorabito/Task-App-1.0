@@ -58,7 +58,7 @@ export function InitiativeListPage() {
         </header>
       ) : (
         <header className="sticky top-0 z-10 flex h-10 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
-          <h1 className="flex-1 text-sm font-medium">Initiatives</h1>
+          <h1 className="flex-1 text-title font-semibold">Initiatives</h1>
           <Button size="xs" onClick={() => setCreating(true)}>
             New initiative
           </Button>
@@ -106,7 +106,7 @@ export function InitiativeListPage() {
                 <TeamIcon
                   icon={initiative.team.icon}
                   teamKey={initiative.team.key}
-                  className="size-3.5 shrink-0 text-[9px]"
+                  className="size-4 shrink-0 text-2xs"
                 />
               )}
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">

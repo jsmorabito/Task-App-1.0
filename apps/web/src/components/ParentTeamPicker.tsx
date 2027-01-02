@@ -24,7 +24,7 @@ function parentOptions(teams: Team[], teamId?: string): PickerOption<string>[] {
       label: t.name,
       keywords: [t.key],
       indent: t.depth,
-      icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
+      icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-4 text-2xs" />,
     })),
   ];
 }

@@ -66,7 +66,7 @@ export function IssueRow({
         // The highlight is the keyboard/pointer selection, so there is no separate :hover.
         // scroll-mt clears the sticky page header (40px); a group's first row also clears
         // the group header (32px), so scrolling up to it doesn't hide the header.
-        className={`flex h-9 ${first ? 'scroll-mt-[4.5rem]' : 'scroll-mt-11'} items-center gap-1 border-b border-border/60 pl-3 pr-4 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]`}
+        className={`flex h-9 phone:h-11 ${first ? 'scroll-mt-[4.5rem]' : 'scroll-mt-11'} items-center gap-1 border-b border-border/60 pl-3 pr-4 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]`}
       >
         <PriorityPicker
           variant="icon"

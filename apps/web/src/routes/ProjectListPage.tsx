@@ -38,7 +38,7 @@ export function ProjectListPage() {
   return (
     <div>
       <header className="sticky top-0 z-10 flex h-10 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
-        <h1 className="text-sm font-medium">Projects</h1>
+        <h1 className="text-title font-semibold">Projects</h1>
         <ProjectsSwitch />
         <div className="flex-1" />
         <Button size="xs" onClick={() => setCreating(true)}>
@@ -71,7 +71,7 @@ export function ProjectListPage() {
             <Link
               key={project.id}
               to={`/project/${project.id}`}
-              className="flex h-9 items-center gap-3 border-b border-border/60 px-4 hover:bg-accent"
+              className="flex h-9 phone:h-11 items-center gap-3 border-b border-border/60 px-4 hover:bg-accent"
             >
               <ProjectStatusIcon status={project.status} />
               <span className="min-w-0 flex-1 truncate">{project.name}</span>

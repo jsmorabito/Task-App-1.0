@@ -54,7 +54,7 @@ export function WorkspaceMenuItems() {
             if (w !== current) openWorkspace(w.slug);
           }}
         >
-          <WorkspaceIcon name={w.name} image={w.image} className="size-4 text-[9px]" />
+          <WorkspaceIcon name={w.name} image={w.image} className="size-4 text-2xs" />
           <span className="truncate">{w.name}</span>
         </DropdownMenuCheckboxItem>
       ))}

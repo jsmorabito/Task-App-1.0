@@ -17,6 +17,12 @@ What changed in each release, newest first. To get one on your own server: `./ta
 - **Overdue dates** are red and marked as overdue, in lists and on the issue page.
 - **The page you are on** stands out in the sidebar, and no longer looks the same as a row you point at.
 - **Planned** projects have the same icon as planned initiatives.
+- **Page titles** are larger, team letters are easier to read, and corners are a little rounder.
+- **Lists on phones** have taller rows, easier to tap.
+
+**Fixed**
+
+- The due date on an issue no longer cuts off the year when there is also a time.
 
 ## 0.3.0 (2026-12-31)
 

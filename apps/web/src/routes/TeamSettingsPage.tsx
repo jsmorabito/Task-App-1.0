@@ -101,7 +101,7 @@ export function TeamSettingsPage() {
                 aria-label="Change team icon"
                 className="size-7"
               >
-                <TeamIcon icon={team.icon} teamKey={team.key} className="size-4 text-[10px]" />
+                <TeamIcon icon={team.icon} teamKey={team.key} className="size-4 text-2xs" />
               </Button>
             </TeamIconPicker>
             {/* Keyed by the saved name, so a rename from elsewhere (another tab) shows up. */}

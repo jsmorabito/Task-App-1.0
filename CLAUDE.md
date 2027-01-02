@@ -362,10 +362,11 @@ shadcn/ui (`radix-nova` style, Radix primitives, `apps/web/components.json`), us
 The components are copied into the repo — **edit them freely** (density, radius, overlay are ours to tune), but add new
 ones with `pnpm dlx shadcn@latest add <name>` from `apps/web` and then run `pnpm format`, since the CLI writes
 double-quoted, semicolon-less code. The `@/` alias maps to `apps/web/src`. `cn()` comes from the `cn` package (shadcn's
-clsx + tailwind-merge replacement) — there is no `lib/utils.ts`. Radius is one knob (`--radius` in `index.css`).
+clsx + tailwind-merge replacement) — there is no `lib/utils.ts`. Radius is one knob (`--radius` in `index.css`) with few steps: `sm`/`md` 4px, `lg` 8px, `xl`/`2xl` 12px, `3xl`/`4xl` 16px.
 
 **Density, keep new UI on this grid:** body text is 13px — `--text-sm` is redefined to 13px/20px in
-`index.css`, so `text-sm` (and every shadcn component) follows; `text-xs` stays 12px. Controls are 28px (`Button`
+`index.css`, so `text-sm` (and every shadcn component) follows; `text-xs` stays 12px, and `text-2xs` (11px) is the smallest there is.
+A page's title in its header bar is `text-title font-semibold` (15px). Controls are 28px (`Button`
 default, `Input`), 24px `sm`, 20px `xs`, with 14px icons. Page headers are `h-10 px-4`; sidebar rows
 `h-7`; list group headers `h-8`, list rows `h-9`; palette rows 28px. Gutters are `px-4`, not `px-6`. Section labels
 are sentence case, not uppercase. Dates in lists are short (`Sep 21`, full ISO in `title`). Dividers use `--border`

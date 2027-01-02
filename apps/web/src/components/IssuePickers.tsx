@@ -494,7 +494,7 @@ export function TeamPicker({
   const trpc = useTRPC();
   const { data: teams } = useQuery(trpc.team.list.queryOptions());
   const icon = (t: { key: string; icon: string | null }) => (
-    <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />
+    <TeamIcon icon={t.icon} teamKey={t.key} className="size-4 text-2xs" />
   );
   const none: PickerOption<string> = { value: '', label: 'No team', icon: <Box size={14} /> };
   const options: PickerOption<string>[] = [
@@ -543,7 +543,7 @@ export function MoveToTeamPicker({
     value: t.id,
     label: t.name,
     keywords: [t.key],
-    icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
+    icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-4 text-2xs" />,
     indent: t.depth,
   }));
   return (

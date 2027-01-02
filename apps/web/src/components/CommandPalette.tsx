@@ -621,7 +621,7 @@ export function CommandPalette({
                     style={team.depth ? { paddingLeft: 8 + team.depth * 12 } : undefined}
                     onSelect={() => go(`/team/${team.key}`)}
                   >
-                    <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
+                    <TeamIcon icon={team.icon} teamKey={team.key} className="size-4 text-2xs" />
                     <span className="min-w-0 flex-1 truncate">{team.name}</span>
                     <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
                   </CommandItem>
@@ -640,7 +640,7 @@ export function CommandPalette({
                       if (team.id !== issue.teamId) moveToTeam(issue, team.id);
                     }}
                   >
-                    <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[9px]" />
+                    <TeamIcon icon={team.icon} teamKey={team.key} className="size-4 text-2xs" />
                     <span className="min-w-0 flex-1 truncate">{team.name}</span>
                     <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
                   </CommandItem>

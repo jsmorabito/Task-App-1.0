@@ -68,7 +68,7 @@ function IssueList({ memoryKey }: { memoryKey: string }) {
   return (
     <div>
       <header className="sticky top-0 z-10 flex h-10 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
-        <h1 className="text-sm font-medium">{teamKey ? `${teamKey} issues` : 'All issues'}</h1>
+        <h1 className="text-title font-semibold">{teamKey ? `${teamKey} issues` : 'All issues'}</h1>
         {teamKey && <FavoriteButton kind="team" id={teams?.find((t) => t.key === teamKey)?.id} />}
         <ViewSwitch teamKey={teamKey} />
       </header>

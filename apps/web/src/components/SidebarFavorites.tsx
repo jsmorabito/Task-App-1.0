@@ -87,7 +87,7 @@ export function FavoriteIcon({ favorite: f }: { favorite: FavoriteItem }) {
     case 'initiative':
       return <InitiativeStatusIcon status={f.status} />;
     case 'team':
-      return <TeamIcon icon={f.icon} teamKey={f.key} className="size-3.5 text-[9px]" />;
+      return <TeamIcon icon={f.icon} teamKey={f.key} className="size-4 text-2xs" />;
   }
 }
 

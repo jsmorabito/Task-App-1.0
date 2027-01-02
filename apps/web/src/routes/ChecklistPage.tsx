@@ -128,7 +128,7 @@ export function ChecklistPage() {
         </header>
       ) : (
         <header className="sticky top-0 z-10 flex h-10 items-center border-b border-border bg-background/90 px-4 backdrop-blur">
-          <h1 className="text-sm font-medium">Checklist</h1>
+          <h1 className="text-title font-semibold">Checklist</h1>
         </header>
       )}
 

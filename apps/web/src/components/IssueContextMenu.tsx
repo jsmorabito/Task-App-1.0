@@ -381,7 +381,7 @@ function IssueMenuItems({
                 value={t.id}
                 style={{ paddingLeft: `${0.375 + t.depth * 0.75}rem` }}
               >
-                <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" /> {t.name}
+                <TeamIcon icon={t.icon} teamKey={t.key} className="size-4 text-2xs" /> {t.name}
               </ContextMenuRadioItem>
             ))}
           </ContextMenuRadioGroup>

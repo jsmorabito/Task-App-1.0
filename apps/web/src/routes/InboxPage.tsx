@@ -194,7 +194,7 @@ function InboxList({
   const list = (
     <>
       <header className="sticky top-0 z-10 flex h-10 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur">
-        <h1 className="text-sm font-medium">Inbox</h1>
+        <h1 className="text-title font-semibold">Inbox</h1>
         {unread > 0 && <span className="text-sm text-muted-foreground">{unread} unread</span>}
         <div className="ml-auto flex items-center gap-1">
           <DropdownMenu>

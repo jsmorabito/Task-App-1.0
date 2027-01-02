@@ -93,7 +93,7 @@ function useIssueData() {
 function Header({ children }: { children?: ReactNode }) {
   return (
     <header className="sticky top-0 z-10 flex h-10 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
-      <h1 className="text-sm font-medium">Upcoming</h1>
+      <h1 className="text-title font-semibold">Upcoming</h1>
       <UpcomingSwitch />
       {children}
     </header>

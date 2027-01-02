@@ -153,7 +153,7 @@ function TriageList({
         ) : (
           <Split className="size-3.5 text-muted-foreground" />
         )}
-        <h1 className="text-sm font-medium">{team ? `${team.name} triage` : 'Triage'}</h1>
+        <h1 className="text-title font-semibold">{team ? `${team.name} triage` : 'Triage'}</h1>
         {total > 0 && <span className="text-sm text-muted-foreground">{total}</span>}
         <Button
           variant={showSnoozed ? 'secondary' : 'ghost'}
@@ -231,7 +231,7 @@ function TriageList({
               {g.team.kind === 'intake' ? (
                 <Split className="size-3.5 text-muted-foreground" />
               ) : (
-                <TeamIcon icon={g.team.icon} teamKey={g.team.key} className="size-3.5 text-[9px]" />
+                <TeamIcon icon={g.team.icon} teamKey={g.team.key} className="size-4 text-2xs" />
               )}
               <span className="font-medium">
                 {g.team.kind === 'intake' ? 'Unrouted' : g.team.name}

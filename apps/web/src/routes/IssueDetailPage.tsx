@@ -438,7 +438,8 @@ function IssueView({ issue }: { issue: IssueDetail }) {
           </Field>
 
           <Field label="Due date" alert={pastDue && 'Overdue'}>
-            <div className="flex gap-2">
+            {/* The time goes under the date where both don't fit without cutting off the year. */}
+            <div className="flex flex-wrap gap-2">
               <Input
                 ref={dueRef}
                 type="date"
@@ -453,13 +454,13 @@ function IssueView({ issue }: { issue: IssueDetail }) {
                 }
                 // The variable, not `text-destructive`: that is reverse video in one-color Console,
                 // which would hide the native calendar button.
-                className={cn('min-w-0 flex-1', pastDue && 'text-(--destructive)')}
+                className={cn('min-w-36 flex-1', pastDue && 'text-(--destructive)')}
               />
               {issue.dueDate && (
                 <TimeInput
                   value={issue.dueTime ?? ''}
                   onChange={(dueTime) => patch({ dueTime: dueTime || null })}
-                  className="shrink-0"
+                  className="min-w-32 flex-1"
                 />
               )}
             </div>

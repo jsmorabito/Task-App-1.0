@@ -221,7 +221,7 @@ export function CreateIssueDialog({
       label: t.name,
       keywords: [t.key],
       indent: t.depth,
-      icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-3.5 text-[9px]" />,
+      icon: <TeamIcon icon={t.icon} teamKey={t.key} className="size-4 text-2xs" />,
     })),
   ];
   const statusOptions = (states ?? []).map((s) => ({
@@ -356,17 +356,14 @@ export function CreateIssueDialog({
                 <Repeat size={14} /> Recurring
               </Button>
             ) : (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Input
                   type="date"
                   autoComplete="off"
                   value={dueDate}
                   onChange={(e) => changeDueDate(e.target.value)}
-                  className="min-w-0 flex-1"
+                  className="min-w-36 flex-1"
                 />
-                {dueDate && (
-                  <TimeInput value={dueTime} onChange={setDueTime} className="shrink-0" />
-                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -377,6 +374,9 @@ export function CreateIssueDialog({
                 >
                   <Repeat />
                 </Button>
+                {dueDate && (
+                  <TimeInput value={dueTime} onChange={setDueTime} className="min-w-32 flex-1" />
+                )}
               </div>
             )}
             {!recurring && (

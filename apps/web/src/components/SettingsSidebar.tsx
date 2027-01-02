@@ -37,7 +37,7 @@ function useSettingsRows(query: string): { title: string; rows: Row[] }[] {
         .map((team) => ({
           to: `/team/${team.key}/settings`,
           label: team.name,
-          icon: <TeamIcon icon={team.icon} teamKey={team.key} className="size-3.5 text-[8px]" />,
+          icon: <TeamIcon icon={team.icon} teamKey={team.key} className="size-4 text-2xs" />,
           // Found rows stand without their parents.
           depth: q ? 0 : team.depth,
         })),

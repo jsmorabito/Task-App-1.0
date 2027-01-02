@@ -20,7 +20,8 @@ test(
     const { TOOLS } = await import('./tools');
     const { listInbox } = await import('./services/inbox');
     const { createLabel } = await import('./services/labels');
-    const { ensureDefaultTeam, listTeams } = await import('./services/teams');
+    const { createTeam, ensureDefaultTeam, listTeams } = await import('./services/teams');
+    const { createIssue, getIssue } = await import('./services/issues');
 
     await runMigrations();
     await ensureDefaultTeam(USER);
@@ -82,6 +83,42 @@ test(
         await owner('agent-chat'),
       ),
     );
+
+    // update_team: only what is given changes; a new key renames the issues and the old one resolves.
+    const keys = (await listTeams(USER)).map((row) => row.key);
+    const freeKey = () => {
+      let key: string;
+      do key = `U${Math.floor(Math.random() * 9000 + 1000)}`;
+      while (keys.includes(key));
+      keys.push(key);
+      return key;
+    };
+    const [oldKey, newKey] = [freeKey(), freeKey()];
+    const made = await createTeam({ key: oldKey, name: 'Before', icon: 'inbox' }, USER);
+    try {
+      const issue = await createIssue({ teamId: made.id, title: 'Renamed with its team' }, USER);
+      const call = async (args: Record<string, unknown>) => {
+        const answer = await client.callTool({ name: 'update_team', arguments: args });
+        const text = (answer.content as { text: string }[])[0]!.text;
+        return { failed: !!answer.isError, text };
+      };
+      const named = JSON.parse((await call({ teamKey: oldKey, name: 'After' })).text);
+      assert.deepEqual([named.name, named.key, named.icon], ['After', oldKey, 'inbox']);
+      const rekeyed = JSON.parse(
+        (await call({ teamKey: oldKey, key: newKey.toLowerCase(), icon: null })).text,
+      );
+      assert.deepEqual([rekeyed.name, rekeyed.key, rekeyed.icon], ['After', newKey, null]);
+      const renamed = await getIssue(issue.identifier, USER);
+      assert.equal(renamed.identifier, `${newKey}-${issue.number}`);
+      assert.equal(renamed.history.find((h) => h.field === 'team')?.source, 'mcp');
+      // A key in use, a team that isn't there and an empty call change nothing.
+      assert.ok((await call({ teamKey: newKey, key: team.key })).failed);
+      assert.ok((await call({ teamKey: oldKey, name: 'Nobody' })).failed);
+      assert.ok((await call({ teamKey: newKey })).failed);
+    } finally {
+      await db.delete(schema.issues).where(eq(schema.issues.teamId, made.id));
+      await db.delete(schema.teams).where(eq(schema.teams.id, made.id));
+    }
 
     // Read tools are marked read-only; nothing in the table deletes issues, projects or initiatives.
     // The one delete is for a Checklist item, a plain checkbox. Think twice before adding another.

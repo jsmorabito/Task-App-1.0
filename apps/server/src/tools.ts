@@ -209,6 +209,23 @@ export const TOOLS: ToolDef[] = [
   }),
 
   tool({
+    name: 'update_team',
+    write: true,
+    description:
+      "Change a team's name, key or icon. Omitted fields are unchanged; a null icon goes back to the key's first letter. A new key renames every issue of the team (TSK-12 → ENG-12), and the old identifiers still resolve: change it only when asked to. set_team_parent moves a team.",
+    input: {
+      teamKey: z.string().trim().min(1).describe("The team's current key, e.g. WEB"),
+      name: z.string().trim().min(1).max(100).optional().describe('New team name'),
+      key: z.string().trim().min(1).optional().describe('New identifier prefix, e.g. ENG (unique)'),
+      icon: z.string().trim().nullable().optional().describe('A lucide icon name, e.g. "inbox"'),
+    },
+    run: async ({ teamKey, name, key, icon }, ctx) => {
+      const team = await resolveTeam(db, { teamKey }, ctx);
+      return await updateTeam({ id: team.id, name, key, icon }, ctx);
+    },
+  }),
+
+  tool({
     name: 'list_statuses',
     write: false,
     description: "List a team's workflow statuses in order, with their ids and types.",

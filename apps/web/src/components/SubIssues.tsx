@@ -82,7 +82,7 @@ export function SubIssues({ issue }: { issue: IssueDetail }) {
           className="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-accent"
         >
           <StatusIcon type={c.state.type} />
-          <span className="font-mono text-xs text-muted-foreground">{c.identifier}</span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">{c.identifier}</span>
           <span className={c.state.type === 'completed' ? 'text-muted-foreground' : undefined}>
             {c.title}
           </span>

@@ -23,6 +23,7 @@ What changed in each release, newest first. To get one on your own server: `./ta
 **Fixed**
 
 - The due date on an issue no longer cuts off the year when there is also a time.
+- Long issue IDs no longer wrap onto two lines in lists.
 
 ## 0.3.0 (2026-12-31)
 

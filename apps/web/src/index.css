@@ -607,10 +607,6 @@
   border-image: var(--sprite-cloud) 0 3 0 7 fill / 0 21px 0 49px stretch;
   image-rendering: pixelated;
 }
-/* The cloud marks the page here; it needs no second marker. */
-:root[data-skin='cartoon'] [data-sidebar] a[aria-current='page']::after {
-  display: none;
-}
 
 /* Settings' Default theme card previews that theme whatever theme is on, so its colors are literal
    (the Default light and dark backgrounds and brand color). */

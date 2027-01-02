@@ -369,7 +369,8 @@ clsx + tailwind-merge replacement) — there is no `lib/utils.ts`. Radius is one
 default, `Input`), 24px `sm`, 20px `xs`, with 14px icons. Page headers are `h-10 px-4`; sidebar rows
 `h-7`; list group headers `h-8`, list rows `h-9`; palette rows 28px. Gutters are `px-4`, not `px-6`. Section labels
 are sentence case, not uppercase. Dates in lists are short (`Sep 21`, full ISO in `title`). Dividers use `--border`
-(quiet); inputs use `--input` (more visible) — don't swap them.
+(quiet); `border-input` is a control's edge and reads `--control` (3:1 in every theme), while `bg-input` reads the quieter `--input`
+— don't swap them.
 
 Prefer these over hand-rolled markup — there is no longer a raw `<button>`, `<select>`, pill `<span>`, `title=`
 tooltip, or peer-checked native radio anywhere in the app:

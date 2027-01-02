@@ -19,7 +19,10 @@
    …), never raw colors, so a new theme only means a new block here.
    Note the shadcn meanings: `muted` / `accent` / `secondary` are *surfaces* (hover, subtle fills);
    `muted-foreground` is the dimmed *text* color; `primary` is the brand color. `panel` and `raised`
-   are our surface levels, with no shadcn equivalent. */
+   are our surface levels, with no shadcn equivalent.
+   `control` (ours) is the edge of a field, checkbox or radio and the track of a switch that is off:
+   at least 3:1 against `background` and `panel`. `input` stays quiet, for fills. Text colors are at
+   least 4.5:1, also on a hovered row; status colors at least 3:1. */
 :root {
   color-scheme: light;
   --background: #ffffff;
@@ -33,12 +36,13 @@
   --secondary: #eceef2;
   --secondary-foreground: #1d2025;
   --muted: #eceef2;
-  --muted-foreground: #667085;
+  --muted-foreground: #626b7f;
   --accent: #eceef2;
   --accent-foreground: #1d2025;
-  --destructive: #d92d20;
+  --destructive: #c2261a;
   --border: #e6e8ec;
   --input: #dfe2e7;
+  --control: #878e9c;
   --ring: #5b63d3;
   /* Derived from --primary, so this doesn't need repeating in the other theme blocks below — the
      cascade re-resolves it per theme. Shared with the markdown editor's selection highlight
@@ -49,9 +53,9 @@
   --panel: #f7f8fa;
   --raised: #eceef2;
   --scrim: #00000080;
-  --started: #c98a00;
-  --completed: #2e9e5b;
-  --urgent: #e8813a;
+  --started: #b87e00;
+  --completed: #2b9555;
+  --urgent: #d0671f;
 }
 
 :root[data-theme='dark'] {
@@ -63,7 +67,7 @@
   --popover: #14161a;
   --popover-foreground: #e6e8eb;
   --primary: #7c86ff;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #050608;
   --secondary: #1b1e24;
   --secondary-foreground: #e6e8eb;
   --muted: #1b1e24;
@@ -73,6 +77,7 @@
   --destructive: #f87171;
   --border: #202329;
   --input: #292d35;
+  --control: #62656c;
   --ring: #7c86ff;
 
   --panel: #14161a;
@@ -89,27 +94,37 @@
    present when danger gets its own color instead of reverse video. The palettes are defined once,
    on `[data-phosphor]` too, so the Settings swatches can read `--crt-fg` / `--crt-bg` from CSS
    instead of repeating the hex values in a component.
+   `--crt-dim` / `--crt-edge` are how much phosphor dimmed text and control edges need to stay
+   readable; it differs per color because red and orange are much darker than green.
    With no accent the theme is strictly monochrome: every semantic color (started, completed,
    urgent, destructive) is the phosphor color, and meaning has to come from shape and brightness. */
 :is(:root[data-crt='amber'], [data-phosphor='amber']) {
   --crt-fg: #ffb000;
   --crt-bg: #140c00;
   --crt-acc: #ff5a4a;
+  --crt-dim: 68%;
+  --crt-edge: 48%;
 }
 :is(:root[data-crt='green'], [data-phosphor='green']) {
   --crt-fg: #33ff66;
   --crt-bg: #03140a;
   --crt-acc: #ff5a4a;
+  --crt-dim: 60%;
+  --crt-edge: 42%;
 }
 :is(:root[data-crt='white'], [data-phosphor='white']) {
   --crt-fg: #e8e8e0;
   --crt-bg: #0c0c0b;
   --crt-acc: #ff5a4a;
+  --crt-dim: 58%;
+  --crt-edge: 40%;
 }
 :is(:root[data-crt='ice'], [data-phosphor='ice']) {
   --crt-fg: #cfe4ff;
   --crt-bg: #050a14;
   --crt-acc: #ff5a4a;
+  --crt-dim: 58%;
+  --crt-edge: 41%;
 }
 :is(:root[data-crt='orange'], [data-phosphor='orange']) {
   /* Gas-plasma orange: redder than amber's P3 yellow-orange, like the neon panels of early
@@ -117,17 +132,23 @@
   --crt-fg: #ff6a00;
   --crt-bg: #150600;
   --crt-acc: #ff4d8a;
+  --crt-dim: 83%;
+  --crt-edge: 61%;
 }
 :is(:root[data-crt='cyan'], [data-phosphor='cyan']) {
   --crt-fg: #7fdfff;
   --crt-bg: #020b16;
   --crt-acc: #ff5a4a;
+  --crt-dim: 62%;
+  --crt-edge: 44%;
 }
 /* Red on red can't flag danger, so this one's accent is a warning yellow. */
 :is(:root[data-crt='red'], [data-phosphor='red']) {
   --crt-fg: #ff3b30;
   --crt-bg: #120202;
   --crt-acc: #ffc233;
+  --crt-dim: 92%;
+  --crt-edge: 68%;
 }
 
 :root[data-crt] {
@@ -146,11 +167,12 @@
   --secondary: color-mix(in srgb, var(--crt-fg) 10%, var(--crt-bg));
   --secondary-foreground: var(--crt-fg);
   --muted: color-mix(in srgb, var(--crt-fg) 10%, var(--crt-bg));
-  --muted-foreground: color-mix(in srgb, var(--crt-fg) 58%, var(--crt-bg));
+  --muted-foreground: color-mix(in srgb, var(--crt-fg) var(--crt-dim), var(--crt-bg));
   --accent: color-mix(in srgb, var(--crt-fg) 10%, var(--crt-bg));
   --accent-foreground: var(--crt-fg);
   --border: color-mix(in srgb, var(--crt-fg) 22%, var(--crt-bg));
   --input: color-mix(in srgb, var(--crt-fg) 34%, var(--crt-bg));
+  --control: color-mix(in srgb, var(--crt-fg) var(--crt-edge), var(--crt-bg));
   --ring: var(--crt-fg);
 
   --panel: color-mix(in srgb, var(--crt-fg) 5%, var(--crt-bg));
@@ -221,18 +243,19 @@
   --muted-foreground: #6e5a7e;
   --accent: #f3e4ef;
   --accent-foreground: #1e1430;
-  --destructive: #d42222;
+  --destructive: #b81c1c;
   --border: #eadbe7;
   --input: #cfb7cc;
+  --control: #98849c;
   --ring: #8a3fa8;
   --radius: 0.6rem;
 
   --panel: #f8eff6;
   --raised: #efdcea;
   --scrim: #1e143080;
-  --started: #b88600;
-  --completed: #1f9a2e;
-  --urgent: #e8612a;
+  --started: #9a7000;
+  --completed: #1b8528;
+  --urgent: #d04f1c;
 
   --ink: #1e1430;
   --ink-line: #1e1430;
@@ -255,9 +278,10 @@
   --muted-foreground: #a99cc6;
   --accent: #2a2249;
   --accent-foreground: #f3ecdc;
-  --destructive: #ff5b4f;
+  --destructive: #ff6b60;
   --border: #2b2446;
   --input: #40366a;
+  --control: #6d6486;
   --ring: #7fe0c4;
 
   --panel: #1d1736;
@@ -357,6 +381,7 @@
   --muted-foreground: #765c33;
   --border: #e0c47c;
   --input: #c8a55c;
+  --control: #90754d;
   --folder-tab: #ecd38a;
 }
 :root[data-skin='cartoon'][data-theme='dark'] [data-main-panel] {
@@ -371,6 +396,7 @@
   --muted-foreground: #b9a57e;
   --border: #3d3324;
   --input: #57482f;
+  --control: #7c6e53;
   --folder-tab: #211b13;
 }
 /* The page itself is a sheet of paper in the folder (drawn below, desktop only). */
@@ -384,6 +410,7 @@
   --muted-foreground: #6d6149;
   --border: #e8dfc6;
   --input: #cdbf98;
+  --control: #958877;
   --paper-rule: #dbe6f2;
 }
 :root[data-skin='cartoon'][data-theme='dark'] [data-folder] > main {
@@ -397,6 +424,7 @@
   --muted-foreground: #b6ab94;
   --border: #4d473c;
   --input: #655d4c;
+  --control: #88806f;
   --paper-rule: #44464d;
 }
 /* The properties column of the issue/project/initiative pages is a sticky note stuck on the paper,
@@ -411,6 +439,7 @@
   --muted-foreground: #74622a;
   --border: #ead46a;
   --input: #cdb44c;
+  --control: #978243;
   position: relative;
   padding: 1rem 0.75rem 0.75rem;
   border: 2px solid var(--ink-line);
@@ -431,6 +460,7 @@
   --muted-foreground: #d2c58e;
   --border: #5c5229;
   --input: #776a36;
+  --control: #998e5e;
 }
 :root[data-skin='cartoon'] [data-properties]::before {
   content: '';
@@ -592,6 +622,16 @@
   background: linear-gradient(90deg, #5b63d3 50%, #7c86ff 50%);
 }
 
+/* `border-input` is a control's edge (see `--border-color-input`), except where it only outlines
+   something its text already identifies: dark outline buttons and the selected tab. */
+[data-variant='outline'],
+[data-slot='tabs-trigger'] {
+  --control: var(--input);
+}
+[data-slot='switch'][data-state='unchecked'] {
+  background-color: var(--control);
+}
+
 /* `inline` makes utilities read the variables above at use-time, so they follow the theme. */
 @theme inline {
   --color-background: var(--background);
@@ -611,6 +651,7 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --border-color-input: var(--control);
   --color-ring: var(--ring);
 
   --color-panel: var(--panel);

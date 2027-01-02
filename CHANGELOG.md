@@ -10,6 +10,11 @@ What changed in each release, newest first. To get one on your own server: `./ta
 - **Contact support** in the help menu: write a message and it becomes an issue on Tasker's GitHub page.
 - **Changelog** in the help menu shows what is new in each release.
 
+**Changed**
+
+- **Easier to read.** Stronger colors in every theme: dimmed text, status icons, Delete buttons, and the edges of fields,
+  checkboxes and switches. Main buttons in the dark Default theme now have dark text.
+
 ## 0.3.0 (2026-12-31)
 
 **New**

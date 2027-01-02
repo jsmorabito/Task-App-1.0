@@ -20,7 +20,7 @@ const buttonVariants = cva(
         // The last step: the button that really deletes, in a confirmation. What opens one is
         // `destructive`.
         'destructive-solid':
-          'bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklch,var(--destructive),var(--foreground)_15%)] focus-visible:ring-destructive/40',
+          'bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive),var(--foreground)_15%)] focus-visible:ring-destructive/40',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {

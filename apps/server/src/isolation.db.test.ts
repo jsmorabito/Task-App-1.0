@@ -616,6 +616,7 @@ const TOOL_CASES: Record<string, Case[]> = {
     (a) => ({ teamKey: 'ISO', parentKey: a.onlyKey }),
   ],
   create_team: [(a) => ({ name: 'N', key: 'ISD', parentKey: a.onlyKey })],
+  update_team: [(a) => ({ teamKey: a.onlyKey, name: 'Mine', key: 'ISE', icon: null })],
   list_statuses: [(a) => ({ teamKey: a.onlyKey }), () => ({ teamKey: 'ISO' })],
   add_status: [(a) => ({ teamKey: a.onlyKey, name: 'New', type: 'started' })],
   rename_status: [(a) => ({ teamKey: a.onlyKey, name: 'Todo', newName: 'Mine' })],

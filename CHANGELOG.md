@@ -9,6 +9,7 @@ What changed in each release, newest first. To get one on your own server: `./ta
 
 - **Contact support** in the help menu: write a message and it becomes an issue on Tasker's GitHub page.
 - **Changelog** in the help menu shows what is new in each release.
+- **Claude can rename a team**, and change its icon or its key. Old issue IDs still open the same issues.
 
 **Changed**
 

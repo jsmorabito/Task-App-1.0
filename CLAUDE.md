@@ -377,6 +377,9 @@ Prefer these over hand-rolled markup — there is no longer a raw `<button>`, `<
 tooltip, or peer-checked native radio anywhere in the app:
 
 - **Layout breakpoints are `desk:` / `phone:`, never `md:` / `max-md:`** (`@custom-variant` in `index.css`, same rule as `useIsPhone()`): phone = narrow _and_ touch, so a desktop browser zoomed to 400% keeps the desktop layout. After `shadcn add`, rewrite `md:` → `desk:` and `max-md:` → `phone:` in the new files.
+- **A button that deletes** is `destructive-solid` when it is the last step (in a confirmation) and `destructive` (pale) when it opens one.
+  Red tints stay at most 12% in light and 16% in dark, or the text on them drops under 4.5:1.
+- **Reduced motion** is one rule in `index.css` for all CSS animations and transitions; an animation in JavaScript has to check the setting itself.
 - `Button` (`variant`, `size`), `Input`, `Textarea`, `Dialog`, `Popover`, `Command*`, `Badge`, `Tabs*`, `Tooltip*`,
   `RadioGroup*`, `Kbd`/`KbdGroup`. There are no native `<select>`s: use a picker.
 - **Toasts** are sonner (`ui/sonner.tsx`, hand-written from shadcn's because its registry may be unreachable; theme from

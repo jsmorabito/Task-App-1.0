@@ -19,6 +19,8 @@ What changed in each release, newest first. To get one on your own server: `./ta
 - **Planned** projects have the same icon as planned initiatives.
 - **Page titles** are larger, team letters are easier to read, and corners are a little rounder.
 - **Lists on phones** have taller rows, easier to tap.
+- **Delete buttons** in confirmations are solid red, so the button that really deletes stands out.
+- **Less motion.** If your device is set to reduce motion, Tasker no longer animates menus, dialogs and buttons.
 
 **Fixed**
 

@@ -49,7 +49,12 @@ export function ConfirmDialog({
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button ref={confirmRef} variant="destructive" disabled={pending} onClick={onConfirm}>
+          <Button
+            ref={confirmRef}
+            variant="destructive-solid"
+            disabled={pending}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </div>
